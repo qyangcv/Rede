@@ -524,7 +524,7 @@ private struct FullScreenToolbarBehavior: NSViewRepresentable {
 
         required init?(coder: NSCoder) { nil }
 
-        deinit {
+        isolated deinit {
             detach()
         }
 
@@ -582,21 +582,21 @@ private struct FullScreenToolbarBehavior: NSViewRepresentable {
     }
 
     final class FullScreenDelegateProxy: NSObject, NSWindowDelegate {
-        weak var target: (any NSWindowDelegate)?
+        nonisolated(unsafe) weak var target: (any NSWindowDelegate)?
 
         init(target: (any NSWindowDelegate)?) {
             self.target = target
             super.init()
         }
 
-        override func responds(to aSelector: Selector!) -> Bool {
+        override nonisolated func responds(to aSelector: Selector!) -> Bool {
             if aSelector == #selector(NSWindowDelegate.window(_:willUseFullScreenPresentationOptions:)) {
                 return true
             }
             return target?.responds(to: aSelector) ?? super.responds(to: aSelector)
         }
 
-        override func forwardingTarget(for aSelector: Selector!) -> Any? {
+        override nonisolated func forwardingTarget(for aSelector: Selector!) -> Any? {
             if aSelector == #selector(NSWindowDelegate.window(_:willUseFullScreenPresentationOptions:)) {
                 return self
             }

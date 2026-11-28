@@ -29,7 +29,7 @@ enum Spacing: String, CaseIterable, Identifiable, Codable {
     var paraSpacing: Double { metrics.paraSpacing }
 }
 
-enum BackgroundColor: String, CaseIterable, Identifiable, Codable {
+nonisolated enum BackgroundColor: String, CaseIterable, Identifiable, Codable {
     case neutral, warm, sage, gray
 
     var id: Self { self }
@@ -138,7 +138,7 @@ enum HighlightColor: String, CaseIterable, Identifiable, Codable {
 }
 
 private extension Color {
-    init(hex: String) {
+    nonisolated init(hex: String) {
         let value = UInt32(hex.dropFirst(), radix: 16) ?? 0
         self.init(red: Double((value >> 16) & 0xFF) / 255,
                   green: Double((value >> 8) & 0xFF) / 255,

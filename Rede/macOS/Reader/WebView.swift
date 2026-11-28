@@ -25,7 +25,9 @@ final class ReaderWebView: WKWebView {
         guard onKeyDown != nil else { return }
         window?.makeFirstResponder(self)
         toolbarObservation = window?.observe(\.toolbar, options: [.initial, .new]) { window, _ in
-            window.toolbar?.allowsDisplayModeCustomization = false
+            MainActor.assumeIsolated {
+                window.toolbar?.allowsDisplayModeCustomization = false
+            }
         }
     }
 
@@ -158,10 +160,10 @@ extension Reader {
     }
 }
 
-final class ActionMenuItem: NSMenuItem {
-    private let handler: () -> Void
+nonisolated final class ActionMenuItem: NSMenuItem {
+    private let handler: @MainActor () -> Void
 
-    init(title: String, handler: @escaping () -> Void) {
+    @MainActor init(title: String, handler: @escaping @MainActor () -> Void) {
         self.handler = handler
         super.init(title: title, action: #selector(invoke), keyEquivalent: "")
         target = self
@@ -169,13 +171,13 @@ final class ActionMenuItem: NSMenuItem {
 
     required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    @objc private func invoke() {
+    @MainActor @objc private func invoke() {
         handler()
     }
 }
 
-private final class HighlightColorMenuItem: NSMenuItem {
-    init(selected: HighlightColor?, onSelect: @escaping (HighlightColor) -> Void) {
+private nonisolated final class HighlightColorMenuItem: NSMenuItem {
+    @MainActor init(selected: HighlightColor?, onSelect: @escaping @MainActor (HighlightColor) -> Void) {
         super.init(title: "高亮颜色", action: nil, keyEquivalent: "")
         view = HighlightColorMenuView(selected: selected, onSelect: onSelect)
     }

@@ -8,7 +8,9 @@ final class CheckForUpdatesViewModel {
 
     init(updater: SPUUpdater) {
         observation = updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] updater, _ in
-            self?.canCheckForUpdates = updater.canCheckForUpdates
+            MainActor.assumeIsolated {
+                self?.canCheckForUpdates = updater.canCheckForUpdates
+            }
         }
     }
 }
