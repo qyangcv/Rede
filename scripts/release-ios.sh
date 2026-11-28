@@ -63,7 +63,7 @@ bash scripts/cloudkit-schema.sh release
 
 # 1c. Test Message for TestFlight testers
 NOTES_FILE=$(mktemp -t rede-what-to-test)
-zsh -f scripts/what-to-test.zsh "$NOTES_FILE" "$(git log --format='- %s' --grep='^iOS' "${LATEST:+$LATEST..}HEAD")"
+zsh -f scripts/what-to-test.zsh "$NOTES_FILE" "$(git log --format='- %s' --no-merges -E --grep='^(feat|fix|perf)(\(ios\))?:' "${LATEST:+$LATEST..}HEAD")"
 NOTES=$(<"$NOTES_FILE")
 rm "$NOTES_FILE"
 [[ -n $NOTES ]] || { echo "Test Message cannot be empty"; exit 1; }

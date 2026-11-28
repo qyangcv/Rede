@@ -5,7 +5,7 @@ Rede: native e-book reader (EPUB, AZW3, MOBI, TXT; non-EPUB formats convert to E
 - Only read-only git commands.
 - Never comment for swift code.
 - Complex designs are fine when they are necessary, general, and extensible. 
-- Don't patch symptoms or add defensive fallbacks.
+- Don't patch symptoms or add defensive fallbacks. 
 - Each platform follows its own conventions; never adapt one platform's container for the other.
 - Place code by who uses it today; move it to Shared/ when the second platform needs it.
 
