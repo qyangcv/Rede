@@ -107,17 +107,25 @@ struct BookDetails {
     }
 
     static func fields(for book: Book, details: BookDetails?) -> [Field] {
+        let epubFormat = details?.metadata?.version.map { "EPUB \($0)" } ?? "EPUB"
+        let format: String? = switch book.sourceFormat {
+        case nil:
+            details?.metadata?.version.map { "EPUB \($0)" }
+        case "epub":
+            epubFormat
+        case let source?:
+            "\(source.uppercased()) → \(epubFormat)"
+        }
         let values: [(String, String?)] = [
             ("书名", book.name),
             ("作者", book.author),
             ("出版社", details?.metadata?.publisher),
             ("出版日期", details?.metadata?.date),
             ("ISBN", details?.metadata?.isbn),
-            ("原始格式", book.sourceFormat?.uppercased()),
-            ("EPUB 版本", details?.metadata?.version),
+            ("格式", format),
             ("文件大小", details?.fileSize.map { Int64($0).formatted(.byteCount(style: .file)) }),
             ("字数", book.wordCount?.formatted()),
-            ("导入时间", book.date.formatted(date: .abbreviated, time: .shortened)),
+            ("添加日期", book.date.formatted(date: .abbreviated, time: .shortened)),
             ("最后阅读", book.lastRead?.formatted(date: .abbreviated, time: .shortened)),
             ("阅读时长", details?.readingTime?.readingText),
         ]

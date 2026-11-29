@@ -60,7 +60,7 @@ struct BookInfoView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .textSelection(.enabled)
-            Button("完成") { dismiss() }
+            Button("确认") { dismiss() }
                 .keyboardShortcut(.defaultAction)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }

@@ -27,7 +27,7 @@ private struct LibraryCategoryMenu: View {
     let context: LibraryMenuContext.Category?
 
     var body: some View {
-        Menu("分类", systemImage: "folder") {
+        Menu("设置分类", systemImage: "folder") {
             if let context, !context.categories.isEmpty {
                 ForEach(context.categories) { category in
                     Toggle(category.name, isOn: Binding(

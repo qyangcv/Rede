@@ -74,7 +74,7 @@ struct LibraryCategories: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(panel == .manage ? "完成" : "取消") { dismiss() }
+                    Button(panel == .manage ? "确认" : "取消") { dismiss() }
                 }
                 if panel == .manage {
                     ToolbarItem(placement: .primaryAction) {

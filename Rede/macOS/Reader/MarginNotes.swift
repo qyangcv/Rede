@@ -340,8 +340,8 @@ private struct MarginNoteCard: View {
                 }
                 .buttonStyle(.borderless)
                 .controlSize(.small)
-                .help("完成")
-                .accessibilityLabel("完成")
+                .help("确认")
+                .accessibilityLabel("确认")
             }
         }
         .fixedSize(horizontal: false, vertical: true)

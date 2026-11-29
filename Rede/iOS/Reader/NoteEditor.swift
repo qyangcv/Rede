@@ -53,7 +53,7 @@ struct NoteEditor: View {
                     Button("取消", role: .cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") {
+                    Button("确认") {
                         onSave(text)
                         dismiss()
                     }
