@@ -85,7 +85,7 @@ $BUILD/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast
 
 # 5. Publish to GitHub (GitHub creates the tag together with the release)
 CHANGES=$(git log ${LATEST:+$LATEST..}HEAD --no-merges --pretty='- %s')
-NOTES=$(printf '## 更新内容\n\n%s' "$CHANGES")
+NOTES=$(printf '### 更新内容\n\n%s' "$CHANGES")
 
 git push --quiet origin main
 echo "Pushed branch main -> origin/main"
