@@ -20,7 +20,9 @@
 
 ## 预览
 
-![Rede 截图](.asserts/rede-promo.png)
+![Rede 截图](.asserts/promo.png)
+
+[查看更多预览图片](PREVIEW.md)
 
 ## 功能
 
