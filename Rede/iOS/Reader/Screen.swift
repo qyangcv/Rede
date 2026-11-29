@@ -369,7 +369,7 @@ private struct AnnotationSheet: View {
         VStack(spacing: 0) {
             PanelHeader(title: "标注") {
                 if kind == .bookmark {
-                    Button(isBookmarked ? "移除当前页书签" : "添加当前页书签",
+                    Button(isBookmarked ? "移除书签" : "添加书签",
                            systemImage: isBookmarked ? "bookmark.fill" : "bookmark",
                            action: onToggleBookmark)
                         .font(.subheadline)
@@ -463,7 +463,7 @@ private struct HighlightActionOverlay: View {
 
     var body: some View {
         HighlightFloatingBar(rect: rect, selection: color, background: background, onSelectColor: onSelectColor) {
-            OverlayActionButton(title: hasNote ? "查看笔记" : "添加笔记",
+            OverlayActionButton(title: hasNote ? "编辑笔记" : "添加笔记",
                                 systemImage: hasNote ? "text.bubble" : "square.and.pencil",
                                 action: onNote)
             OverlayActionButton(title: hasNote ? "移除高亮与笔记" : "移除高亮",

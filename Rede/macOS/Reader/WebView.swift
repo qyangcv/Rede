@@ -124,7 +124,7 @@ extension Reader {
                     }
                 },
                 .separator(),
-                ActionMenuItem(title: hasNote(hit.id) ? "查看笔记" : "添加笔记") { onAnnotationAction(.editNote(hit)) },
+                ActionMenuItem(title: hasNote(hit.id) ? "编辑笔记" : "添加笔记") { onAnnotationAction(.editNote(hit)) },
                 ActionMenuItem(title: hasNote(hit.id) ? "移除高亮与笔记" : "移除高亮") { onAnnotationAction(.delete(id: hit.id)) },
             ]
             if menu.items.isEmpty, let onCopyHighlight {

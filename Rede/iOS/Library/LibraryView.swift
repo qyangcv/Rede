@@ -98,7 +98,7 @@ struct LibraryView: View {
                 if visibleBooks.isEmpty {
                     ContentUnavailableView {
                         if categoryID == nil {
-                            Label("书架是空的", systemImage: "books.vertical")
+                            Label("书库是空的", systemImage: "books.vertical")
                         } else {
                             Label("这个分类是空的", systemImage: "folder")
                         }

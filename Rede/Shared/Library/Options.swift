@@ -27,10 +27,10 @@ enum LibrarySort: String, CaseIterable, Identifiable, Codable {
 
     var name: String {
         switch self {
-        case .imported: "导入时间"
-        case .lastRead: "阅读时间"
         case .title: "书名"
-        case .author: "作者名"
+        case .author: "作者"
+        case .imported: "添加日期"
+        case .lastRead: "最近阅读"
         case .wordCount: "字数"
         case .progress: "进度"
         case .readingTime: "阅读时长"

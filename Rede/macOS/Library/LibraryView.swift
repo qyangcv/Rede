@@ -66,7 +66,7 @@ struct LibraryView: View {
         ) { category in
             Button("删除分类", role: .destructive) { deleteCategory(category) }
         } message: { _ in
-            Text("分类中的书籍会被保留。")
+            Text("分类中的书籍将被保留在“我的书库”中。")
         }
     }
 
@@ -145,7 +145,7 @@ struct LibraryView: View {
                 ContentUnavailableView(
                     "书库是空的",
                     systemImage: "books.vertical",
-                    description: Text("点击右上角按钮或拖入电子书")
+                    description: Text("点击右上角“+”或拖入电子书")
                 )
             }
         }

@@ -127,7 +127,7 @@ struct ReaderSearchView: View {
             ContentUnavailableView("无法搜索本书", systemImage: "exclamationmark.magnifyingglass",
                                    description: Text(failure))
         } else if search.index == nil || search.searching {
-            ProgressView(search.index == nil ? "正在准备本书搜索…" : "正在查找…")
+            ProgressView(search.index == nil ? "正在建立索引…" : "正在搜索…")
                 .controlSize(.small)
         } else if search.query.isEmpty {
             Color.clear
@@ -227,8 +227,8 @@ private struct BookSearchField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Field {
         let field = Field()
-        field.placeholderString = "在本书中查找"
-        field.setAccessibilityLabel("在本书中查找")
+        field.placeholderString = "在本书中搜索"
+        field.setAccessibilityLabel("在本书中搜索")
         field.delegate = context.coordinator
         field.stringValue = query
         return field

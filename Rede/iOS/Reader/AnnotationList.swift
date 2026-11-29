@@ -20,7 +20,7 @@ struct AnnotationList: View {
                                            description: Text("切换其他颜色或选择「全部」查看"))
                 } else {
                     ContentUnavailableView("没有高亮与笔记", systemImage: "highlighter",
-                                           description: Text("选中文字后在菜单中选择高亮或笔记"))
+                                           description: Text("选中文字后添加高亮或笔记"))
                 }
             }
         } else {

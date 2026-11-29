@@ -114,7 +114,7 @@ final class SyncMonitor {
         case .quotaExceeded: return "iCloud 空间已满"
         case .notAuthenticated: return "未登录 iCloud"
         case .networkUnavailable, .networkFailure: return "网络不可用"
-        case .serverRejectedRequest, .invalidArguments: return "iCloud 拒绝了这次同步，通常是云端结构未部署（需要开发者部署 CloudKit schema）"
+        case .serverRejectedRequest, .invalidArguments: return "服务暂时不可用，请稍后重试"
         default: return innermost.localizedDescription
         }
     }

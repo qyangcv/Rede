@@ -261,7 +261,7 @@ private struct SidebarOutline: NSViewRepresentable {
             let menu = NSMenu()
             let rename = NSMenuItem(title: "重命名", action: #selector(renameCategory(_:)), keyEquivalent: "")
             rename.image = NSImage(systemSymbolName: "pencil", accessibilityDescription: nil)
-            let delete = NSMenuItem(title: "删除分类", action: #selector(deleteCategory(_:)), keyEquivalent: "")
+            let delete = NSMenuItem(title: "删除", action: #selector(deleteCategory(_:)), keyEquivalent: "")
             delete.image = NSImage(systemSymbolName: "trash", accessibilityDescription: nil)
             for action in [rename, delete] {
                 action.target = self

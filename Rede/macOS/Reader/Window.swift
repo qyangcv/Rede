@@ -205,7 +205,7 @@ private struct ReaderWindowContent: View {
         .sharedBackgroundVisibility(.hidden)
 
         ToolbarItem(placement: .navigation) {
-            drawerButton(.search, title: "在本书中查找", systemImage: "magnifyingglass", help: "在本书中查找（⌘F）")
+            drawerButton(.search, title: "在本书中搜索", systemImage: "magnifyingglass", help: "在本书中搜索（⌘F）")
         }
         .sharedBackgroundVisibility(.hidden)
 

@@ -3,7 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     var body: some View {
         TabView {
-            Tab("偏好", systemImage: "gearshape") {
+            Tab("通用", systemImage: "gearshape") {
                 PreferencesPane()
                     .frame(width: 480, height: 380)
             }

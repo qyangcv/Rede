@@ -39,9 +39,11 @@ nonisolated struct EpubBook {
     let fetcher: EpubFetcher
 }
 
-nonisolated enum EpubParsingError: Error {
+nonisolated enum EpubParsingError: LocalizedError {
     case opfNotFound
     case entryNotFound(String)
+
+    var errorDescription: String? { "书籍文件损坏" }
 }
 
 nonisolated func parseEpub(_ data: Data) throws -> EpubBook {

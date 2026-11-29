@@ -8,7 +8,7 @@ struct SyncPane: View {
     var body: some View {
         Form {
             Section {
-                Toggle("开启 iCloud 同步", isOn: $settings.iCloudSync)
+                Toggle("iCloud 同步", isOn: $settings.iCloudSync)
                 if CloudSync.isActive {
                     LabeledContent("状态", value: monitor.summary)
                     if let date = monitor.lastSynced {
@@ -17,9 +17,9 @@ struct SyncPane: View {
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("在登陆了同一 Apple ID 的设备之间同步书籍和阅读进度。")
+                    Text("在登录了同一 Apple ID 的设备之间同步书籍。")
                     if settings.iCloudSync != CloudSync.isActive {
-                        Text("重启 App 后生效").foregroundStyle(.orange)
+                        Text("重启应用后生效").foregroundStyle(.orange)
                     }
                 }
             }

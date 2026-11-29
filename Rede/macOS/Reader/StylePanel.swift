@@ -234,7 +234,7 @@ struct FontOptions: View {
         }
         let thirdParty = fonts.filter { !$0.isBuiltin }
         if !thirdParty.isEmpty {
-            Section("三方字体") {
+            Section("第三方字体") {
                 ForEach(thirdParty) { Text($0.name).tag($0) }
             }
         }

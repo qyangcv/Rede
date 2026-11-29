@@ -238,7 +238,7 @@ nonisolated enum LibraryError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .fileNotSynced: "这本书还没有从 iCloud 下载完成，请稍后再试"
+        case .fileNotSynced: "书籍尚未从 iCloud 下载完成，请稍后再试"
         case .emptyContent: "书籍内容为空"
         }
     }

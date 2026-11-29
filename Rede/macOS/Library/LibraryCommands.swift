@@ -59,9 +59,9 @@ struct LibraryBookContextMenu: View {
                 context.delete?()
             }
         } else if let open = context.open {
-            Button("阅读", systemImage: "book", action: open)
+            Button("打开", systemImage: "book", action: open)
             Button("显示简介", systemImage: "info.circle") { context.showInfo?() }
-            Button("编辑", systemImage: "pencil") { context.editInfo?() }
+            Button("编辑信息", systemImage: "pencil") { context.editInfo?() }
             LibraryCategoryMenu(context: context.category)
             Button("导出", systemImage: "square.and.arrow.up") { context.export?() }
             Button("删除", systemImage: "trash", role: .destructive) { context.delete?() }

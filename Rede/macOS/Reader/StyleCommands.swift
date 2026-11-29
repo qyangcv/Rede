@@ -98,19 +98,19 @@ struct ReaderStyleCommands: View {
         }
         .disabled(context == nil || weights.count < 2)
 
-        Button("放大字体", systemImage: "textformat.size.larger") {
+        Button("增大字号", systemImage: "textformat.size.larger") {
             settings.readerStyle.fontScale = min(settings.readerStyle.fontScale + ReaderStyle.fontScaleStep,
                                                  ReaderStyle.fontScaleRange.upperBound)
         }
         .keyboardShortcut("+")
         .disabled(context == nil || settings.readerStyle.fontScale >= ReaderStyle.fontScaleRange.upperBound)
-        Button("缩小字体", systemImage: "textformat.size.smaller") {
+        Button("减小字号", systemImage: "textformat.size.smaller") {
             settings.readerStyle.fontScale = max(settings.readerStyle.fontScale - ReaderStyle.fontScaleStep,
                                                  ReaderStyle.fontScaleRange.lowerBound)
         }
         .keyboardShortcut("-")
         .disabled(context == nil || settings.readerStyle.fontScale <= ReaderStyle.fontScaleRange.lowerBound)
-        Button("默认大小") { settings.readerStyle.fontScale = ReaderStyle.default.fontScale }
+        Button("默认字号") { settings.readerStyle.fontScale = ReaderStyle.default.fontScale }
             .keyboardShortcut("0")
             .disabled(context == nil || settings.readerStyle.fontScale == ReaderStyle.default.fontScale)
 

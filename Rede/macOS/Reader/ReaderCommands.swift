@@ -48,9 +48,9 @@ struct ReaderMenuCommands: View {
         Button("搜索") { context?.showSearch() }
             .keyboardShortcut(context == nil ? nil : KeyboardShortcut("f"))
             .disabled(context == nil)
-        Button("查找下一处") { context?.stepSearch(1) }
+        Button("搜索下一处") { context?.stepSearch(1) }
             .disabled(context?.hasSearchHits != true)
-        Button("查找上一处") { context?.stepSearch(-1) }
+        Button("搜索上一处") { context?.stepSearch(-1) }
             .disabled(context?.hasSearchHits != true)
 
         Divider()

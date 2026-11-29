@@ -97,7 +97,7 @@ struct LibraryCategories: View {
                 }
                 Button("取消", role: .cancel) {}
             } message: { _ in
-                Text("书籍仍会保留在“我的书库”中。")
+                Text("分类中的书籍将被保留在“我的书库”中。")
             }
             .alert("操作失败", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("好") {}
