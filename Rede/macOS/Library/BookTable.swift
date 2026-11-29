@@ -23,23 +23,28 @@ struct BookTable<Menu: View>: View {
         BookComparator(key: key, order: key.defaultOrder, readingTimes: readingTimes)
     }
 
+    private func columnTitle(_ key: LibrarySort) -> Text {
+        Text(key.name)
+            .foregroundStyle(sorting.key == key ? .primary : .secondary)
+    }
+
     var body: some View {
         Table(books, selection: $selection, sortOrder: sortOrder, columnCustomization: $columns) {
-            TableColumn("书名", sortUsing: comparator(.title)) { book in
+            TableColumn(columnTitle(.title), sortUsing: comparator(.title)) { book in
                 Text(book.name).help(book.name)
             }
             .width(min: 160, ideal: 280)
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
 
-            TableColumn("作者", sortUsing: comparator(.author)) { book in
+            TableColumn(columnTitle(.author), sortUsing: comparator(.author)) { book in
                 Text(book.author)
                     .foregroundStyle(.secondary)
             }
             .width(min: 80, ideal: 140)
             .customizationID("author")
 
-            TableColumn("字数", sortUsing: comparator(.wordCount)) { book in
+            TableColumn(columnTitle(.wordCount), sortUsing: comparator(.wordCount)) { book in
                 if let count = book.wordCount {
                     Text(count.formatted())
                         .monospacedDigit()
@@ -50,7 +55,7 @@ struct BookTable<Menu: View>: View {
             .width(min: 60, ideal: 80)
             .customizationID("wordCount")
             
-            TableColumn("添加日期", sortUsing: comparator(.imported)) { book in
+            TableColumn(columnTitle(.imported), sortUsing: comparator(.imported)) { book in
                 Text(book.date.formatted(.dateTime.year().month().day().hour().minute()
                     .locale(Locale(identifier: "zh_Hans"))))
                     .monospacedDigit()
@@ -59,7 +64,7 @@ struct BookTable<Menu: View>: View {
             .width(min: 140, ideal: 160)
             .customizationID("date")
 
-            TableColumn("最近阅读", sortUsing: comparator(.lastRead)) { book in
+            TableColumn(columnTitle(.lastRead), sortUsing: comparator(.lastRead)) { book in
                 if let date = book.lastRead {
                     Text(date.formatted(.dateTime.year().month().day().hour().minute()
                         .locale(Locale(identifier: "zh_Hans"))))
@@ -70,7 +75,7 @@ struct BookTable<Menu: View>: View {
             .width(min: 140, ideal: 160)
             .customizationID("lastRead")
 
-            TableColumn("进度", sortUsing: comparator(.progress)) { book in
+            TableColumn(columnTitle(.progress), sortUsing: comparator(.progress)) { book in
                 if let text = book.progressText {
                     Text(text)
                         .monospacedDigit()
@@ -81,7 +86,7 @@ struct BookTable<Menu: View>: View {
             .width(min: 50, ideal: 60)
             .customizationID("progress")
 
-            TableColumn("阅读时长", sortUsing: comparator(.readingTime)) { book in
+            TableColumn(columnTitle(.readingTime), sortUsing: comparator(.readingTime)) { book in
                 if let text = readingTimes[book.id]?.readingText {
                     Text(text)
                         .foregroundStyle(.secondary)
