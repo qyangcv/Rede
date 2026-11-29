@@ -1,6 +1,6 @@
 import AppKit
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     let readers = ReaderWindowStore()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -35,9 +35,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if item.title.hasSuffix("...") {
             item.title = String(item.title.dropLast(3))
         }
-        if item.title == "全部关闭", item.keyEquivalent == "w",
-           item.keyEquivalentModifierMask == [.command, .option], !item.isAlternate {
-            item.isAlternate = true
+        if item.action == #selector(NSWindow.performClose(_:)),
+           item.keyEquivalent == "w",
+           item.keyEquivalentModifierMask == .command {
+            if item.title != "关闭窗口" { item.title = "关闭窗口" }
+            if let menu = item.menu {
+                ensureCloseAllItem(after: item, in: menu)
+            }
         }
         if let submenu = item.submenu {
             if item.menu === NSApp.mainMenu, submenu.item(withTitle: LibraryDisplayCommands.layoutMenuTitle) != nil {
@@ -45,6 +49,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if item.title != "书库" { item.title = "书库" }
             }
             updateMenuTitles(in: submenu)
+        }
+    }
+
+    private func ensureCloseAllItem(after closeItem: NSMenuItem, in menu: NSMenu) {
+        let closeIndex = menu.index(of: closeItem)
+        guard closeIndex >= 0 else { return }
+        if closeIndex + 1 < menu.numberOfItems,
+           let next = menu.item(at: closeIndex + 1),
+           next.keyEquivalent == "w",
+           next.keyEquivalentModifierMask == [.command, .option] {
+            if next.title != "全部关闭" { next.title = "全部关闭" }
+            if !next.isAlternate { next.isAlternate = true }
+            if next.action != #selector(closeAllWindows(_:)) { next.action = #selector(closeAllWindows(_:)) }
+            if next.target !== self { next.target = self }
+            return
+        }
+        let closeAll = NSMenuItem(
+            title: "全部关闭",
+            action: #selector(closeAllWindows(_:)),
+            keyEquivalent: "w"
+        )
+        closeAll.keyEquivalentModifierMask = [.command, .option]
+        closeAll.isAlternate = true
+        closeAll.target = self
+        menu.insertItem(closeAll, at: closeIndex + 1)
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(closeAllWindows(_:)) {
+            return NSApp.windows.contains {
+                ($0.isVisible || $0.isMiniaturized) && $0.styleMask.contains(.closable)
+            }
+        }
+        return true
+    }
+
+    @objc private func closeAllWindows(_ sender: Any?) {
+        for window in NSApp.windows where window.isVisible || window.isMiniaturized {
+            if window.styleMask.contains(.closable) { window.performClose(nil) }
         }
     }
 

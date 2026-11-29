@@ -70,9 +70,6 @@ struct RedeApp: App {
             CommandGroup(after: .newItem) {
                 LibraryFileCommands()
             }
-            CommandGroup(replacing: .saveItem) {
-                CloseWindowCommands()
-            }
             CommandGroup(before: .toolbar) {
                 LibraryDisplayCommands()
             }
@@ -115,37 +112,5 @@ struct RedeApp: App {
             SettingsView()
         }
         .commandsRemoved()
-    }
-}
-
-private struct CloseWindowCommands: View {
-    @State private var canClose = false
-
-    var body: some View {
-        Button("关闭窗口") {
-            NSApp.sendAction(#selector(NSWindow.performClose(_:)), to: nil, from: nil)
-        }
-        .keyboardShortcut("w")
-        .disabled(!canClose)
-        .onAppear(perform: updateAvailability)
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
-            updateAvailability()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
-            updateAvailability()
-        }
-
-        Button("全部关闭") {
-            for window in NSApp.windows where window.isVisible || window.isMiniaturized {
-                if window.styleMask.contains(.closable) { window.performClose(nil) }
-            }
-        }
-        .keyboardShortcut("w", modifiers: [.command, .option])
-        .disabled(!canClose)
-    }
-
-    private func updateAvailability() {
-        let window = NSApp.target(forAction: #selector(NSWindow.performClose(_:))) as? NSWindow
-        canClose = window?.styleMask.contains(.closable) == true
     }
 }
