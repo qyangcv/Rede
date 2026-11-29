@@ -97,4 +97,19 @@ gh release create "$TAG" "$DMG" $BUILD/appcast/appcast.xml \
 echo "Created tag $TAG on origin"
 git fetch --tags --quiet
 
+# 6. Update Homebrew tap
+SHA256=$(shasum -a 256 "$DMG" | awk '{print $1}')
+TAP_DIR=$(mktemp -d)
+trap 'rm -rf "$TAP_DIR"' EXIT
+
+gum spin --title "Updating Homebrew tap…" --show-error -- \
+  git clone --depth 1 --quiet https://github.com/qyangcv/homebrew-tap.git "$TAP_DIR"
+
+sed -i '' -E "s/^  version \".*\"/  version \"$VERSION\"/" "$TAP_DIR/Casks/rede.rb"
+sed -i '' -E "s/^  sha256 \".*\"/  sha256 \"$SHA256\"/" "$TAP_DIR/Casks/rede.rb"
+
+git -C "$TAP_DIR" commit -q -am "Update rede to $VERSION"
+git -C "$TAP_DIR" push --quiet origin main
+echo "Updated qyangcv/homebrew-tap -> $VERSION"
+
 echo "Released $TAG"

@@ -30,19 +30,37 @@
 
 ## 安装 Rede
 
-**macOS**
+### macOS
 
 > 需要 macOS 版本 >= 26.0
 
-1. 从 [Releases](https://github.com/qyangcv/Rede/releases/latest) 下载最新的 `Rede.dmg`
-2. 打开 dmg，将 Rede 拖入 “应用程序” 文件夹
+通过 Homebrew 安装（推荐）：
 
-**iOS** 
+```bash
+brew install --cask qyangcv/tap/rede
+```
 
+或手动安装：从 [Releases](https://github.com/qyangcv/Rede/releases/latest) 下载最新的 `Rede.dmg`
+
+### iOS
 > 需要 iOS 版本 >= 26.0
 
-1. 在 App Store 安装 [TestFlight](https://apps.apple.com/app/testflight/id899247664)
-2. 在 iOS 上打开 [TestFlight 链接](https://testflight.apple.com/join/UvDG6ykV)，安装 Rede 测试版
+1. 在 App Store 安装 [TestFlight](https://apps.apple.com/app/testflight/id899247664)。
+2. 通过 [TestFlight 链接](https://testflight.apple.com/join/UvDG6ykV) 安装 Rede 测试版。
+
+## 卸载 Rede
+
+仅卸载应用，保留本地数据：
+
+```bash
+brew uninstall --cask rede
+```
+
+卸载应用，并清除本机所有数据和缓存：
+
+```
+brew uninstall --zap --cask rede
+```
 
 ## 数据与隐私
 
