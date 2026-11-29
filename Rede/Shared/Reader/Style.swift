@@ -47,11 +47,11 @@ nonisolated enum BackgroundColor: String, CaseIterable, Identifiable, Codable {
         switch (self, scheme) {
         case (.neutral, .dark): "#1A1A1A"
         case (.neutral, _): "#F8F8F8"
-        case (.warm, .dark): "#211E16"
+        case (.warm, .dark): "#1B1916"
         case (.warm, _): "#F5F0E6"
-        case (.sage, .dark): "#1C2117"
+        case (.sage, .dark): "#161B18"
         case (.sage, _): "#DFE5D9"
-        case (.gray, .dark): "#303030"
+        case (.gray, .dark): "#121212"
         case (.gray, _): "#DEDEDE"
         }
     }
