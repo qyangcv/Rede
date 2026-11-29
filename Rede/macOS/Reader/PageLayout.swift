@@ -1,6 +1,8 @@
 enum ReaderPageLayout: String, CaseIterable, Identifiable, Codable {
     case auto, single, double
 
+    static let `default` = Self.auto
+
     var id: Self { self }
 
     var name: String {

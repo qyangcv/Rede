@@ -88,12 +88,22 @@ struct StylePanel: View {
 
             Divider()
 
-            Button("重置") { style = .default }
-                .disabled(style == .default)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
+            Button("重置") {
+                style = .default
+                pageLayout = .default
+                pageMargin = Settings.defaultReaderPageMargin
+            }
+            .disabled(isDefault)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
         }
+    }
+
+    private var isDefault: Bool {
+        style == .default
+            && pageLayout == .default
+            && pageMargin == Settings.defaultReaderPageMargin
     }
 
     private func field(_ title: LocalizedStringKey, @ViewBuilder content: () -> some View) -> some View {

@@ -65,6 +65,18 @@ final class Settings {
         didSet { if readerPageMargin != oldValue { save() } }
     }
     var useMetadataTitle: Bool { didSet { save() } }
+
+    var isDefaultReaderStyle: Bool {
+        readerStyle == .default
+            && readerPageLayout == .default
+            && readerPageMargin == Self.defaultReaderPageMargin
+    }
+
+    func resetReaderStyle() {
+        readerStyle = .default
+        readerPageLayout = .default
+        readerPageMargin = Self.defaultReaderPageMargin
+    }
     #endif
 
     #if os(iOS)
@@ -125,7 +137,7 @@ final class Settings {
         restoreReaderWindows = snapshot?.restoreReaderWindows ?? true
         showProgressBarBookmarks = snapshot?.showProgressBarBookmarks ?? true
         showMarginNotes = snapshot?.showMarginNotes ?? true
-        readerPageLayout = snapshot?.readerPageLayout ?? .auto
+        readerPageLayout = snapshot?.readerPageLayout ?? .default
         let savedMargin = snapshot?.readerPageMargin ?? Self.defaultReaderPageMargin
         readerPageMargin = min(max(savedMargin, Self.readerPageMarginRange.lowerBound), Self.readerPageMarginRange.upperBound)
         useMetadataTitle = snapshot?.useMetadataTitle ?? false

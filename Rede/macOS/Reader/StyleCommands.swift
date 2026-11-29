@@ -121,8 +121,8 @@ struct ReaderStyleCommands: View {
 
         Divider()
 
-        Button("重置样式") { settings.readerStyle = .default }
-            .disabled(context == nil || settings.readerStyle == .default)
+        Button("重置样式") { settings.resetReaderStyle() }
+            .disabled(context == nil || settings.isDefaultReaderStyle)
     }
 
     private func spacingMenu(_ title: LocalizedStringKey, selection: Binding<Spacing>) -> some View {

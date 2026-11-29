@@ -34,6 +34,7 @@ struct BookTable<Menu: View>: View {
 
             TableColumn("作者", sortUsing: comparator(.author)) { book in
                 Text(book.author)
+                    .foregroundStyle(.secondary)
             }
             .width(min: 80, ideal: 140)
             .customizationID("author")
@@ -42,6 +43,7 @@ struct BookTable<Menu: View>: View {
                 if let count = book.wordCount {
                     Text(count.formatted())
                         .monospacedDigit()
+                        .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
@@ -52,6 +54,7 @@ struct BookTable<Menu: View>: View {
                 Text(book.date.formatted(.dateTime.year().month().day().hour().minute()
                     .locale(Locale(identifier: "zh_Hans"))))
                     .monospacedDigit()
+                    .foregroundStyle(.secondary)
             }
             .width(min: 140, ideal: 160)
             .customizationID("date")
@@ -61,6 +64,7 @@ struct BookTable<Menu: View>: View {
                     Text(date.formatted(.dateTime.year().month().day().hour().minute()
                         .locale(Locale(identifier: "zh_Hans"))))
                         .monospacedDigit()
+                        .foregroundStyle(.secondary)
                 }
             }
             .width(min: 140, ideal: 160)
@@ -70,6 +74,7 @@ struct BookTable<Menu: View>: View {
                 if let text = book.progressText {
                     Text(text)
                         .monospacedDigit()
+                        .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
@@ -79,6 +84,7 @@ struct BookTable<Menu: View>: View {
             TableColumn("阅读时长", sortUsing: comparator(.readingTime)) { book in
                 if let text = readingTimes[book.id]?.readingText {
                     Text(text)
+                        .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
