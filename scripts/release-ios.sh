@@ -25,10 +25,16 @@ APP_ID=6817790500
 BETA_GROUP_ID=ea9d9708-80a6-4832-8594-2b7118f9f135
 
 asc() {
-  curl -sSg --fail-with-body -X "$1" "https://api.appstoreconnect.apple.com/v1/$2" \
+  local body
+  if ! body=$(curl -sSg --fail-with-body -X "$1" "https://api.appstoreconnect.apple.com/v1/$2" \
     -H "Authorization: Bearer $(swift scripts/asc-jwt.swift $ASC_KEY_ID $ASC_ISSUER_ID "$ASC_KEY_PATH")" \
     -H "Content-Type: application/json" \
-    ${3:+-d} ${3:+"$3"}
+    ${3:+-d} ${3:+"$3"}); then
+    echo "ASC $1 $2 failed:" >&2
+    echo "$body" >&2
+    return 1
+  fi
+  printf '%s' "$body"
 }
 
 # 1. Choose version (tags look like ios-v1.2.3-202610011530)
@@ -95,12 +101,13 @@ echo "Pushed tag $TAG -> origin/$TAG"
 # 5. Wait for processing, then hand the build to external testers
 echo "Waiting for App Store Connect to process ${BUILD_NUMBER}…"
 while :; do
-  BUILD_JSON=$(asc GET "builds?filter[app]=$APP_ID&filter[version]=$BUILD_NUMBER")
+  BUILD_JSON=$(asc GET "builds?filter[app]=$APP_ID&filter[version]=$BUILD_NUMBER&include=buildBetaDetail")
   STATE=$(jq -r '.data[0].attributes.processingState // empty' <<< "$BUILD_JSON")
+  EXTERNAL_STATE=$(jq -r '.included[]? | select(.type == "buildBetaDetails") | .attributes.externalBuildState // empty' <<< "$BUILD_JSON")
   case $STATE in
-    VALID)          break ;;
     FAILED|INVALID) echo "Build processing $STATE"; exit 1 ;;
   esac
+  [[ $STATE == VALID && $EXTERNAL_STATE == READY_FOR_BETA_SUBMISSION ]] && break
   sleep 30
 done
 BUILD_ID=$(jq -r '.data[0].id' <<< "$BUILD_JSON")
