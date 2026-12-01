@@ -16,12 +16,15 @@ final class ReaderSession {
     private(set) var pageHighlights: [PageHighlightAnchor] = []
     private(set) var chapter: TOCItem?
     private(set) var progressRevision = 0
+    private(set) var isTraditionalBook = false
+    private(set) var chineseConversion: ChineseConversion?
     let history = JumpHistory()
     private(set) var jumpCount = 0
     private var store: ProgressStore?
     private var shownPosition: ReadingPosition?
     private var annotationStore: AnnotationStore?
     private var clock: ReadingClock?
+    private var detectionTask: Task<Void, Never>?
     private var foreground = false
     private(set) var annotations: [Annotation] = []
     private var observers: [NSObjectProtocol] = []
@@ -30,6 +33,12 @@ final class ReaderSession {
     var highlights: [Annotation] { annotations.filter { $0.kind == .highlight } }
     var isBookmarked: Bool { !(page?.bookmarks.isEmpty ?? true) }
     var canBookmark: Bool { page?.start != nil }
+    var showsChineseConversion: Bool { isTraditionalBook || chineseConversion != nil }
+    var toc: [TOCItem] { reader?.toc ?? [] }
+
+    func displayText(_ text: String) -> String {
+        chineseConversion?.convert(text) ?? text
+    }
 
     init() {
         let center = NotificationCenter.default
@@ -41,6 +50,7 @@ final class ReaderSession {
         observers.append(center.addObserver(forName: SyncMonitor.didImport, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.followRemoteProgress()
+                self?.followRemoteChineseConversion()
                 self?.pushAnnotations()
             }
         })
@@ -62,7 +72,7 @@ final class ReaderSession {
         let store = ProgressStore(book: book, context: context)
         let annotationStore = AnnotationStore(bookID: book.id, context: context)
         let clock = ReadingClock(bookID: book.id, context: context)
-        let reader = Reader(book: epub, start: book.position)
+        let reader = Reader(book: epub, start: book.position, conversion: book.chineseConversion)
         let turner = Settings.shared.pageTransition.makeTurner(reader: reader)
         reader.onProgress = { [weak self, weak reader] position, page, chapter in
             MainActor.assumeIsolated {
@@ -100,6 +110,23 @@ final class ReaderSession {
         self.chapter = nil
         self.progressRevision = 0
         self.shownPosition = book.position
+        self.chineseConversion = book.chineseConversion
+        self.detectionTask?.cancel()
+        if let cached = TraditionalBookDetector.cachedResult(bookID: book.id) {
+            self.isTraditionalBook = cached
+            self.detectionTask = nil
+        } else {
+            self.isTraditionalBook = false
+            let id = book.id
+            let data = try? book.epubData()
+            self.detectionTask = data.map { epubData in
+                Task { [weak self] in
+                    let detected = await TraditionalBookDetector.detect(bookID: id, epubData: epubData)
+                    guard !Task.isCancelled, let self, self.book?.id == id else { return }
+                    self.isTraditionalBook = detected
+                }
+            }
+        }
         history.clear()
         pushAnnotations()
         clock.setForeground(foreground)
@@ -112,6 +139,8 @@ final class ReaderSession {
 
     func close() {
         flush()
+        detectionTask?.cancel()
+        detectionTask = nil
         clock = nil
         foreground = false
         store = nil
@@ -126,6 +155,8 @@ final class ReaderSession {
         pageHighlights = []
         chapter = nil
         progressRevision = 0
+        isTraditionalBook = false
+        chineseConversion = nil
         shownPosition = nil
         history.clear()
     }
@@ -150,6 +181,29 @@ final class ReaderSession {
               let position = book.position, position != shownPosition else { return }
         shownPosition = position
         reader.restore(position)
+    }
+
+    private func followRemoteChineseConversion() {
+        guard let book, book.modelContext != nil else { return }
+        let remote = book.chineseConversion
+        guard remote != chineseConversion else { return }
+        applyChineseConversion(remote)
+    }
+
+    func setChineseConversion(_ conversion: ChineseConversion?, context: ModelContext) {
+        guard let book, chineseConversion != conversion else { return }
+        book.chineseConversion = conversion
+        try? context.save()
+        applyChineseConversion(conversion)
+    }
+
+    private func applyChineseConversion(_ conversion: ChineseConversion?) {
+        reader?.setConversion(conversion)
+        turner?.pages?.setConversion(conversion)
+        chineseConversion = conversion
+        if let position {
+            chapter = reader?.tocItem(at: position.offset) ?? chapter
+        }
     }
 
     func toggleBookmark() {

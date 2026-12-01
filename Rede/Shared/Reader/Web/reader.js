@@ -25,40 +25,72 @@ const ROOT = new URL(document.baseURI);
 const state = {
   spinePaths: [],
   language: "",
+  conversion: null,
+  loadedConversion: null,
   style: {},
   columns: 1,  // 每屏栏数，1 或 2
   chapterId: -1,
   spread: 0,
   spreadCount: 1,
   navId: 0,
-  offset: 0,   // 当前页首个单位在本章坐标中的偏移量（阅读锚点），见 offsets.js
-  total: 0,    // 本章总单位数
+  offset: 0,   // 当前页首个单位在本章原文坐标中的偏移量（阅读锚点），见 offsets.js
+  total: 0,    // 当前章展示坐标总单位数
+  canonicalTotal: 0, // 当前章原文坐标总单位数
   tocAnchors: [],
   anchors: {},
-  range: null,     // 当前页的坐标区间 {start, end}，空白页为 null
-  annotations: [], // 本书标注 [{id, kind, chapter, start, end, note}]，note 为是否带笔记
+  range: null,     // 当前页的展示坐标区间 {start, end}，空白页为 null
+  annotations: [], // 本书标注 [{id, kind, chapter, start, end, note}]，start/end 为原文坐标
 };
 
 let doc = null;  // 当前章节文档
 let pad = null;  // 当前章节的补白列，见 measure()
+let offsetMap = createOffsetMap();
+let canonicalEntries = null;
 let selectionBounds = null;  // 当前屏的 DOM Range，有选区时才计算
-let highlights = [];  // 本章已绘制的高亮 [{id, start, end, range}]，供点击命中检测
+let highlights = [];  // 本章已绘制的高亮 [{id, start, end, canonicalStart, canonicalEnd, color, range}]，供点击命中检测
 let hadSelectionOnMouseDown = false;  // 按下鼠标前是否已有选区，用于区分取消选区和直接点击/右键高亮
+
+const CONVERSION_BLOCKS = "p,div,li,h1,h2,h3,h4,h5,h6,td,th,blockquote,section,article,pre,figcaption";
+
+function toDisplay(offset, boundary = "start") {
+  return offset < 0 ? offset : offsetMap.toDisplay(offset, boundary);
+}
+
+function toCanonical(offset, boundary = "start") {
+  return offset < 0 ? offset : offsetMap.toCanonical(offset, boundary);
+}
+
+function canonicalExcerpt(start, length) {
+  if (canonicalEntries) return excerptFromEntries(canonicalEntries, start, length);
+  return excerpt(doc, start, length);
+}
 
 // Swift 调用接口
 
 const reader = {
   // 入口：保存 paths、绑定事件、恢复到 start（null 则从头开始）
-  open(paths, language, style = {}, start = null, tocAnchors = [], annotations = []) {
+  open(paths, language, style = {}, start = null, tocAnchors = [], annotations = [], conversion = null) {
     state.annotations = annotations;
     state.spinePaths = paths;
     state.tocAnchors = tocAnchors;
     state.language = language;
+    state.conversion = conversion || null;
+    state.loadedConversion = null;
     state.style = style;
     applyStyle();
     window.addEventListener("resize", reflow);
     watchGestures(document);
     goto(start ? start.chapter : 0, start ?? 0);
+  },
+
+  setConversion(mode) {
+    const next = mode || null;
+    if (state.conversion === next) return Promise.resolve(false);
+    state.conversion = next;
+    if (state.chapterId < 0) return Promise.resolve(false);
+    const ratio = state.spreadCount > 1 ? state.spread / (state.spreadCount - 1) : 0;
+    const target = state.offset >= 0 ? { offset: state.offset, ratio } : state.spread;
+    return goto(state.chapterId, target, activeSearchHit, false, true);
   },
 
   // 本书标注变化：重绘本章高亮，并重新上报本页信息（书签角标、仿真翻页据此重截当前页）；
@@ -70,22 +102,25 @@ const reader = {
     report();
   },
 
-  // 取出章节里的选区并清除：返回 {chapter, start, end, text}；没有选区或选区不含任何单位时返回 null
+  // 取出章节里的选区并清除：返回 {chapter, start, end, text}（原文坐标与原文文本）；没有选区或选区不含任何单位时返回 null
   takeSelection() {
     const selection = pageSelection();
     if (!selection || selection.isCollapsed) return null;
     const range = selection.getRangeAt(0);
-    const start = offsetAt(doc, range.startContainer, range.startOffset);
-    const end = offsetAt(doc, range.endContainer, range.endOffset);
+    const dispStart = offsetAt(doc, range.startContainer, range.startOffset);
+    const dispEnd = offsetAt(doc, range.endContainer, range.endOffset);
     const lastRect = Array.from(range.getClientRects()).findLast((rect) =>
       hasArea(rect) && spreadOfRect(rect) === state.spread);
     selection.removeAllRanges();
-    if (start >= end || !lastRect) return null;
+    if (dispStart >= dispEnd || !lastRect) return null;
+    const start = toCanonical(dispStart, "start");
+    const end = toCanonical(dispEnd, "end");
+    if (start >= end) return null;
     // 原生侧把笔记编辑框指向选区末行
     const rect = shellRect(lastRect);
     return {
-      chapter: state.chapterId, start, end, text: excerpt(doc, start, end - start), rect, anchors: state.anchors,
-      merge: crossPageMerge(start, end),
+      chapter: state.chapterId, start, end, text: canonicalExcerpt(start, end - start), rect, anchors: state.anchors,
+      merge: crossPageMerge(dispStart, dispEnd, start, end),
     };
   },
 
@@ -152,31 +187,34 @@ async function turn(delta, silent = false) {
 }
 
 // 导航，at 为数字（页码）、字符串（锚点）或位置对象；返回是否落位（被后续导航打断时为 false）
-async function goto(chapter, at, searchHit = null, silent = false) {
+async function goto(chapter, at, searchHit = null, silent = false, forceReload = false) {
   const path = state.spinePaths[chapter];
   if (path === undefined) return false;
   reader.clearSearchHit();
   activeSearchHit = searchHit;
   const token = ++state.navId;
 
-  if (chapter !== state.chapterId || frame.classList.contains("loading")) {
+  if (chapter !== state.chapterId || state.loadedConversion !== state.conversion
+      || forceReload || frame.classList.contains("loading")) {
     frame.classList.add("loading");
     const loaded = await load(new URL(path.split("/").map(encodeURIComponent).join("/"), ROOT));
     if (token !== state.navId) return false;
 
     doc = loaded;
     state.chapterId = chapter;
-    await prepare(doc);
+    await prepare(doc, token);
     if (token !== state.navId) return false;
+    state.loadedConversion = state.conversion;
     state.total = contentLength(doc);
-    state.anchors = anchorOffsets(doc, state.tocAnchors[chapter] ?? []);
     paintHighlights();
   }
 
   measure();
   // 从保存的位置恢复时沿用原锚点，不重新测量，避免多次恢复逐页回退
   if (activeSearchHit) {
-    const [range] = rangesOf(doc, [activeSearchHit]);
+    const dStart = toDisplay(activeSearchHit.start, "start");
+    const dEnd = Math.max(dStart, toDisplay(activeSearchHit.end, "end"));
+    const [range] = rangesOf(doc, [{ start: dStart, end: dEnd }]);
     doc.defaultView.CSS.highlights.get(SEARCH_LAYER).add(range);
   }
   settle(locate(at), isPosition(at) ? at.offset : null, silent);
@@ -192,12 +230,107 @@ function load(url) {
   });
 }
 
+async function applyConversion(doc, token) {
+  offsetMap = createOffsetMap();
+  canonicalEntries = null;
+  if (!state.conversion || !window.webkit?.messageHandlers?.chinese_convert) return;
+
+  const rawUnits = units(doc);
+  const snapshot = [];
+  const blocks = [];
+  const breaks = doc.querySelectorAll("br,hr");
+  let nextBreak = 0, owner = null, current = null;
+
+  for (const unit of rawUnits) {
+    while (nextBreak < breaks.length
+           && (breaks[nextBreak].compareDocumentPosition(unit.node) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      current = null;
+      nextBreak++;
+    }
+    if (!unit.text) {
+      current = null;
+      continue;
+    }
+    snapshot.push({ start: unit.start, length: unit.length, data: unit.node.data });
+    const parent = unit.node.parentElement;
+    if (!parent || parent.closest("script,style,template,[hidden],rt")) {
+      current = null;
+      continue;
+    }
+    const block = parent.closest(CONVERSION_BLOCKS);
+    if (!current || block !== owner) {
+      current = { start: unit.start, text: "", nodes: [] };
+      blocks.push(current);
+      owner = block;
+    }
+    const localStart = current.text.length;
+    current.text += unit.node.data;
+    current.nodes.push({ node: unit.node, localStart, localEnd: current.text.length });
+  }
+
+  if (blocks.length === 0) return;
+  const reply = await window.webkit.messageHandlers.chinese_convert.postMessage({
+    mode: state.conversion,
+    texts: blocks.map((b) => b.text),
+  });
+  if (token !== state.navId || !reply) return;
+
+  const convertedTexts = reply.texts;
+  const blockSpansList = reply.spans;
+  if (!Array.isArray(convertedTexts) || convertedTexts.length !== blocks.length) return;
+
+  const globalSpans = [];
+  let delta = 0;
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i];
+    const converted = convertedTexts[i];
+    const localSpans = Array.isArray(blockSpansList?.[i]) ? blockSpansList[i] : [];
+    const blockCanonStart = block.start;
+    const blockDispStart = blockCanonStart + delta;
+
+    for (const s of localSpans) {
+      globalSpans.push([
+        blockCanonStart + s[0],
+        blockCanonStart + s[1],
+        blockDispStart + s[2],
+        blockDispStart + s[3],
+      ]);
+    }
+
+    const localMap = createOffsetMap(localSpans);
+    const lastIndex = block.nodes.length - 1;
+    for (let j = 0; j < block.nodes.length; j++) {
+      const entry = block.nodes[j];
+      const sliceStart = localMap.toDisplay(entry.localStart, "start");
+      const sliceEnd = j === lastIndex
+        ? converted.length
+        : localMap.toDisplay(entry.localEnd, "start");
+      const nextData = converted.slice(sliceStart, sliceEnd);
+      if (entry.node.data !== nextData) {
+        entry.node.data = nextData;
+      }
+    }
+
+    delta += converted.length - block.text.length;
+  }
+
+  offsetMap = createOffsetMap(globalSpans);
+  canonicalEntries = snapshot;
+}
+
 // 注入 ReadiumCSS、补齐语言、绑定事件，等样式和资源就绪
-async function prepare(doc) {
+async function prepare(doc, token) {
   const root = doc.documentElement;
-  if (!root.getAttribute("lang") && !root.getAttribute("xml:lang") && state.language) {
+  if (state.conversion === "toSimplified") {
+    root.setAttribute("lang", "zh-Hans");
+  } else if (!root.getAttribute("lang") && !root.getAttribute("xml:lang") && state.language) {
     root.setAttribute("lang", state.language);
   }
+
+  state.canonicalTotal = contentLength(doc);
+  state.anchors = anchorOffsets(doc, state.tocAnchors[state.chapterId] ?? []);
+  await applyConversion(doc, token);
+  if (token !== state.navId) return;
 
   const head = doc.head ?? root.insertBefore(doc.createElementNS(XHTML_NS, "head"), root.firstChild);
   const unstyled = !doc.querySelector('link[rel~="stylesheet"], style');
@@ -365,7 +498,7 @@ function settle(page, offset = null, silent = false) {
   } else {
     pageSelection();
   }
-  state.offset = offset ?? state.range?.start ?? -1;
+  state.offset = offset ?? (state.range ? toCanonical(state.range.start, "start") : -1);
   if (!silent) report();
 }
 
@@ -378,7 +511,7 @@ function locate(at) {
   if (typeof at === "number") return at < 0 ? state.spreadCount + at : at;
 
   if (isPosition(at)) {
-    const spread = spreadAt(at.offset);
+    const spread = spreadAt(toDisplay(at.offset, "start"));
     return spread >= 0 ? spread : Math.round((at.ratio || 0) * (state.spreadCount - 1));
   }
 
@@ -409,14 +542,33 @@ function highlightColor(value) {
 function paintHighlights() {
   const spans = state.annotations
     .filter((a) => a.kind === "highlight" && a.chapter === state.chapterId)
-    .map((a) => ({ ...a, color: highlightColor(a.color) }));
+    .map((a) => {
+      const start = toDisplay(a.start, "start");
+      const end = Math.max(start, toDisplay(a.end, "end"));
+      return {
+        ...a,
+        canonicalStart: a.start,
+        canonicalEnd: a.end,
+        start,
+        end,
+        color: highlightColor(a.color),
+      };
+    });
   const colorGroups = HIGHLIGHT_COLORS.map((color) => ({
     color,
     layers: depthLayers(spans.filter((s) => s.color === color)),
   }));
   const allIntervals = colorGroups.flatMap((g) => g.layers.flat());
   const ranges = rangesOf(doc, [...spans, ...allIntervals]);
-  highlights = spans.map((s, i) => ({ id: s.id, start: s.start, end: s.end, color: s.color, range: ranges[i] }));
+  highlights = spans.map((s, i) => ({
+    id: s.id,
+    start: s.start,
+    end: s.end,
+    canonicalStart: s.canonicalStart,
+    canonicalEnd: s.canonicalEnd,
+    color: s.color,
+    range: ranges[i],
+  }));
   let next = spans.length;
   for (const { color, layers } of colorGroups) {
     const names = colorLayers(color);
@@ -534,7 +686,7 @@ function highlightAt(x, y) {
 }
 
 // 第二次标注时，按当前排版检查最近的前后两条高亮；同一屏的两栏不算跨页。
-function crossPageMerge(start, end) {
+function crossPageMerge(start, end, canonicalStart, canonicalEnd) {
   let previous = null;
   let next = null;
   for (const mark of highlights) {
@@ -552,9 +704,14 @@ function crossPageMerge(start, end) {
     const gapEnd = direction < 0 ? start : mark.start;
     if (!gapIsCollapsedWhitespace(gapStart, gapEnd)) continue;
 
-    const mergedStart = Math.min(start, mark.start);
-    const mergedEnd = Math.max(end, mark.end);
-    return { id: mark.id, start: mark.start, end: mark.end, text: excerpt(doc, mergedStart, mergedEnd - mergedStart) };
+    const mergedStart = Math.min(canonicalStart, mark.canonicalStart);
+    const mergedEnd = Math.max(canonicalEnd, mark.canonicalEnd);
+    return {
+      id: mark.id,
+      start: mark.canonicalStart,
+      end: mark.canonicalEnd,
+      text: canonicalExcerpt(mergedStart, mergedEnd - mergedStart),
+    };
   }
   return null;
 }
@@ -661,16 +818,17 @@ function pageHighlights() {
 }
 
 function progress(includeLayout = true) {
+  const canonicalStart = state.range ? toCanonical(state.range.start, "start") : null;
   const base = {
     chapter: state.chapterId,
     offset: state.offset,
-    total: state.total,
+    total: state.canonicalTotal,
     ratio: state.spreadCount > 1 ? state.spread / (state.spreadCount - 1) : 0,
     page: state.spread,
     pageCount: state.spreadCount,
     anchors: state.anchors,
-    start: state.range?.start ?? null,
-    excerpt: state.range ? excerpt(doc, state.range.start, EXCERPT_LENGTH) : "",
+    start: canonicalStart,
+    excerpt: canonicalStart !== null ? canonicalExcerpt(canonicalStart, EXCERPT_LENGTH) : "",
     bookmarks: pageBookmarks(),
   };
   if (!includeLayout) return base;
@@ -696,8 +854,11 @@ function pageBookmarks() {
   const range = state.range;
   if (!range) return [];
   return state.annotations
-    .filter((b) => b.kind === "bookmark" && b.chapter === state.chapterId
-      && b.start >= range.start && b.start < range.end)
+    .filter((b) => {
+      if (b.kind !== "bookmark" || b.chapter !== state.chapterId) return false;
+      const pos = toDisplay(b.start, "start");
+      return pos >= range.start && pos < range.end;
+    })
     .map((b) => b.id);
 }
 
@@ -713,7 +874,7 @@ function reflow() {
   applyStyle();
   if (!doc || frame.classList.contains("loading")) return;
   measure();
-  const spread = spreadAt(state.offset);
+  const spread = spreadAt(toDisplay(state.offset, "start"));
   scrollToSpread(spread >= 0 ? spread : state.spread);
   updatePageRange();
   pageSelection();

@@ -1,3 +1,4 @@
+import OpenCC
 import WebKit
 import UniformTypeIdentifiers
 #if os(macOS)
@@ -124,7 +125,8 @@ enum AnnotationAction {
 final class Reader: NSObject,  WKNavigationDelegate {
     let book: EpubBook
     let webView: ReaderWebView
-    let toc: [TOCItem]
+    private let rawToc: [TOCItem]
+    private(set) var toc: [TOCItem]
     private let spineIndex: [String: Int]
 
     private let bridge: JSBridge
@@ -133,8 +135,10 @@ final class Reader: NSObject,  WKNavigationDelegate {
 
     static let progressChannel = "reading_progress"
     static let gestureChannel = "gesture"
+    static let conversionChannel = "chinese_convert"
 
     private(set) var position: ReadingPosition?
+    private(set) var conversion: ChineseConversion?
     private var anchors: [String: Int] = [:]
 
     var onProgress: ((ReadingPosition, PageInfo, TOCItem?) -> Void)?
@@ -156,10 +160,13 @@ final class Reader: NSObject,  WKNavigationDelegate {
     private(set) var annotations: [AnnotationMark] = []
     private var ready = false
 
-    init(book: EpubBook, start: ReadingPosition?) {
+    init(book: EpubBook, start: ReadingPosition?, conversion: ChineseConversion? = nil) {
         self.book = book
         self.position = start
-        self.toc = TOCItem.flatten(book.model.toc)
+        self.conversion = conversion
+        let flattened = TOCItem.flatten(book.model.toc)
+        self.rawToc = flattened
+        self.toc = Self.convertTOC(flattened, using: conversion)
         self.spineIndex = Dictionary(book.model.spine.enumerated().map { ($1.path, $0) },
                                      uniquingKeysWith: { first, _ in first })
 
@@ -170,6 +177,8 @@ final class Reader: NSObject,  WKNavigationDelegate {
         let relay = MessageRelay()
         config.userContentController.add(relay, name: Self.progressChannel)
         config.userContentController.add(relay, name: Self.gestureChannel)
+        config.userContentController.addScriptMessageHandler(ConversionRelay(), contentWorld: .page,
+                                                             name: Self.conversionChannel)
 
         self.webView = ReaderWebView(frame: .zero, configuration: config)
 
@@ -214,6 +223,7 @@ final class Reader: NSObject,  WKNavigationDelegate {
         let language = book.model.metadata.language
         let style = style
         let annotations = annotations
+        let conversion = conversion
         var anchorsByPath: [String: [String]] = [:]
         for item in toc {
             if let fragment = item.entry.fragment {
@@ -223,7 +233,7 @@ final class Reader: NSObject,  WKNavigationDelegate {
         let tocAnchors = paths.map { anchorsByPath[$0] ?? [] }
         Task {
             await bridge.open(paths: paths, language: language, style: style, start: position,
-                              tocAnchors: tocAnchors, annotations: annotations)
+                              tocAnchors: tocAnchors, annotations: annotations, conversion: conversion)
         }
     }
 
@@ -363,6 +373,61 @@ final class Reader: NSObject,  WKNavigationDelegate {
         annotations = marks
         guard ready else { return }
         Task { await bridge.setAnnotations(marks) }
+    }
+
+    func setConversion(_ conversion: ChineseConversion?) {
+        guard self.conversion != conversion else { return }
+        self.conversion = conversion
+        self.toc = Self.convertTOC(rawToc, using: conversion)
+        guard ready else { return }
+        Task { await bridge.setConversion(conversion) }
+    }
+
+    private static func convertTOC(_ items: [TOCItem], using conversion: ChineseConversion?) -> [TOCItem] {
+        guard let conversion else { return items }
+        func convertEntry(_ entry: EpubTocEntry) -> EpubTocEntry {
+            EpubTocEntry(
+                id: entry.id,
+                title: conversion.convert(entry.title),
+                path: entry.path,
+                fragment: entry.fragment,
+                children: []
+            )
+        }
+        return items.map { item in
+            TOCItem(entry: convertEntry(item.entry), path: item.path.map(convertEntry))
+        }
+    }
+}
+
+private final class ConversionRelay: NSObject, WKScriptMessageHandlerWithReply {
+    func userContentController(_ controller: WKUserContentController,
+                               didReceive message: WKScriptMessage) async -> (Any?, String?) {
+        guard let body = message.body as? [String: Any],
+              let modeRaw = body["mode"] as? String,
+              let mode = ChineseConversion(rawValue: modeRaw),
+              let texts = body["texts"] as? [String] else {
+            return (nil, "Invalid conversion payload")
+        }
+        let result = await Self.convertBatch(texts, mode: mode)
+        return (["texts": result.texts, "spans": result.spans], nil)
+    }
+
+    @concurrent
+    nonisolated private static func convertBatch(
+        _ texts: [String],
+        mode: ChineseConversion
+    ) async -> (texts: [String], spans: [[[Int]]]) {
+        var outTexts: [String] = []
+        var outSpans: [[[Int]]] = []
+        outTexts.reserveCapacity(texts.count)
+        outSpans.reserveCapacity(texts.count)
+        for text in texts {
+            let mapped = mode.convertWithMapping(text)
+            outTexts.append(mapped.text)
+            outSpans.append(mapped.offsetMap.spans.map { [$0.srcStart, $0.srcEnd, $0.dstStart, $0.dstEnd] })
+        }
+        return (outTexts, outSpans)
     }
 }
 

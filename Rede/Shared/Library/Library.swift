@@ -41,6 +41,7 @@ final class Book {
     var category: BookCategory?
     var categoryUpdatedAt: Date?
     var sourceFormat: String?
+    var chineseConversionRaw: String?
     @Attribute(.externalStorage) var cover: Data?
     @Relationship(deleteRule: .cascade, inverse: \BookFile.book) var file: BookFile?
 
@@ -84,6 +85,11 @@ final class Book {
         guard self.category?.id != category?.id else { return }
         self.category = category
         categoryUpdatedAt = .now
+    }
+
+    var chineseConversion: ChineseConversion? {
+        get { chineseConversionRaw.flatMap(ChineseConversion.init(rawValue:)) }
+        set { chineseConversionRaw = newValue?.rawValue }
     }
 }
 

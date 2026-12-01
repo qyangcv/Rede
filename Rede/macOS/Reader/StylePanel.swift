@@ -6,6 +6,7 @@ struct StylePanel: View {
     @Binding var appearance: Appearance
     @Binding var pageLayout: ReaderPageLayout
     @Binding var pageMargin: Int
+    var convertToSimplified: Binding<Bool>? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -35,6 +36,14 @@ struct StylePanel: View {
                                 FontWeightSlider(weights: style.font.weights,
                                                  weight: Binding(get: { weight }, set: { style.fontWeight = $0 }))
                                 Text("\(weight)").monospacedDigit()
+                            }
+                        }
+                        if let convertToSimplified {
+                            field("繁体转简体") {
+                                Toggle("繁体转简体", isOn: convertToSimplified)
+                                    .labelsHidden()
+                                    .toggleStyle(.switch)
+                                    .controlSize(.small)
                             }
                         }
                     }

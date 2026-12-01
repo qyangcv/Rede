@@ -1,4 +1,5 @@
 import AppKit
+import SwiftData
 import SwiftUI
 
 struct ReaderWindow: View {
@@ -35,6 +36,7 @@ private struct ReaderWindowContent: View {
     let reader: Reader
     let turner: any PageTurner
     @Environment(ReaderSession.self) private var session
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
     @Bindable private var settings = Settings.shared
     private struct PendingMarginAnchor {
@@ -58,7 +60,8 @@ private struct ReaderWindowContent: View {
             .popover(item: $noteTarget, attachmentAnchor: .rect(.rect(noteTarget?.rect ?? .zero)),
                      arrowEdge: .bottom) { target in
                 if let annotation = session.annotation(id: target.id) {
-                    NoteEditor(quote: annotation.text, note: annotation.note, color: annotation.highlightColor) {
+                    NoteEditor(quote: session.displayText(annotation.text), note: annotation.note,
+                               color: annotation.highlightColor) {
                         session.setNote($0, of: annotation)
                     } onChangeColor: {
                         session.setColor($0, of: annotation)
@@ -113,11 +116,15 @@ private struct ReaderWindowContent: View {
             .onChange(of: session.position) {
                 clearMarginNoteState()
             }
+            .onChange(of: session.chineseConversion) { _, conversion in
+                reader.clearSearchHit()
+                search.setConversion(conversion, reader: reader)
+            }
             .overlay {
                 navigationDrawer
                     .animation(.snappy(duration: 0.22), value: drawer)
             }
-            .navigationTitle(title ?? session.book?.name ?? "阅读")
+            .navigationTitle(title ?? session.book.map { session.displayText($0.name) } ?? "阅读")
             .toolbar(removing: settings.readerTitle == .hidden ? .title : nil)
             .onDisappear(perform: detachReaderCallbacks)
             .focusedSceneValue(\.readerMenuContext, menuContext)
@@ -152,8 +159,9 @@ private struct ReaderWindowContent: View {
                         progressRevision: session.progressRevision,
                         chapterLengths: session.book?.chapterLengths ?? [],
                         spine: reader.book.model.spine,
-                        toc: reader.toc,
+                        toc: session.toc,
                         bookmarks: session.bookmarks,
+                        conversion: session.chineseConversion,
                         loadEpubData: { try? session.book?.epubData() },
                         activeChapterTitle: { offset in
                             reader.tocItem(at: offset)?.entry.title
@@ -267,7 +275,7 @@ private struct ReaderWindowContent: View {
         reader.onCopyHighlight = { id in
             guard let text = session.annotation(id: id)?.text else { return }
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
+            NSPasteboard.general.setString(session.displayText(text), forType: .string)
         }
     }
 
@@ -386,10 +394,11 @@ private struct ReaderWindowContent: View {
     }
 
     private var title: String? {
+        let bookName = session.book.map { session.displayText($0.name) }
         switch settings.readerTitle {
-        case .hidden: nil
-        case .book: session.book?.name
-        case .chapter: session.chapter?.path.map(\.title).joined(separator: " › ") ?? session.book?.name
+        case .hidden: return nil
+        case .book: return bookName
+        case .chapter: return session.chapter?.path.map(\.title).joined(separator: " › ") ?? bookName
         }
     }
 
@@ -420,7 +429,7 @@ private struct ReaderWindowContent: View {
         guard let book = session.book else { return }
         drawer = .search
         search.focusRequest += 1
-        search.prepare(book: book, reader: reader)
+        search.prepare(book: book, reader: reader, conversion: session.chineseConversion)
     }
 
     private func closeDrawer() {
@@ -432,14 +441,14 @@ private struct ReaderWindowContent: View {
         guard let index = search.index, search.hits.indices.contains(row) else { return }
         search.select(row)
         let hit = search.hits[row]
-        let start = index.start(of: hit)
+        let range = index.range(of: hit, length: search.length)
         drawer = nil
-        session.jump(toSearchHit: hit.chapter, start: start, end: start + search.length)
+        session.jump(toSearchHit: hit.chapter, start: range.lowerBound, end: range.upperBound)
     }
 
     private func historyHelp(_ action: String, entry: JumpEntry?, shortcut: String) -> String {
         if let title = entry?.chapterTitle, !title.isEmpty {
-            return "\(action)至「\(title)」（\(shortcut)）"
+            return "\(action)至「\(session.displayText(title))」（\(shortcut)）"
         }
         return "\(action)（\(shortcut)）"
     }
@@ -459,7 +468,7 @@ private struct ReaderWindowContent: View {
                 Group {
                     switch drawer {
                     case .toc:
-                        TOCList(items: reader.toc, current: session.chapter?.id) { entry in
+                        TOCList(items: session.toc, current: session.chapter?.id) { entry in
                             closeDrawer()
                             session.jump(to: entry)
                         }
@@ -467,8 +476,9 @@ private struct ReaderWindowContent: View {
                         ReaderSearchView(search: search, reader: reader, onChoose: chooseHit, onClose: closeDrawer)
                             .transaction { $0.animation = nil }
                     case .annotations:
-                        AnnotationPanel(toc: reader.toc, bookmarks: session.bookmarks, highlights: session.highlights,
-                                        kind: $annotationKind, progress: session.progress(of:)) { annotation in
+                        AnnotationPanel(toc: session.toc, bookmarks: session.bookmarks, highlights: session.highlights,
+                                        kind: $annotationKind, progress: session.progress(of:),
+                                        displayText: session.displayText) { annotation in
                             closeDrawer()
                             session.jump(to: annotation)
                         } onChangeColor: { annotation, color in
@@ -478,7 +488,11 @@ private struct ReaderWindowContent: View {
                         }
                     case .style:
                         StylePanel(style: $settings.readerStyle, appearance: $settings.appearance,
-                                   pageLayout: $settings.readerPageLayout, pageMargin: $settings.readerPageMargin)
+                                   pageLayout: $settings.readerPageLayout, pageMargin: $settings.readerPageMargin,
+                                   convertToSimplified: session.showsChineseConversion ? Binding(
+                                       get: { session.chineseConversion == .toSimplified },
+                                       set: { session.setChineseConversion($0 ? .toSimplified : nil, context: modelContext) }
+                                   ) : nil)
                     }
                 }
                 .frame(width: width)

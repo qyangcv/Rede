@@ -144,3 +144,72 @@ function excerpt(doc, start, length) {
   }
   return text.replace(/\s+/g, " ").trim();
 }
+
+function createOffsetMap(spans = []) {
+  const toDisplay = (offset, boundary = "start") => {
+    if (spans.length === 0) return offset;
+    let lo = 0, hi = spans.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (spans[mid][1] <= offset) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo > 0) {
+      const prev = spans[lo - 1];
+      if (prev[0] === offset && prev[1] === offset) {
+        return boundary === "start" ? prev[2] : prev[3];
+      }
+    }
+    if (lo < spans.length) {
+      const span = spans[lo];
+      if (offset > span[0]) return boundary === "start" ? span[2] : span[3];
+      if (offset === span[0]) return span[2];
+    }
+    if (lo === 0) return offset;
+    const prev = spans[lo - 1];
+    return prev[3] + (offset - prev[1]);
+  };
+
+  const toCanonical = (offset, boundary = "start") => {
+    if (spans.length === 0) return offset;
+    let lo = 0, hi = spans.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (spans[mid][3] <= offset) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo > 0) {
+      const prev = spans[lo - 1];
+      if (prev[2] === offset && prev[3] === offset) {
+        return boundary === "start" ? prev[0] : prev[1];
+      }
+    }
+    if (lo < spans.length) {
+      const span = spans[lo];
+      if (offset > span[2]) return boundary === "start" ? span[0] : span[1];
+      if (offset === span[2]) return span[0];
+    }
+    if (lo === 0) return offset;
+    const prev = spans[lo - 1];
+    return prev[1] + (offset - prev[3]);
+  };
+
+  return { spans, toDisplay, toCanonical };
+}
+
+function excerptFromEntries(entries, start, length) {
+  const end = start + length;
+  let lo = 0, hi = entries.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (entries[mid].start + entries[mid].length <= start) lo = mid + 1;
+    else hi = mid;
+  }
+  let text = "";
+  for (let i = lo; i < entries.length; i++) {
+    const unit = entries[i];
+    if (unit.start >= end) break;
+    text += unit.data.slice(Math.max(start - unit.start, 0), end - unit.start);
+  }
+  return text.replace(/\s+/g, " ").trim();
+}

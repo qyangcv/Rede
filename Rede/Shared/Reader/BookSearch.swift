@@ -1,4 +1,5 @@
 import Foundation
+import OpenCC
 import WebKit
 import ZIPFoundation
 
@@ -6,11 +7,19 @@ nonisolated struct BookSearch {
     struct Passage: Codable {
         let start: Int
         let units: [UInt16]
+        let offsetMap: OffsetMap
+
+        init(start: Int, units: [UInt16], offsetMap: OffsetMap = OffsetMap()) {
+            self.start = start
+            self.units = units
+            self.offsetMap = offsetMap
+        }
 
         init(from decoder: Decoder) throws {
             var values = try decoder.unkeyedContainer()
             start = try values.decode(Int.self)
             units = Array(try values.decode(String.self).utf16)
+            offsetMap = OffsetMap()
         }
 
         func encode(to encoder: Encoder) throws {
@@ -66,8 +75,33 @@ nonisolated struct BookSearch {
         return hits
     }
 
-    func start(of hit: Hit) -> Int {
-        chapters[hit.chapter][hit.passage].start + hit.offset
+    func range(of hit: Hit, length: Int) -> Range<Int> {
+        let passage = chapters[hit.chapter][hit.passage]
+        let canonical = passage.offsetMap.displayRangeToCanonical(hit.offset..<(hit.offset + length))
+        return (passage.start + canonical.lowerBound)..<(passage.start + canonical.upperBound)
+    }
+
+    @concurrent
+    func applying(_ conversion: ChineseConversion?) async throws -> BookSearch {
+        guard let conversion else { return self }
+        var convertedChapters: [[Passage]] = []
+        convertedChapters.reserveCapacity(chapters.count)
+        for chapter in chapters {
+            try Task.checkCancellation()
+            var convertedPassages: [Passage] = []
+            convertedPassages.reserveCapacity(chapter.count)
+            for passage in chapter {
+                let text = String(decoding: passage.units, as: UTF16.self)
+                let mapped = conversion.convertWithMapping(text)
+                convertedPassages.append(Passage(
+                    start: passage.start,
+                    units: Array(mapped.text.utf16),
+                    offsetMap: mapped.offsetMap
+                ))
+            }
+            convertedChapters.append(convertedPassages)
+        }
+        return BookSearch(chapters: convertedChapters)
     }
 
     func snippet(_ hit: Hit, length: Int) -> Snippet {

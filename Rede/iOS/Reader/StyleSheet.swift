@@ -6,6 +6,7 @@ struct StyleSheet: View {
     @Binding var transition: PageTransition
     @Binding var brightness: Double
     @Binding var showsStatus: Bool
+    var convertToSimplified: Binding<Bool>? = nil
     @State private var choosingFont = false
 
     var body: some View {
@@ -52,6 +53,21 @@ struct StyleSheet: View {
                                          weight: Binding(get: { weight }, set: { style.fontWeight = $0 }))
                         sliderAccessory { Text(weightName(weight)).font(.footnote) }
                     }
+                }
+            }
+
+            if let convertToSimplified {
+                GridRow {
+                    HStack(spacing: 16) {
+                        label("繁体转简体")
+                        Picker("繁体转简体", selection: convertToSimplified) {
+                            Text("关闭").tag(false)
+                            Text("开启").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                    }
+                    .gridCellColumns(2)
                 }
             }
 

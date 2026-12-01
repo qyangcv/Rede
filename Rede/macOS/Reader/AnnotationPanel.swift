@@ -6,6 +6,7 @@ struct AnnotationPanel: View {
     let highlights: [Annotation]
     @Binding var kind: Annotation.Kind
     let progress: (Annotation) -> Double?
+    var displayText: (String) -> String = { $0 }
     let onSelect: (Annotation) -> Void
     let onChangeColor: (Annotation, HighlightColor) -> Void
     let onDelete: (Annotation) -> Void
@@ -38,7 +39,7 @@ struct AnnotationPanel: View {
             AnnotationList(kind: kind,
                            sections: AnnotationSections(toc: toc).sections(for: kind == .bookmark ? bookmarks : filteredHighlights),
                            isFiltered: kind == .highlight && !highlights.isEmpty && colorFilter != nil,
-                           progress: progress, onSelect: onSelect,
+                           progress: progress, displayText: displayText, onSelect: onSelect,
                            onChangeColor: onChangeColor, onDelete: onDelete)
                 .id(kind)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

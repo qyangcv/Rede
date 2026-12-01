@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 struct ReaderScreen: View {
@@ -10,6 +11,7 @@ struct ReaderScreen: View {
     }
 
     @Environment(ReaderSession.self) private var session
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
     @Bindable private var settings = Settings.shared
     @State private var chromeVisible = false
@@ -238,7 +240,7 @@ struct ReaderScreen: View {
         case .toc:
             VStack(spacing: 0) {
                 PanelHeader(title: "目录") { EmptyView() }
-                TOCList(items: reader.toc, current: session.chapter?.id) { entry in
+                TOCList(items: session.toc, current: session.chapter?.id) { entry in
                     panel = nil
                     session.jump(to: entry)
                 }
@@ -249,13 +251,14 @@ struct ReaderScreen: View {
             .presentationDragIndicator(.visible)
         case .annotations:
             AnnotationSheet(
-                toc: reader.toc,
+                toc: session.toc,
                 bookmarks: session.bookmarks,
                 highlights: session.highlights,
                 kind: $annotationKind,
                 isBookmarked: session.isBookmarked,
                 canBookmark: session.canBookmark,
                 progress: session.progress(of:),
+                displayText: session.displayText,
                 onToggleBookmark: session.toggleBookmark,
                 onSelect: { annotation in
                     panel = nil
@@ -274,7 +277,8 @@ struct ReaderScreen: View {
             .presentationDragIndicator(.visible)
         case .note(let id):
             if let annotation = session.annotation(id: id) {
-                NoteEditor(quote: annotation.text, note: annotation.note, color: annotation.highlightColor) {
+                NoteEditor(quote: session.displayText(annotation.text), note: annotation.note,
+                           color: annotation.highlightColor) {
                     session.setNote($0, of: annotation)
                 } onChangeColor: {
                     session.setColor($0, of: annotation)
@@ -284,7 +288,11 @@ struct ReaderScreen: View {
         case .style:
             StyleSheet(style: $settings.readerStyle, appearance: $settings.appearance,
                        transition: $settings.pageTransition, brightness: $settings.brightness,
-                       showsStatus: $settings.showsStatus)
+                       showsStatus: $settings.showsStatus,
+                       convertToSimplified: session.showsChineseConversion ? Binding(
+                           get: { session.chineseConversion == .toSimplified },
+                           set: { session.setChineseConversion($0 ? .toSimplified : nil, context: modelContext) }
+                       ) : nil)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height - $0.safeAreaInsets.bottom } action: { styleHeight = $0 }
                 .presentationDetents([styleHeight.map { .height($0) } ?? .medium])
                 .presentationBackgroundInteraction(.enabled)
@@ -321,7 +329,7 @@ struct ReaderScreen: View {
     private func copySelection(from reader: Reader) {
         Task {
             guard let selection = await reader.takeSelection() else { return }
-            UIPasteboard.general.string = selection.text
+            UIPasteboard.general.string = session.displayText(selection.text)
         }
     }
 }
@@ -352,6 +360,7 @@ private struct AnnotationSheet: View {
     let isBookmarked: Bool
     let canBookmark: Bool
     let progress: (Annotation) -> Double?
+    var displayText: (String) -> String = { $0 }
     let onToggleBookmark: () -> Void
     let onSelect: (Annotation) -> Void
     let onChangeColor: (Annotation, HighlightColor) -> Void
@@ -393,6 +402,7 @@ private struct AnnotationSheet: View {
                            sections: AnnotationSections(toc: toc).sections(for: annotations),
                            isFiltered: kind == .highlight && !highlights.isEmpty && colorFilter != nil,
                            progress: progress,
+                           displayText: displayText,
                            onSelect: onSelect,
                            onChangeColor: onChangeColor,
                            onDelete: onDelete)

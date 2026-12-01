@@ -5,6 +5,7 @@ struct AnnotationList: View {
     let sections: [AnnotationSections.Section]
     var isFiltered = false
     let progress: (Annotation) -> Double?
+    var displayText: (String) -> String = { $0 }
     let onSelect: (Annotation) -> Void
     let onChangeColor: (Annotation, HighlightColor) -> Void
     let onDelete: (Annotation) -> Void
@@ -31,7 +32,8 @@ struct AnnotationList: View {
                             Button {
                                 onSelect(annotation)
                             } label: {
-                                AnnotationRow(annotation: annotation, isBookmark: kind == .bookmark, progress: progress(annotation))
+                                AnnotationRow(annotation: annotation, isBookmark: kind == .bookmark,
+                                              progress: progress(annotation), displayText: displayText)
                             }
                             .buttonStyle(.plain)
                             .listRowBackground(Color.clear)
@@ -68,15 +70,17 @@ private struct AnnotationRow: View {
     let annotation: Annotation
     let isBookmark: Bool
     let progress: Double?
+    let displayText: (String) -> String
 
     var body: some View {
         let accent = annotation.highlightColor.accent
+        let quote = annotation.text.isEmpty ? (isBookmark ? "插图页" : "插图") : displayText(annotation.text)
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: isBookmark ? "bookmark.fill" : "highlighter")
                 .foregroundStyle(isBookmark ? Color.red : accent)
                 .frame(width: 16)
             VStack(alignment: .leading, spacing: 4) {
-                Text(annotation.text.isEmpty ? (isBookmark ? "插图页" : "插图") : annotation.text)
+                Text(quote)
                     .lineLimit(isBookmark ? 2 : 4)
                 if !annotation.note.isEmpty {
                     Text(annotation.note)

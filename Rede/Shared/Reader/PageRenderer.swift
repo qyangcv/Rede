@@ -36,7 +36,7 @@ final class PageRenderer {
         self.main = main
         self.followsMain = followsMain
         readers = Dictionary(uniqueKeysWithValues: PageDirection.allCases.map {
-            ($0, Reader(book: main.book, start: main.position))
+            ($0, Reader(book: main.book, start: main.position, conversion: main.conversion))
         })
         for (direction, reader) in readers {
             reader.setAnnotations(main.annotations)
@@ -61,6 +61,11 @@ final class PageRenderer {
     func setAnnotations(_ marks: [AnnotationMark]) {
         invalidate()
         for reader in readers.values { reader.setAnnotations(marks) }
+    }
+
+    func setConversion(_ conversion: ChineseConversion?) {
+        invalidate()
+        for reader in readers.values { reader.setConversion(conversion) }
     }
 
     func invalidate() {

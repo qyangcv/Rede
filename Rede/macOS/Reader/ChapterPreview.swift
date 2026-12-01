@@ -22,14 +22,24 @@ final class ChapterPreviewStore {
     private let maxCached = 128
     private var activeKey: ChapterPreviewKey?
     private var activeTask: Task<Void, Never>?
+    private var conversion: ChineseConversion?
     private let extractor: ChapterPreviewExtractor?
 
-    init(epubData: Data?, spinePaths: [String], maxLines: Int) {
+    init(epubData: Data?, spinePaths: [String], maxLines: Int, conversion: ChineseConversion? = nil) {
+        self.conversion = conversion
         if let epubData {
             self.extractor = ChapterPreviewExtractor(data: epubData, spinePaths: spinePaths, maxLines: maxLines)
         } else {
             self.extractor = nil
         }
+    }
+
+    func setConversion(_ conversion: ChineseConversion?) {
+        guard self.conversion != conversion else { return }
+        self.conversion = conversion
+        cancelAll()
+        cache.removeAll()
+        cacheOrder.removeAll()
     }
 
     func cached(key: ChapterPreviewKey) -> ChapterPreviewContent? {
@@ -38,15 +48,18 @@ final class ChapterPreviewStore {
 
     func load(chapter: Int, title: String?) {
         let key = ChapterPreviewKey(chapter: chapter, offset: nil)
+        let conversion = conversion
         startLoad(key: key) { extractor in
-            await extractor.extractChapter(chapter: chapter, title: title)
+            await extractor.extractChapter(chapter: chapter, title: title, conversion: conversion)
         }
     }
 
     func load(chapter: Int, offset: Int, fallbackText: String) {
         let key = ChapterPreviewKey(chapter: chapter, offset: offset)
+        let conversion = conversion
         startLoad(key: key) { extractor in
-            await extractor.extractOffset(chapter: chapter, offset: offset, fallbackText: fallbackText)
+            await extractor.extractOffset(chapter: chapter, offset: offset,
+                                          fallbackText: fallbackText, conversion: conversion)
         }
     }
 
@@ -104,20 +117,29 @@ private actor ChapterPreviewExtractor {
         self.maxLines = max(maxLines, 1)
     }
 
-    func extractChapter(chapter: Int, title: String?) -> ChapterPreviewContent? {
+    func extractChapter(chapter: Int, title: String?, conversion: ChineseConversion?) -> ChapterPreviewContent? {
         guard let bytes = readChapterData(chapter) else { return Task.isCancelled ? nil : .empty }
         if Task.isCancelled { return nil }
-        return Self.parseChapterStart(from: bytes, chapterTitle: title, maxLines: maxLines)
+        return Self.parseChapterStart(from: bytes, chapterTitle: title, maxLines: maxLines, conversion: conversion)
     }
 
-    func extractOffset(chapter: Int, offset: Int, fallbackText: String) -> ChapterPreviewContent? {
+    func extractOffset(chapter: Int, offset: Int, fallbackText: String,
+                       conversion: ChineseConversion?) -> ChapterPreviewContent? {
+        let convertedFallback = conversion?.convert(fallbackText) ?? fallbackText
         guard let bytes = readChapterData(chapter) else {
             if Task.isCancelled { return nil }
-            return fallbackText.isEmpty ? .empty : .text([fallbackText])
+            return convertedFallback.isEmpty ? .empty : .text([convertedFallback])
         }
         if Task.isCancelled { return nil }
-        return Self.parseFromOffset(from: bytes, offset: max(offset, 0),
-                                    fallbackText: fallbackText, maxLines: maxLines)
+        let content = Self.parseFromOffset(from: bytes, offset: max(offset, 0),
+                                           fallbackText: fallbackText, maxLines: maxLines)
+        guard let conversion else { return content }
+        switch content {
+        case .text(let paragraphs):
+            return .text(paragraphs.map { conversion.convert($0) })
+        case .illustration, .empty:
+            return content
+        }
     }
 
     private func readChapterData(_ chapter: Int) -> Data? {
@@ -181,7 +203,8 @@ private actor ChapterPreviewExtractor {
             ?? (try? HTML(html: data, encoding: encoding))
     }
 
-    private static func parseChapterStart(from data: Data, chapterTitle: String?, maxLines: Int) -> ChapterPreviewContent {
+    private static func parseChapterStart(from data: Data, chapterTitle: String?, maxLines: Int,
+                                          conversion: ChineseConversion?) -> ChapterPreviewContent {
         guard let doc = parseDocument(from: data) else { return .empty }
 
         let body = "//*[local-name()='body']"
@@ -195,7 +218,8 @@ private actor ChapterPreviewExtractor {
 
         for node in doc.xpath(blockXPath) {
             guard let raw = node.text else { continue }
-            let cleaned = normalizeText(raw)
+            let base = normalizeText(raw)
+            let cleaned = conversion?.convert(base) ?? base
             guard !cleaned.isEmpty else { continue }
             if paragraphs.isEmpty, let normalizedTitle, !normalizedTitle.isEmpty,
                isDuplicateTitle(cleaned, normalizedTitle: normalizedTitle) {
@@ -213,7 +237,8 @@ private actor ChapterPreviewExtractor {
             var buffer = ""
             for node in doc.xpath(textXPath) {
                 guard let raw = node.text else { continue }
-                let cleaned = normalizeText(raw)
+                let base = normalizeText(raw)
+                let cleaned = conversion?.convert(base) ?? base
                 guard !cleaned.isEmpty else { continue }
                 if buffer.isEmpty, let normalizedTitle, !normalizedTitle.isEmpty,
                    isDuplicateTitle(cleaned, normalizedTitle: normalizedTitle) {

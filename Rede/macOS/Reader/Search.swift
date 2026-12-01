@@ -15,11 +15,19 @@ final class ReaderSearch {
     var scrollID: Int?
     var focusRequest = 0
     let pageSize = 50
+    @ObservationIgnored private var baseIndex: BookSearch?
+    @ObservationIgnored private var conversion: ChineseConversion?
     @ObservationIgnored private var preparation: Task<Void, Never>?
+    @ObservationIgnored private var conversionTask: Task<Void, Never>?
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    func prepare(book: Book, reader: Reader) {
-        guard index == nil, preparation == nil else { return }
+    func prepare(book: Book, reader: Reader, conversion: ChineseConversion?) {
+        self.conversion = conversion
+        if baseIndex != nil {
+            updateTitles(reader: reader, conversion: conversion)
+            return
+        }
+        guard preparation == nil else { return }
         failure = nil
         preparation = Task {
             defer { preparation = nil }
@@ -28,17 +36,50 @@ final class ReaderSearch {
         }
     }
 
-    private func load(book: Book, reader: Reader) async {
+    func setConversion(_ conversion: ChineseConversion?, reader: Reader) {
+        guard self.conversion != conversion else { return }
+        self.conversion = conversion
+        if !titles.isEmpty {
+            updateTitles(reader: reader, conversion: conversion)
+        }
+        guard let baseIndex else { return }
+        conversionTask?.cancel()
+        task?.cancel()
+        conversionTask = Task {
+            do {
+                let active = try await baseIndex.applying(conversion)
+                try Task.checkCancellation()
+                index = active
+                runQuery()
+            } catch is CancellationError {
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
+    }
+
+    private func updateTitles(reader: Reader, conversion: ChineseConversion?) {
         let names = Dictionary(reader.toc.map { ($0.entry.path, $0.entry.title) },
                                uniquingKeysWith: { first, _ in first })
         let spine = reader.book.model.spine
         titles = spine.enumerated().map { i, item in
-            names[item.path].flatMap { $0.isEmpty ? nil : $0 } ?? "第 \(i + 1) 节"
+            let raw = names[item.path].flatMap { $0.isEmpty ? nil : $0 } ?? "第 \(i + 1) 节"
+            return conversion?.convert(raw) ?? raw
         }
+    }
+
+    private func load(book: Book, reader: Reader) async {
+        updateTitles(reader: reader, conversion: conversion)
+        let spine = reader.book.model.spine
         do {
             let prepared = try await BookSearch.prepare(id: book.id, data: book.epubData(), spine: spine)
             try Task.checkCancellation()
-            index = prepared
+            baseIndex = prepared
+            let currentConversion = conversion
+            let active = try await prepared.applying(currentConversion)
+            try Task.checkCancellation()
+            updateTitles(reader: reader, conversion: currentConversion)
+            index = active
             runQuery()
         } catch {
             if !Task.isCancelled { failure = error.localizedDescription }
@@ -78,6 +119,7 @@ final class ReaderSearch {
 
     func cancel() {
         preparation?.cancel()
+        conversionTask?.cancel()
         task?.cancel()
     }
 

@@ -81,6 +81,7 @@ Rede 的云同步功能不会收集您的任何信息，包括：
 
 ## 开发记录
 
+- [x] 支持阅读时繁体中文转简体中文（2026.12.01）
 - [x] 支持 AZW3 / MOBI / TXT 格式（2026.11.28）
 
 ## 致谢
@@ -92,3 +93,4 @@ Rede 的云同步功能不会收集您的任何信息，包括：
 - [libmobi](https://github.com/bfabiszewski/libmobi)
 - [uchardet](https://www.freedesktop.org/wiki/Software/uchardet/)
 - [Legado](https://github.com/LegadoTeam/legado)
+- [OpenCC](https://github.com/BYVoid/OpenCC)

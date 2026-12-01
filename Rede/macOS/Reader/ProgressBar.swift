@@ -247,6 +247,7 @@ struct ReaderProgressBar: View {
     let spine: [EpubManifestItem]
     let toc: [TOCItem]
     let bookmarks: [Annotation]
+    var conversion: ChineseConversion? = nil
     let loadEpubData: () -> Data?
     let activeChapterTitle: (Int) -> String?
     let onJump: (ReadingPosition) -> Void
@@ -399,6 +400,15 @@ struct ReaderProgressBar: View {
             index = rebuilt
             bookmarkMarks = rebuilt.bookmarkTicks(for: bookmarks)
         }
+        .onChange(of: conversion) { _, newConversion in
+            let rebuilt = BookProgressIndex(chapterLengths: chapterLengths, spinePaths: spine.map(\.path), toc: toc)
+            index = rebuilt
+            bookmarkMarks = rebuilt.bookmarkTicks(for: bookmarks)
+            if let current = snappedBookmark {
+                snappedBookmark = bookmarkMarks.first { $0.id == current.id }
+            }
+            previewStore?.setConversion(newConversion)
+        }
         .onChange(of: bookmarkIDs) {
             bookmarkMarks = index.bookmarkTicks(for: bookmarks)
             if let current = snappedBookmark, !bookmarkMarks.contains(where: { $0.id == current.id }) {
@@ -412,7 +422,7 @@ struct ReaderProgressBar: View {
             guard let key else { return }
             if previewStore == nil {
                 previewStore = ChapterPreviewStore(epubData: loadEpubData(), spinePaths: spine.map(\.path),
-                                                   maxLines: previewLineLimit)
+                                                   maxLines: previewLineLimit, conversion: conversion)
             }
             if let offset = key.offset {
                 previewStore?.load(chapter: key.chapter, offset: offset, fallbackText: snappedBookmark?.text ?? "")
