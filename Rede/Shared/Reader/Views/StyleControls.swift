@@ -95,20 +95,36 @@ struct HighlightColorFilterBar: View {
     @Binding var selection: HighlightColor?
 
     var body: some View {
-        HStack(spacing: 8) {
+        #if os(iOS)
+        let barSpacing: CGFloat = 12
+        let dotSize: CGFloat = 18
+        let dotSpacing: CGFloat = 10
+        let labelFont: Font = .subheadline
+        let labelHorizontal: CGFloat = 10
+        let labelVertical: CGFloat = 4
+        #else
+        let barSpacing: CGFloat = 8
+        let dotSize: CGFloat = 13
+        let dotSpacing: CGFloat = 6
+        let labelFont: Font = .caption
+        let labelHorizontal: CGFloat = 8
+        let labelVertical: CGFloat = 3
+        #endif
+
+        HStack(spacing: barSpacing) {
             Button {
                 selection = nil
             } label: {
                 Text("全部")
-                    .font(.caption.weight(selection == nil ? .semibold : .regular))
+                    .font(labelFont.weight(selection == nil ? .semibold : .regular))
                     .foregroundStyle(selection == nil ? .primary : .secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, labelHorizontal)
+                    .padding(.vertical, labelVertical)
                     .background(selection == nil ? Color.primary.opacity(0.1) : .clear, in: Capsule())
             }
             .buttonStyle(.plain)
 
-            HighlightColorDots(selection: selection, size: 13, spacing: 6) { color in
+            HighlightColorDots(selection: selection, size: dotSize, spacing: dotSpacing) { color in
                 selection = selection == color ? nil : color
             }
         }

@@ -423,7 +423,7 @@ private struct HighlightFloatingBar<Actions: View>: View {
     var body: some View {
         HighlightAnchorLayout(rect: rect, topEdge: max(CGFloat(ReaderLayout.marginTop), 56)) {
             HStack(spacing: 12) {
-                HighlightColorDots(selection: selection, size: 20, spacing: 10, onSelect: onSelectColor)
+                HighlightColorDots(selection: selection, size: 18, spacing: 10, onSelect: onSelectColor)
 
                 Divider().frame(height: 18)
 

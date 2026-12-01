@@ -36,6 +36,7 @@ struct AnnotationList: View {
                                               progress: progress(annotation), displayText: displayText)
                             }
                             .buttonStyle(.plain)
+                            .listRowInsets(.vertical, 6)
                             .listRowBackground(Color.clear)
                             .contextMenu {
                                 if kind == .highlight {
@@ -56,12 +57,17 @@ struct AnnotationList: View {
                             }
                         }
                     } header: {
-                        if let title = section.title { Text(title) }
+                        if let title = section.title {
+                            Text(title)
+                                .listRowInsets(.bottom, 0)
+                        }
                     }
+                    .listSectionMargins(.top, section.id == sections.first?.id ? 4 : nil)
                 }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .environment(\.defaultMinListHeaderHeight, 0)
         }
     }
 }

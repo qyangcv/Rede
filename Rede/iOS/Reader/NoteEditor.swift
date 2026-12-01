@@ -30,7 +30,7 @@ struct NoteEditor: View {
                     .overlay(alignment: .leading) {
                         Capsule().fill(color.accent).frame(width: 3)
                     }
-                HighlightColorDots(selection: color, size: 22, spacing: 12, onSelect: onChangeColor)
+                HighlightColorDots(selection: color, size: 18, spacing: 10, onSelect: onChangeColor)
                     .padding(.vertical, 2)
                 TextEditor(text: $text)
                     .scrollContentBackground(.hidden)
