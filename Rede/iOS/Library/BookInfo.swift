@@ -57,8 +57,12 @@ struct BookInfoView: View {
     var body: some View {
         NavigationStack {
             Form {
-                ForEach(BookDetails.fields(for: book, details: details)) { field in
-                    LabeledContent(field.label, value: field.value)
+                ForEach(BookDetails.sections(for: book, details: details)) { section in
+                    Section {
+                        ForEach(section.fields) { field in
+                            LabeledContent(field.label, value: field.value)
+                        }
+                    }
                 }
             }
             .formStyle(.grouped)

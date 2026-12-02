@@ -18,9 +18,27 @@ struct BookComparator: SortComparator {
         case .lastRead: Self.compare(lhs.lastRead ?? .distantPast, rhs.lastRead ?? .distantPast)
         case .title: lhs.name.localizedStandardCompare(rhs.name)
         case .author: lhs.author.localizedStandardCompare(rhs.author)
+        case .category: Self.compareCategory(lhs.category, rhs.category)
         case .wordCount: Self.compare(lhs.wordCount ?? -1, rhs.wordCount ?? -1)
         case .progress: Self.compare(lhs.progress ?? -1, rhs.progress ?? -1)
         case .readingTime: Self.compare(readingTimes[lhs.id] ?? .zero, readingTimes[rhs.id] ?? .zero)
+        }
+    }
+
+    private static func compareCategory(_ lhs: BookCategory?, _ rhs: BookCategory?) -> ComparisonResult {
+        switch (lhs, rhs) {
+        case (nil, nil):
+            return .orderedSame
+        case (nil, _):
+            return .orderedDescending
+        case (_, nil):
+            return .orderedAscending
+        case (let lhs?, let rhs?):
+            for descriptor in BookCategories.sortDescriptors {
+                let result = descriptor.compare(lhs, rhs)
+                if result != .orderedSame { return result }
+            }
+            return .orderedSame
         }
     }
 

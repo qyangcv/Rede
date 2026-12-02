@@ -44,6 +44,15 @@ struct BookTable<Menu: View>: View {
             .width(min: 80, ideal: 140)
             .customizationID("author")
 
+            TableColumn(columnTitle(.category), sortUsing: comparator(.category)) { book in
+                if let name = book.category?.name {
+                    Text(name)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .width(min: 60, ideal: 100)
+            .customizationID("category")
+
             TableColumn(columnTitle(.wordCount), sortUsing: comparator(.wordCount)) { book in
                 if let count = book.wordCount {
                     Text(count.formatted())

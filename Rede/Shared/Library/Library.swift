@@ -100,6 +100,11 @@ struct BookDetails {
         var id: String { label }
     }
 
+    struct Section: Identifiable {
+        let id: String
+        let fields: [Field]
+    }
+
     let metadata: EpubMetadata?
     let fileSize: Int?
     let readingTime: Duration?
@@ -112,7 +117,7 @@ struct BookDetails {
         fileSize = data?.count
     }
 
-    static func fields(for book: Book, details: BookDetails?) -> [Field] {
+    static func sections(for book: Book, details: BookDetails?) -> [Section] {
         let epubFormat = details?.metadata?.version.map { "EPUB \($0)" } ?? "EPUB"
         let format: String? = switch book.sourceFormat {
         case nil:
@@ -122,22 +127,30 @@ struct BookDetails {
         case let source?:
             "\(source.uppercased()) → \(epubFormat)"
         }
-        let values: [(String, String?)] = [
-            ("书名", book.name),
-            ("作者", book.author),
-            ("出版社", details?.metadata?.publisher),
-            ("出版日期", details?.metadata?.date),
-            ("ISBN", details?.metadata?.isbn),
-            ("格式", format),
-            ("文件大小", details?.fileSize.map { Int64($0).formatted(.byteCount(style: .file)) }),
-            ("字数", book.wordCount?.formatted()),
-            ("添加日期", book.date.formatted(date: .abbreviated, time: .shortened)),
-            ("最后阅读", book.lastRead?.formatted(date: .abbreviated, time: .shortened)),
-            ("阅读时长", details?.readingTime?.readingText),
+        let groups: [(String, [(String, String?)])] = [
+            ("metadata", [
+                ("书名", book.name),
+                ("作者", book.author),
+                ("出版社", details?.metadata?.publisher),
+                ("出版日期", details?.metadata?.date),
+                ("ISBN", details?.metadata?.isbn),
+                ("格式", format),
+                ("文件大小", details?.fileSize.map { Int64($0).formatted(.byteCount(style: .file)) }),
+                ("字数", book.wordCount?.formatted()),
+            ]),
+            ("reading", [
+                ("分类", book.category?.name),
+                ("添加日期", book.date.formatted(date: .abbreviated, time: .shortened)),
+                ("最后阅读", book.lastRead?.formatted(date: .abbreviated, time: .shortened)),
+                ("阅读时长", details?.readingTime?.readingText),
+            ]),
         ]
-        return values.compactMap { label, value in
-            guard let value, !value.isEmpty else { return nil }
-            return Field(label: label, value: value)
+        return groups.compactMap { id, values in
+            let fields = values.compactMap { label, value -> Field? in
+                guard let value, !value.isEmpty else { return nil }
+                return Field(label: label, value: value)
+            }
+            return fields.isEmpty ? nil : Section(id: id, fields: fields)
         }
     }
 }
@@ -173,9 +186,9 @@ enum BookCategories {
     }
 
     static let libraryName = "我的书库"
-    static let sortDescriptors = [SortDescriptor(\BookCategory.sortIndex),
-                                  SortDescriptor(\BookCategory.createdAt),
-                                  SortDescriptor(\BookCategory.id)]
+    nonisolated static let sortDescriptors = [SortDescriptor(\BookCategory.sortIndex),
+                                              SortDescriptor(\BookCategory.createdAt),
+                                              SortDescriptor(\BookCategory.id)]
 
     static func create(named name: String, books: [Book] = [], in context: ModelContext) throws -> BookCategory {
         let category = BookCategory(name: try validatedName(name, in: context))

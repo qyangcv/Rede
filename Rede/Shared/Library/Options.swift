@@ -21,7 +21,7 @@ enum LibraryLayout: String, CaseIterable, Identifiable, Codable {
 }
 
 enum LibrarySort: String, CaseIterable, Identifiable, Codable {
-    case imported, lastRead, title, author, wordCount, progress, readingTime
+    case imported, lastRead, title, author, category, wordCount, progress, readingTime
 
     var id: Self { self }
 
@@ -29,6 +29,7 @@ enum LibrarySort: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .title: "书名"
         case .author: "作者"
+        case .category: "分类"
         case .imported: "添加日期"
         case .lastRead: "最近阅读"
         case .wordCount: "字数"
@@ -39,7 +40,7 @@ enum LibrarySort: String, CaseIterable, Identifiable, Codable {
 
     var defaultOrder: SortOrder {
         switch self {
-        case .title, .author: .forward
+        case .title, .author, .category: .forward
         default: .reverse
         }
     }

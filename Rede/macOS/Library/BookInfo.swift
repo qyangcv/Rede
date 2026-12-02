@@ -52,10 +52,18 @@ struct BookInfoView: View {
     @State private var details: BookDetails?
 
     var body: some View {
+        let sections = BookDetails.sections(for: book, details: details)
         VStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(BookDetails.fields(for: book, details: details)) { field in
-                    Text(field.label + "：" + field.value)
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+                    if index > 0 {
+                        Divider()
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(section.fields) { field in
+                            Text(field.label + "：" + field.value)
+                        }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

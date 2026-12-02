@@ -74,10 +74,11 @@ Rede 的云同步功能不会收集您的任何信息，包括：
 
 ## 已知局限
 
-- 支持 EPUB、AZW3、MOBI、TXT 格式，不支持 PDF、 DRM 加密书籍、固定版式（FXL / Print Replica）书籍、漫画或画册
-- 导入书籍时，Rede 会将 EPUB、AZW3、MOBI、TXT 统一转化为 EPUB 格式，导出书籍也统一为 EPUB 格式。
-- 仅支持横排中文阅读，不支持繁体中文、竖排文字，不支持垂直方向滚动翻页
-- 仅支持 iCloud 同步，不支持 WebDAV、OPDS 和 Calibre
+- 不支持 iPadOS
+- 不支持 PDF、 DRM 加密书籍、固定版式书籍、漫画或画册
+- 有限的繁体中文支持，不支持竖排文字，不支持竖向滚动翻页
+- 不支持自定义书源、WebDAV、OPDS 和 Calibre
+- 导入书籍时，Rede 会将 EPUB、AZW3、MOBI、TXT 统一转化为 EPUB 格式，导出书籍也统一为 EPUB 格式
 
 ## 开发记录
 
