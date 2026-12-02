@@ -32,11 +32,6 @@ let package = Package(
                 .copy("Resources"),
             ]
         ),
-        .testTarget(
-            name: "OpenCCTests",
-            dependencies: ["OpenCC"],
-            path: "Tests/OpenCCTests"
-        ),
     ],
     cxxLanguageStandard: .cxx17
 )

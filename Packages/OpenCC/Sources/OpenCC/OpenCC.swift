@@ -195,7 +195,10 @@ public final class ChineseConverter: @unchecked Sendable {
 
     public static let tw2spWithPunctuation: ChineseConverter = {
         do {
-            return try ChineseConverter(config: .tw2sp, extraTextDicts: ["TWPunctuation.txt"])
+            return try ChineseConverter(
+                config: .tw2sp,
+                extraTextDicts: ["TWPunctuation.txt", "TSCharactersExtra.txt"]
+            )
         } catch {
             fatalError("Failed to initialize OpenCC tw2spWithPunctuation: \(error)")
         }
