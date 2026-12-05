@@ -349,6 +349,7 @@ async function prepare(doc, token) {
     ::highlight(${FOCUS_LAYER}) { background-color: var(--reader-focus, var(--reader-highlight-yellow)); }
     ::highlight(${SEARCH_LAYER}) { background-color: #ffd457; color: #241b00; }
     :root.over-highlight { cursor: default; }
+    body { widows: 1; orphans: 1; }
     @layer rede {
       body {
         text-align: justify;
