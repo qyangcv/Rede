@@ -101,7 +101,7 @@
 		</dict>
 	</array>
 	<key>SUFeedURL</key>
-	<string>https://github.com/qyangcv/Rede/releases/latest/download/appcast.xml</string>
+	<string>https://qyangcv.github.io/Rede/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>zI9sCLTO6/TtfolnZJnMINdLGBJRry0f6RWx8qL2UEg=</string>
 </dict>

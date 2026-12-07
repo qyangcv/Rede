@@ -11,15 +11,7 @@ struct RedeApp: App {
 
     @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
     private var readers: ReaderWindowStore { appDelegate.readers }
-    private let updaterController: SPUStandardUpdaterController = {
-           #if DEBUG
-           let startingUpdater = false
-           #else
-           let startingUpdater = true
-           #endif
-           return SPUStandardUpdaterController(
-               startingUpdater: startingUpdater, updaterDelegate: nil, userDriverDelegate: nil)
-       }()
+    private let appUpdater = AppUpdater()
 
     init () {
         #if DEBUG
@@ -61,7 +53,7 @@ struct RedeApp: App {
         .environment(readers)
         .commands {
             CommandGroup(after: .appInfo) {
-                CheckForUpdatesView(updater: updaterController.updater)
+                CheckForUpdatesView(updater: appUpdater.updater)
             }
             CommandGroup(after: .appSettings) {
                 SettingsLink { Text("设置") }
@@ -110,6 +102,7 @@ struct RedeApp: App {
 
         SwiftUI.Settings {
             SettingsView()
+                .environment(appUpdater)
         }
         .commandsRemoved()
     }

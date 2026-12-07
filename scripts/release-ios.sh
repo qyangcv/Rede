@@ -1,15 +1,29 @@
 #!/bin/bash
 # Usage:
-#   bash scripts/release-ios.sh
+#   bash scripts/release-ios.sh [--beta]
 
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-[[ $(git branch --show-current) == main ]] || { echo "Please release from the main branch"; exit 1; }
-[[ -z $(git status --porcelain) ]]         || { echo "Working tree has uncommitted changes"; exit 1; }
+BETA=false
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --beta) BETA=true; shift ;;
+    *) echo "Usage: bash scripts/release-ios.sh [--beta]"; exit 64 ;;
+  esac
+done
 
-git fetch origin main --tags --quiet
+BRANCH=$(git branch --show-current)
+[[ -n $BRANCH ]] || { echo "Detached HEAD is not supported"; exit 1; }
+if $BETA; then
+  [[ $BRANCH != main ]] || { echo "Please release beta from a non-main branch"; exit 1; }
+else
+  [[ $BRANCH == main ]] || { echo "Please release from the main branch"; exit 1; }
+fi
+[[ -z $(git status --porcelain) ]] || { echo "Working tree has uncommitted changes"; exit 1; }
+
+git fetch origin "$BRANCH" --tags --quiet 2>/dev/null || git fetch origin --tags --quiet
 
 # App Store Connect API key (Users and Access → Integrations → Team Keys)
 ASC_KEY_ID=3T9BZJ4X96
@@ -37,8 +51,8 @@ asc() {
   printf '%s' "$body"
 }
 
-# 1. Choose version (tags look like ios-v1.2.3-202610011530)
-LATEST=$(git tag -l 'ios-v*' --sort=-v:refname | head -1)
+# 1. Choose version (tags look like ios-v1.2.3-202610011530 or ios-beta-v1.2.3-202610011530)
+LATEST=$(git tag -l 'ios-v*' --sort=-v:refname | head -1 || true)
 CURRENT=${LATEST#ios-v}
 CURRENT=${CURRENT%-*}
 CURRENT=${CURRENT:-1.0.0}
@@ -48,7 +62,9 @@ PATCH_V="$MAJOR.$MINOR.$((PATCH + 1))"
 MINOR_V="$MAJOR.$((MINOR + 1)).0"
 MAJOR_V="$((MAJOR + 1)).0.0"
 
-CHOICE=$(gum choose --header "Current iOS version: $CURRENT. Choose the version to upload" \
+HEADER="Current iOS version: $CURRENT. Choose the version to upload"
+$BETA && HEADER="$HEADER (internal TestFlight)"
+CHOICE=$(gum choose --header "$HEADER" \
   --selected "$CURRENT  same (new build)" \
   "$CURRENT  same (new build)" "$PATCH_V  patch" "$MINOR_V  minor" "$MAJOR_V  major" "custom")
 
@@ -61,18 +77,26 @@ esac
 
 # Timestamp build numbers stay unique even when the same commit is uploaded twice
 BUILD_NUMBER=$(date +%Y%m%d%H%M)
-TAG="ios-v$VERSION-$BUILD_NUMBER"
+if $BETA; then
+  TAG="ios-beta-v$VERSION-$BUILD_NUMBER"
+else
+  TAG="ios-v$VERSION-$BUILD_NUMBER"
+fi
 BUILD=build/ios
 
 # 1b. Generate the CloudKit schema from the models, commit it if changed, and deploy it to Production
-bash scripts/cloudkit-schema.sh release
+if [[ "${SKIP_CLOUDKIT_CHECK:-0}" != "1" ]]; then
+  bash scripts/cloudkit-schema.sh release
+fi
 
-# 1c. Test Message for TestFlight testers
-NOTES_FILE=$(mktemp -t rede-what-to-test)
-zsh -f scripts/what-to-test.zsh "$NOTES_FILE" "$(git log --format='- %s' --no-merges -E --grep='^(feat|fix|perf)(\(ios\))?:' "${LATEST:+$LATEST..}HEAD")"
-NOTES=$(<"$NOTES_FILE")
-rm "$NOTES_FILE"
-[[ -n $NOTES ]] || { echo "Test Message cannot be empty"; exit 1; }
+# 1c. Test Message for external TestFlight testers
+if ! $BETA; then
+  NOTES_FILE=$(mktemp -t rede-what-to-test)
+  zsh -f scripts/what-to-test.zsh "$NOTES_FILE" "$(git log --format='- %s' --no-merges -E --grep='^(feat|fix|perf)(\(ios\))?:' "${LATEST:+$LATEST..}HEAD")"
+  NOTES=$(<"$NOTES_FILE")
+  rm "$NOTES_FILE"
+  [[ -n $NOTES ]] || { echo "Test Message cannot be empty"; exit 1; }
+fi
 
 # 2. Archive (= Xcode → Product → Archive)
 rm -rf $BUILD
@@ -92,11 +116,16 @@ gum spin --title "Uploading to App Store Connect…" --show-error -- \
     -exportOptionsPlist scripts/ExportOptions-iOS.plist \
     -exportPath $BUILD/export
 
-# 4. Push main and tag the uploaded commit
+# 4. Push branch and tag the uploaded commit
 git tag "$TAG"
-git push --quiet origin main "$TAG"
-echo "Pushed branch main -> origin/main"
+git push --quiet origin "$BRANCH" "$TAG"
+echo "Pushed branch $BRANCH -> origin/$BRANCH"
 echo "Pushed tag $TAG -> origin/$TAG"
+
+if $BETA; then
+  echo "Uploaded $TAG — internal testers get it automatically once App Store Connect finishes processing"
+  exit 0
+fi
 
 # 5. Wait for processing, then hand the build to external testers
 echo "Waiting for App Store Connect to process ${BUILD_NUMBER}…"

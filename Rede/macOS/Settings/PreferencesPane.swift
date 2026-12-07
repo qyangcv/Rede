@@ -2,8 +2,10 @@ import SwiftUI
 
 struct PreferencesPane: View {
     @Bindable private var settings = Settings.shared
+    @Environment(AppUpdater.self) private var appUpdater
 
     var body: some View {
+        @Bindable var updater = appUpdater
         Form {
             Section("书库") {
                 Toggle(isOn: $settings.useMetadataTitle) {
@@ -24,6 +26,13 @@ struct PreferencesPane: View {
                 Toggle(isOn: $settings.showMarginNotes) {
                     Text("在页边显示笔记")
                     Text("单栏且空间充足时")
+                }
+            }
+
+            Section("更新") {
+                Toggle(isOn: $updater.receiveBetaUpdates) {
+                    Text("接收 Beta 更新")
+                    Text("提前体验实验性功能，可能存在不稳定问题")
                 }
             }
         }
