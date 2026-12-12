@@ -65,15 +65,19 @@ $BETA && ARGS+=(--beta)
 
 export SKIP_CLOUDKIT_CHECK=1
 
+run_target() {
+  bash "$1" ${ARGS[@]+"${ARGS[@]}"}
+}
+
 case $TARGET in
   macos)
-    bash scripts/release-macos.sh "${ARGS[@]}"
+    run_target scripts/release-macos.sh
     ;;
   ios)
-    bash scripts/release-ios.sh "${ARGS[@]}"
+    run_target scripts/release-ios.sh
     ;;
   both)
-    bash scripts/release-macos.sh "${ARGS[@]}"
-    bash scripts/release-ios.sh "${ARGS[@]}"
+    run_target scripts/release-macos.sh
+    run_target scripts/release-ios.sh
     ;;
 esac
