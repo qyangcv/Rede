@@ -6,6 +6,7 @@ struct AIComposerTextView: NSViewRepresentable {
     @Binding var height: CGFloat
     @Binding var isFocused: Bool
     let placeholder: String
+    let fontSize: CGFloat
     let minHeight: CGFloat
     let maxHeight: CGFloat
     let focusTrigger: Int
@@ -33,7 +34,7 @@ struct AIComposerTextView: NSViewRepresentable {
         textView.drawsBackground = false
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
-        textView.font = .systemFont(ofSize: 13)
+        textView.font = .systemFont(ofSize: fontSize)
         textView.textColor = .labelColor
         textView.insertionPointColor = .controlAccentColor
         textView.textContainerInset = NSSize(width: 0, height: 2)
@@ -72,14 +73,26 @@ struct AIComposerTextView: NSViewRepresentable {
         context.coordinator.parent = self
         guard let textView = context.coordinator.textView else { return }
 
+        var needsHeightUpdate = false
+
         if textView.placeholderText != placeholder {
             textView.placeholderText = placeholder
             textView.needsDisplay = true
         }
 
+        if abs((textView.font?.pointSize ?? 0) - fontSize) > 0.1 {
+            textView.font = .systemFont(ofSize: fontSize)
+            textView.needsDisplay = true
+            needsHeightUpdate = true
+        }
+
         if textView.string != text, !textView.hasMarkedText() {
             textView.string = text
             textView.needsDisplay = true
+            needsHeightUpdate = true
+        }
+
+        if needsHeightUpdate {
             context.coordinator.recalculateHeight(for: textView)
         }
 

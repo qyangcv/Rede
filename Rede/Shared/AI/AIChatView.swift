@@ -251,7 +251,8 @@ struct AIChatView: View {
                     text: $inputText,
                     height: $inputHeight,
                     isFocused: $isInputFocused,
-                    placeholder: "输入问题…",
+                    placeholder: "问这本书…",
+                    fontSize: messageFontSize,
                     minHeight: 36,
                     maxHeight: 132,
                     focusTrigger: focusTrigger,
@@ -262,9 +263,9 @@ struct AIChatView: View {
                 .padding(.top, 11)
                 .padding(.bottom, 8)
                 #else
-                TextField("输入问题…", text: $inputText, axis: .vertical)
+                TextField("问这本书…", text: $inputText, axis: .vertical)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 16))
+                    .font(.system(size: messageFontSize))
                     .lineLimit(1...6)
                     .focused($inputFocused)
                     .frame(maxWidth: .infinity, minHeight: 40, alignment: .topLeading)
@@ -517,6 +518,10 @@ private struct AIMessageRow: View {
     @State private var showReasoning = false
     @State private var hoveringReasoning = false
 
+    private var reasoningFontSize: CGFloat {
+        max(12, fontSize - 2.5)
+    }
+
     var body: some View {
         switch message.role {
         case .user:
@@ -545,10 +550,10 @@ private struct AIMessageRow: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "chevron.right")
-                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .font(.system(size: reasoningFontSize * 0.78, weight: .semibold))
                                     .rotationEffect(.degrees(showReasoning ? 90 : 0))
                                 Text("思考过程")
-                                    .font(.system(size: 12, weight: .medium))
+                                    .font(.system(size: reasoningFontSize, weight: .medium))
                             }
                             .foregroundStyle(hoveringReasoning ? .primary : .secondary)
                             .contentShape(.rect)
@@ -559,7 +564,7 @@ private struct AIMessageRow: View {
                         if showReasoning {
                             AIReasoningWindow(
                                 text: reasoning,
-                                fontSize: max(12, fontSize - 2.5),
+                                fontSize: reasoningFontSize,
                                 autoFollow: false
                             )
                             .transition(.opacity)
@@ -573,7 +578,7 @@ private struct AIMessageRow: View {
 
                 if message.status == .incomplete {
                     Text("已停止生成")
-                        .font(.caption2)
+                        .font(.system(size: max(11, reasoningFontSize - 1)))
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -586,6 +591,10 @@ private struct AIDraftBubble: View {
     let draft: AISession.Draft
     let fontSize: CGFloat
 
+    private var reasoningFontSize: CGFloat {
+        max(12, fontSize - 2.5)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let status = draft.toolStatus {
@@ -593,7 +602,7 @@ private struct AIDraftBubble: View {
                     ProgressView()
                         .controlSize(.small)
                     Text(status)
-                        .font(.caption)
+                        .font(.system(size: reasoningFontSize))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -601,11 +610,11 @@ private struct AIDraftBubble: View {
             if !draft.reasoning.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("思考中…")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: reasoningFontSize, weight: .medium))
                         .foregroundStyle(.secondary)
                     AIReasoningWindow(
                         text: draft.reasoning,
-                        fontSize: max(12, fontSize - 2.5),
+                        fontSize: reasoningFontSize,
                         autoFollow: true
                     )
                 }
