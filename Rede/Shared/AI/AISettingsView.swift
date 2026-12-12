@@ -54,7 +54,7 @@ struct AISettingsPane: View {
             Section {
                 Toggle(isOn: $settings.aiEnabled) {
                     Text("启用 AI 功能")
-                    Text("在阅读器工具栏与划词菜单中使用 AI 伴读")
+                    Text("在划词菜单与工具栏中使用 AI")
                 }
             }
 
