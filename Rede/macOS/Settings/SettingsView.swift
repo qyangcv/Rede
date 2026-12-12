@@ -15,6 +15,14 @@ struct SettingsView: View {
                 SyncPane()
                     .frame(width: 480, height: 300)
             }
+            Tab("AI", systemImage: AIIcon.systemImage) {
+                AISettingsPane()
+                    .frame(width: 480, height: 380)
+            }
+            Tab("更新", systemImage: "arrow.trianglehead.2.clockwise") {
+                UpdatePane()
+                    .frame(width: 480, height: 300)
+            }
         }
         .scrollEdgeEffectStyle(.hard, for: .top)
     }

@@ -25,7 +25,8 @@ enum CloudSync {
 
 enum LibrarySchema {
     static let models: [any PersistentModel.Type] = [Book.self, BookFile.self, BookCategory.self,
-                                                  Annotation.self, ReadingSpan.self]
+                                                  Annotation.self, ReadingSpan.self,
+                                                  AIConversation.self, AIMessage.self]
 }
 
 @Model
@@ -456,6 +457,7 @@ enum BookRemover {
         let spans = try context.fetch(FetchDescriptor<ReadingSpan>(
             predicate: #Predicate { $0.bookID == id }))
         for span in spans { context.delete(span) }
+        try AIStore.removeAll(bookID: id, from: context)
         context.delete(book)
         try context.save()
     }

@@ -294,6 +294,86 @@ final class ReaderSession {
         reader.go(to: ReadingPosition(chapter: annotation.chapter, offset: annotation.start, total: 0, ratio: 0))
     }
 
+    func jump(to quote: AIQuoteAnchor) {
+        guard let reader else { return }
+        if reader.position?.chapter != quote.chapter || reader.position?.offset != quote.start {
+            recordJump()
+        }
+        reader.go(to: ReadingPosition(chapter: quote.chapter, offset: quote.start, total: 0, ratio: 0))
+    }
+
+    func quoteFromSelection() async -> AIQuoteAnchor? {
+        guard let reader else { return nil }
+        guard let selection = await reader.takeSelection(), self.reader === reader else { return nil }
+        let title = reader.tocItem(chapter: selection.chapter, offset: selection.start, anchors: selection.anchors)?.entry.title
+        return AIQuoteAnchor(
+            text: displayText(selection.text),
+            chapter: selection.chapter,
+            start: selection.start,
+            end: selection.end,
+            chapterTitle: title
+        )
+    }
+
+    func quoteFromHighlight(id: String) -> AIQuoteAnchor? {
+        guard let annotation = annotation(id: id) else { return nil }
+        let title = toc.first { $0.id == annotation.tocID }?.entry.title
+        return AIQuoteAnchor(
+            text: displayText(annotation.text),
+            chapter: annotation.chapter,
+            start: annotation.start,
+            end: annotation.end,
+            chapterTitle: title
+        )
+    }
+
+    func aiBookSnapshot() -> AIBookSnapshot? {
+        guard let book, let reader, let data = try? book.epubData() else { return nil }
+        let spine = reader.book.model.spine
+        let spineByPath = Dictionary(uniqueKeysWithValues: spine.enumerated().map { ($1.path, $0) })
+        var anchorsByPath: [String: [String]] = [:]
+        let tocEntries: [AIBookSnapshot.TOCEntry] = toc.map { item in
+            if let fragment = item.entry.fragment {
+                anchorsByPath[item.entry.path, default: []].append(fragment)
+            }
+            return AIBookSnapshot.TOCEntry(
+                title: item.entry.title,
+                depth: item.depth,
+                chapterIndex: spineByPath[item.entry.path],
+                fragment: item.entry.fragment
+            )
+        }
+        let tocAnchors = spine.map { anchorsByPath[$0.path] ?? [] }
+        let breadcrumb = chapter?.path.map(\.title).joined(separator: " > ")
+        let annotationItems = annotations.compactMap { item -> AIBookSnapshot.AnnotationItem? in
+            guard let kind = item.kind else { return nil }
+            return AIBookSnapshot.AnnotationItem(
+                kind: kind.rawValue,
+                chapter: item.chapter,
+                start: item.start,
+                end: item.end,
+                text: displayText(item.text),
+                note: item.note
+            )
+        }
+        return AIBookSnapshot(
+            bookID: book.id,
+            title: displayText(book.name),
+            author: displayText(book.author),
+            chapterLengths: book.chapterLengths,
+            toc: tocEntries,
+            currentBreadcrumb: breadcrumb,
+            currentChapter: position?.chapter,
+            currentOffset: position?.offset,
+            progressText: book.progressText,
+            epubData: data,
+            spine: spine,
+            tocAnchors: tocAnchors,
+            conversion: chineseConversion,
+            annotations: annotationItems
+        )
+    }
+
     func jump(chapter: Int, anchor: String?) {
         guard let reader else { return }
         recordJump()

@@ -17,6 +17,12 @@
 		2FB0A00130900000000A0005 /* CUchardet in Frameworks */ = {isa = PBXBuildFile; productRef = 2FB0A00130900000000A0004 /* CUchardet */; };
 		2FB0A00130A00000000A0003 /* OpenCC in Frameworks */ = {isa = PBXBuildFile; productRef = 2FB0A00130A00000000A0002 /* OpenCC */; };
 		2FB0A00130A00000000A0005 /* OpenCC in Frameworks */ = {isa = PBXBuildFile; productRef = 2FB0A00130A00000000A0004 /* OpenCC */; };
+		2FB0A00130B00000000A0003 /* OpenAI in Frameworks */ = {isa = PBXBuildFile; productRef = 2FB0A00130B00000000A0002 /* OpenAI */; };
+		2FB0A00130B00000000A0005 /* OpenAI in Frameworks */ = {isa = PBXBuildFile; productRef = 2FB0A00130B00000000A0004 /* OpenAI */; };
+		2FB0A00130C00000000A0003 /* AsyncAlgorithms in Frameworks */ = {isa = PBXBuildFile; productRef = 2FB0A00130C00000000A0002 /* AsyncAlgorithms */; };
+		2FB0A00130C00000000A0005 /* AsyncAlgorithms in Frameworks */ = {isa = PBXBuildFile; productRef = 2FB0A00130C00000000A0004 /* AsyncAlgorithms */; };
+		2FB0A00130D00000000A0003 /* Textual in Frameworks */ = {isa = PBXBuildFile; productRef = 2FB0A00130D00000000A0002 /* Textual */; };
+		2FB0A00130D00000000A0005 /* Textual in Frameworks */ = {isa = PBXBuildFile; productRef = 2FB0A00130D00000000A0004 /* Textual */; };
 		2FF960A430663CA600AFB10E /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 2FF960A330663CA600AFB10E /* Sparkle */; };
 /* End PBXBuildFile section */
 
@@ -93,6 +99,9 @@
 				2F9F3D42306C389300DE863C /* Kanna in Frameworks */,
 				2F62D3763055C33000626E1E /* ZIPFoundation in Frameworks */,
 				2FF960A430663CA600AFB10E /* Sparkle in Frameworks */,
+				2FB0A00130B00000000A0003 /* OpenAI in Frameworks */,
+				2FB0A00130C00000000A0003 /* AsyncAlgorithms in Frameworks */,
+				2FB0A00130D00000000A0003 /* Textual in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -112,6 +121,9 @@
 				2FB0A00130A00000000A0005 /* OpenCC in Frameworks */,
 				2F9F3D45306C38AF00DE863C /* Kanna in Frameworks */,
 				2FB0A00130700000000A0016 /* ZIPFoundation in Frameworks */,
+				2FB0A00130B00000000A0005 /* OpenAI in Frameworks */,
+				2FB0A00130C00000000A0005 /* AsyncAlgorithms in Frameworks */,
+				2FB0A00130D00000000A0005 /* Textual in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -183,6 +195,9 @@
 				2FB0A00130800000000A0002 /* CLibMobi */,
 				2FB0A00130900000000A0002 /* CUchardet */,
 				2FB0A00130A00000000A0002 /* OpenCC */,
+				2FB0A00130B00000000A0002 /* OpenAI */,
+				2FB0A00130C00000000A0002 /* AsyncAlgorithms */,
+				2FB0A00130D00000000A0002 /* Textual */,
 			);
 			productName = Rede;
 			productReference = 2F442E7530525751000DD248 /* Rede.app */;
@@ -232,6 +247,9 @@
 				2FB0A00130800000000A0004 /* CLibMobi */,
 				2FB0A00130900000000A0004 /* CUchardet */,
 				2FB0A00130A00000000A0004 /* OpenCC */,
+				2FB0A00130B00000000A0004 /* OpenAI */,
+				2FB0A00130C00000000A0004 /* AsyncAlgorithms */,
+				2FB0A00130D00000000A0004 /* Textual */,
 			);
 			productName = Rede;
 			productReference = 2FB0A00130700000000A0011 /* Rede.app */;
@@ -276,6 +294,9 @@
 				2FB0A00130800000000A0001 /* XCLocalSwiftPackageReference "Packages/LibMobi" */,
 				2FB0A00130900000000A0001 /* XCLocalSwiftPackageReference "Packages/Uchardet" */,
 				2FB0A00130A00000000A0001 /* XCLocalSwiftPackageReference "Packages/OpenCC" */,
+				2FB0A00130B00000000A0001 /* XCRemoteSwiftPackageReference "OpenAI" */,
+				2FB0A00130C00000000A0001 /* XCRemoteSwiftPackageReference "swift-async-algorithms" */,
+				2FB0A00130D00000000A0001 /* XCRemoteSwiftPackageReference "textual" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 2F442E7630525751000DD248 /* Products */;
@@ -732,6 +753,30 @@
 				minimumVersion = 2.10.0;
 			};
 		};
+		2FB0A00130B00000000A0001 /* XCRemoteSwiftPackageReference "OpenAI" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/MacPaw/OpenAI";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.6.1;
+			};
+		};
+		2FB0A00130C00000000A0001 /* XCRemoteSwiftPackageReference "swift-async-algorithms" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/apple/swift-async-algorithms";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.1.0;
+			};
+		};
+		2FB0A00130D00000000A0001 /* XCRemoteSwiftPackageReference "textual" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/gonzalezreal/textual";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.5.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -784,6 +829,36 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 2FB0A00130A00000000A0001 /* XCLocalSwiftPackageReference "Packages/OpenCC" */;
 			productName = OpenCC;
+		};
+		2FB0A00130B00000000A0002 /* OpenAI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 2FB0A00130B00000000A0001 /* XCRemoteSwiftPackageReference "OpenAI" */;
+			productName = OpenAI;
+		};
+		2FB0A00130B00000000A0004 /* OpenAI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 2FB0A00130B00000000A0001 /* XCRemoteSwiftPackageReference "OpenAI" */;
+			productName = OpenAI;
+		};
+		2FB0A00130C00000000A0002 /* AsyncAlgorithms */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 2FB0A00130C00000000A0001 /* XCRemoteSwiftPackageReference "swift-async-algorithms" */;
+			productName = AsyncAlgorithms;
+		};
+		2FB0A00130C00000000A0004 /* AsyncAlgorithms */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 2FB0A00130C00000000A0001 /* XCRemoteSwiftPackageReference "swift-async-algorithms" */;
+			productName = AsyncAlgorithms;
+		};
+		2FB0A00130D00000000A0002 /* Textual */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 2FB0A00130D00000000A0001 /* XCRemoteSwiftPackageReference "textual" */;
+			productName = Textual;
+		};
+		2FB0A00130D00000000A0004 /* Textual */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 2FB0A00130D00000000A0001 /* XCRemoteSwiftPackageReference "textual" */;
+			productName = Textual;
 		};
 		2FF960A330663CA600AFB10E /* Sparkle */ = {
 			isa = XCSwiftPackageProductDependency;

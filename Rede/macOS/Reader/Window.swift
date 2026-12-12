@@ -7,13 +7,14 @@ struct ReaderWindow: View {
     @Environment(ReaderWindowStore.self) private var readers
     @Environment(\.appearsActive) private var appearsActive
     @State private var isFullScreen = false
+    @State private var screenWidth: CGFloat = 0
 
     var body: some View {
         ZStack {
             if let session = readers.session(for: windowID),
                let reader = session.reader,
                let turner = session.turner {
-                ReaderWindowContent(reader: reader, turner: turner)
+                ReaderWindowContent(reader: reader, turner: turner, screenWidth: screenWidth)
                     .environment(session)
                     .id(ObjectIdentifier(reader))
             } else {
@@ -22,7 +23,7 @@ struct ReaderWindow: View {
             }
         }
         .toolbarBackgroundVisibility(isFullScreen ? .automatic : .hidden, for: .windowToolbar)
-        .background(FullScreenToolbarBehavior(isFullScreen: $isFullScreen))
+        .background(FullScreenToolbarBehavior(isFullScreen: $isFullScreen, screenWidth: $screenWidth))
         .onDisappear { readers.close(windowID: windowID) }
         .onChange(of: appearsActive, initial: true) { _, active in
             readers.setForeground(active, for: windowID)
@@ -35,6 +36,7 @@ private struct ReaderWindowContent: View {
 
     let reader: Reader
     let turner: any PageTurner
+    let screenWidth: CGFloat
     @Environment(ReaderSession.self) private var session
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
@@ -51,12 +53,103 @@ private struct ReaderWindowContent: View {
     @State private var hoveredMarginNoteID: String?
     @State private var pendingMarginAnchor: PendingMarginAnchor?
     @State private var drawer: Drawer?
+    @State private var showAIPanel = false
+    @State private var aiPanelMounted = false
+    @State private var aiPanelWidth: CGFloat = 380
+    @State private var containerWidth: CGFloat = 0
     @State private var search = ReaderSearch()
+    @State private var ai = AISession()
     @State private var annotationKind = Annotation.Kind.bookmark
 
+    private var effectiveAIPanelMaxWidth: CGFloat {
+        let halfScreen = screenWidth > 0 ? screenWidth * 0.5 : (NSScreen.main?.frame.width ?? 1440) * 0.5
+        guard containerWidth > 0 else { return max(300, halfScreen) }
+        return max(300, min(halfScreen, containerWidth - 320))
+    }
+
+    private var effectiveAIPanelWidth: CGFloat {
+        min(max(aiPanelWidth, 300), effectiveAIPanelMaxWidth)
+    }
+
     var body: some View {
+        HStack(spacing: 0) {
+            readerPane
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Color.clear
+                .frame(width: showAIPanel ? effectiveAIPanelWidth + 2 : 0)
+                .frame(maxHeight: .infinity)
+                .overlay(alignment: .leading) {
+                    if aiPanelMounted {
+                        HStack(spacing: 0) {
+                            SplitDivider(width: $aiPanelWidth, minWidth: 300, maxWidth: effectiveAIPanelMaxWidth)
+                                .zIndex(2)
+
+                            AIPanel(ai: ai, onSend: { text in
+                                guard let snapshot = session.aiBookSnapshot() else { return }
+                                ai.send(text, snapshot: snapshot)
+                            }, onJumpToQuote: { quote in
+                                session.jump(to: quote)
+                            })
+                            .frame(width: effectiveAIPanelWidth)
+                            .frame(maxHeight: .infinity)
+                            .background {
+                                settings.readerStyle.background.swatch(for: colorScheme)
+                                    .ignoresSafeArea(edges: .top)
+                            }
+                            .zIndex(1)
+                        }
+                        .frame(width: effectiveAIPanelWidth + 2)
+                        .frame(maxHeight: .infinity)
+                        .allowsHitTesting(showAIPanel)
+                    }
+                }
+                .zIndex(1)
+        }
+        .background {
+            settings.readerStyle.background.swatch(for: colorScheme)
+                .ignoresSafeArea()
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
+        .toolbar { readerToolbar }
+        .onAppear(perform: attachReaderCallbacks)
+        .onChange(of: noteTarget == nil) { _, closed in
+            if closed { reader.focus() }
+        }
+        .onChange(of: editingMarginNoteID) { _, id in
+            if pendingMarginAnchor?.id != id { pendingMarginAnchor = nil }
+        }
+        .onChange(of: editingMarginNoteID ?? hoveredMarginNoteID) { _, id in
+            reader.setActiveHighlight(id)
+        }
+        .onChange(of: marginLayout == nil) { _, unavailable in
+            if unavailable { clearMarginNoteState() }
+        }
+        .onChange(of: session.position) {
+            clearMarginNoteState()
+        }
+        .onChange(of: session.chineseConversion) { _, conversion in
+            reader.clearSearchHit()
+            search.setConversion(conversion, reader: reader)
+        }
+        .onChange(of: settings.aiEnabled) { _, enabled in
+            if !enabled, showAIPanel {
+                closeAI()
+            }
+        }
+        .onChange(of: showAIPanel) { _, presented in
+            if !presented {
+                reader.focus()
+            }
+        }
+        .navigationTitle(title ?? session.book.map { session.displayText($0.name) } ?? "阅读")
+        .toolbar(removing: settings.readerTitle == .hidden ? .title : nil)
+        .onDisappear(perform: detachReaderCallbacks)
+        .focusedSceneValue(\.readerMenuContext, menuContext)
+    }
+
+    private var readerPane: some View {
         readerSurface
-            .toolbar { readerToolbar }
             .popover(item: $noteTarget, attachmentAnchor: .rect(.rect(noteTarget?.rect ?? .zero)),
                      arrowEdge: .bottom) { target in
                 if let annotation = session.annotation(id: target.id) {
@@ -71,11 +164,7 @@ private struct ReaderWindowContent: View {
                     }
                 }
             }
-            .onChange(of: noteTarget == nil) { _, closed in
-                if closed { reader.focus() }
-            }
-            .onAppear(perform: attachReaderCallbacks)
-            .ignoresSafeArea()
+            .ignoresSafeArea(edges: .top)
             .overlay {
                 if let layout = marginLayout {
                     MarginNotesOverlay(
@@ -99,35 +188,15 @@ private struct ReaderWindowContent: View {
                             reader.focus()
                         }
                     )
-                    .ignoresSafeArea()
+                    .ignoresSafeArea(edges: .top)
                     .transition(.opacity)
                 }
             }
             .animation(.easeInOut(duration: 0.16), value: marginLayout != nil)
-            .onChange(of: editingMarginNoteID) { _, id in
-                if pendingMarginAnchor?.id != id { pendingMarginAnchor = nil }
-            }
-            .onChange(of: editingMarginNoteID ?? hoveredMarginNoteID) { _, id in
-                reader.setActiveHighlight(id)
-            }
-            .onChange(of: marginLayout == nil) { _, unavailable in
-                if unavailable { clearMarginNoteState() }
-            }
-            .onChange(of: session.position) {
-                clearMarginNoteState()
-            }
-            .onChange(of: session.chineseConversion) { _, conversion in
-                reader.clearSearchHit()
-                search.setConversion(conversion, reader: reader)
-            }
             .overlay {
                 navigationDrawer
                     .animation(.snappy(duration: 0.22), value: drawer)
             }
-            .navigationTitle(title ?? session.book.map { session.displayText($0.name) } ?? "阅读")
-            .toolbar(removing: settings.readerTitle == .hidden ? .title : nil)
-            .onDisappear(perform: detachReaderCallbacks)
-            .focusedSceneValue(\.readerMenuContext, menuContext)
     }
 
     private var readerSurface: some View {
@@ -196,6 +265,19 @@ private struct ReaderWindowContent: View {
                 }
             }
             .animation(.easeInOut(duration: 0.18), value: session.history.canGoBack || session.history.canGoForward)
+            .overlay(alignment: .bottomTrailing) {
+                if settings.aiEnabled {
+                    AIToggleButton(isActive: showAIPanel) {
+                        if showAIPanel {
+                            closeAI()
+                        } else {
+                            showAI(quote: nil)
+                        }
+                    }
+                    .padding(.trailing, 8)
+                    .padding(.bottom, ReaderLayout.pageNumberBottom - 6)
+                }
+            }
             .overlay(alignment: .top) {
                 Color.clear
                     .frame(height: 28)
@@ -277,15 +359,28 @@ private struct ReaderWindowContent: View {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(session.displayText(text), forType: .string)
         }
+        reader.onAskAISelection = {
+            Task {
+                guard let quote = await session.quoteFromSelection() else { return }
+                showAI(quote: quote)
+            }
+        }
+        reader.onAskAIHighlight = { id in
+            guard let quote = session.quoteFromHighlight(id: id) else { return }
+            showAI(quote: quote)
+        }
     }
 
     private func detachReaderCallbacks() {
         search.cancel()
+        ai.cancel()
         reader.setActiveHighlight(nil)
         reader.onGesture = nil
         reader.onSelectionChange = nil
         reader.onAnnotationAction = nil
         reader.onCopyHighlight = nil
+        reader.onAskAISelection = nil
+        reader.onAskAIHighlight = nil
         turner.detach()
     }
 
@@ -432,6 +527,29 @@ private struct ReaderWindowContent: View {
         search.prepare(book: book, reader: reader, conversion: session.chineseConversion)
     }
 
+    private func showAI(quote: AIQuoteAnchor?) {
+        guard let book = session.book, let snapshot = session.aiBookSnapshot() else { return }
+        let context = book.modelContext ?? ModelContainer.library.mainContext
+        ai.bind(book: book, snapshot: snapshot, context: context)
+        if let quote {
+            ai.attachQuote(quote)
+        }
+        aiPanelMounted = true
+        withAnimation(.snappy(duration: 0.26, extraBounce: 0)) {
+            showAIPanel = true
+        }
+    }
+
+    private func closeAI() {
+        withAnimation(.snappy(duration: 0.24, extraBounce: 0)) {
+            showAIPanel = false
+        } completion: {
+            if !showAIPanel {
+                aiPanelMounted = false
+            }
+        }
+    }
+
     private func closeDrawer() {
         drawer = nil
         reader.focus()
@@ -515,24 +633,31 @@ private struct ReaderWindowContent: View {
 
 private struct FullScreenToolbarBehavior: NSViewRepresentable {
     @Binding var isFullScreen: Bool
+    @Binding var screenWidth: CGFloat
 
     func makeNSView(context: Context) -> ObserverView {
-        ObserverView { fullScreen in
+        ObserverView(onFullScreenChange: { fullScreen in
             if isFullScreen != fullScreen {
                 isFullScreen = fullScreen
             }
-        }
+        }, onScreenWidthChange: { width in
+            if screenWidth != width {
+                screenWidth = width
+            }
+        })
     }
 
     func updateNSView(_ nsView: ObserverView, context: Context) {}
 
     final class ObserverView: NSView {
         private let onFullScreenChange: (Bool) -> Void
+        private let onScreenWidthChange: (CGFloat) -> Void
         private weak var observedWindow: NSWindow?
         private var delegateProxy: FullScreenDelegateProxy?
 
-        init(onFullScreenChange: @escaping (Bool) -> Void) {
+        init(onFullScreenChange: @escaping (Bool) -> Void, onScreenWidthChange: @escaping (CGFloat) -> Void) {
             self.onFullScreenChange = onFullScreenChange
+            self.onScreenWidthChange = onScreenWidthChange
             super.init(frame: .zero)
         }
 
@@ -560,9 +685,15 @@ private struct FullScreenToolbarBehavior: NSViewRepresentable {
                                       name: NSWindow.willExitFullScreenNotification, object: window)
             notifications.addObserver(self, selector: #selector(handleDidExitFullScreen),
                                       name: NSWindow.didExitFullScreenNotification, object: window)
+            notifications.addObserver(self, selector: #selector(handleScreenChange),
+                                      name: NSWindow.didChangeScreenNotification, object: window)
+            notifications.addObserver(self, selector: #selector(handleScreenChange),
+                                      name: NSApplication.didChangeScreenParametersNotification, object: nil)
             let fullScreen = window.styleMask.contains(.fullScreen)
+            let width = window.screen?.frame.width ?? NSScreen.main?.frame.width ?? 0
             DispatchQueue.main.async { [weak self] in
                 self?.onFullScreenChange(fullScreen)
+                self?.onScreenWidthChange(width)
             }
         }
 
@@ -592,6 +723,11 @@ private struct FullScreenToolbarBehavior: NSViewRepresentable {
 
         @objc private func handleDidExitFullScreen(_ notification: Notification) {
             onFullScreenChange(false)
+        }
+
+        @objc private func handleScreenChange(_ notification: Notification) {
+            let width = observedWindow?.screen?.frame.width ?? NSScreen.main?.frame.width ?? 0
+            onScreenWidthChange(width)
         }
     }
 
@@ -653,5 +789,204 @@ private struct HistoryButton: View {
         .help(help)
         .accessibilityLabel(title)
         .onHover { hovering = $0 }
+    }
+}
+
+private struct AIToggleButton: View {
+    let isActive: Bool
+    let action: () -> Void
+
+    @State private var hovering = false
+
+    private var foregroundColor: Color {
+        if isActive { return Color.accentColor }
+        return hovering ? .primary : .secondary
+    }
+
+    private var backgroundColor: Color {
+        if isActive {
+            return Color.accentColor.opacity(hovering ? 0.2 : 0.14)
+        }
+        return hovering ? Color.primary.opacity(0.08) : .clear
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: AIIcon.systemImage)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(foregroundColor)
+                .frame(width: 28, height: 28)
+                .background(backgroundColor, in: RoundedRectangle(cornerRadius: 7))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(isActive ? "隐藏 AI" : "AI")
+        .accessibilityLabel("AI")
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.14), value: hovering)
+        .animation(.easeOut(duration: 0.14), value: isActive)
+    }
+}
+
+private struct SplitDivider: View {
+    @Binding var width: CGFloat
+    let minWidth: CGFloat
+    let maxWidth: CGFloat
+
+    @State private var isDragging = false
+    @State private var hovering = false
+
+    private var isHighlighted: Bool { hovering || isDragging }
+
+    private var lineWidth: CGFloat {
+        if isDragging { return 3.5 }
+        if hovering { return 3 }
+        return 1.5
+    }
+
+    private var lineColor: Color {
+        if isDragging { return Color.accentColor.opacity(0.9) }
+        if hovering { return Color.accentColor.opacity(0.6) }
+        return Color.primary.opacity(0.14)
+    }
+
+    var body: some View {
+        Color.clear
+            .frame(width: 2)
+            .frame(maxHeight: .infinity)
+            .overlay {
+                Rectangle()
+                    .fill(lineColor)
+                    .frame(width: lineWidth)
+                    .frame(maxHeight: .infinity)
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
+                    .animation(.easeOut(duration: 0.14), value: isHighlighted)
+                    .animation(.easeOut(duration: 0.1), value: isDragging)
+            }
+            .overlay {
+                SplitResizeHandle(
+                    currentWidth: { width },
+                    onResize: { proposed in
+                        width = min(max(proposed, minWidth), maxWidth)
+                    },
+                    onHoverChange: { inside in
+                        hovering = inside
+                    },
+                    onDragChange: { dragging in
+                        isDragging = dragging
+                    }
+                )
+                .frame(width: 10)
+                .frame(maxHeight: .infinity)
+                .ignoresSafeArea(edges: .top)
+            }
+    }
+}
+
+private struct SplitResizeHandle: NSViewRepresentable {
+    let currentWidth: () -> CGFloat
+    let onResize: (CGFloat) -> Void
+    let onHoverChange: (Bool) -> Void
+    let onDragChange: (Bool) -> Void
+
+    func makeNSView(context: Context) -> HandleView {
+        let view = HandleView()
+        view.currentWidth = currentWidth
+        view.onResize = onResize
+        view.onHoverChange = onHoverChange
+        view.onDragChange = onDragChange
+        return view
+    }
+
+    func updateNSView(_ nsView: HandleView, context: Context) {
+        nsView.currentWidth = currentWidth
+        nsView.onResize = onResize
+        nsView.onHoverChange = onHoverChange
+        nsView.onDragChange = onDragChange
+    }
+
+    final class HandleView: NSView {
+        var currentWidth: (() -> CGFloat)?
+        var onResize: ((CGFloat) -> Void)?
+        var onHoverChange: ((Bool) -> Void)?
+        var onDragChange: ((Bool) -> Void)?
+
+        private var trackingArea: NSTrackingArea?
+        private var isDragging = false
+        private var dragStartX: CGFloat = 0
+        private var dragStartWidth: CGFloat = 0
+
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+            true
+        }
+
+        override func resetCursorRects() {
+            addCursorRect(bounds, cursor: .resizeLeftRight)
+        }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let trackingArea {
+                removeTrackingArea(trackingArea)
+            }
+            let area = NSTrackingArea(
+                rect: .zero,
+                options: [.mouseEnteredAndExited, .mouseMoved, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+                owner: self,
+                userInfo: nil
+            )
+            addTrackingArea(area)
+            trackingArea = area
+        }
+
+        override func cursorUpdate(with event: NSEvent) {
+            NSCursor.resizeLeftRight.set()
+        }
+
+        override func mouseEntered(with event: NSEvent) {
+            NSCursor.resizeLeftRight.set()
+            onHoverChange?(true)
+        }
+
+        override func mouseMoved(with event: NSEvent) {
+            NSCursor.resizeLeftRight.set()
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            if !isDragging {
+                onHoverChange?(false)
+            }
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            isDragging = true
+            dragStartX = NSEvent.mouseLocation.x
+            dragStartWidth = currentWidth?() ?? 380
+            onDragChange?(true)
+            NSCursor.resizeLeftRight.set()
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard isDragging else { return }
+            let delta = NSEvent.mouseLocation.x - dragStartX
+            onResize?(dragStartWidth - delta)
+            NSCursor.resizeLeftRight.set()
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            guard isDragging else { return }
+            isDragging = false
+            onDragChange?(false)
+            let location = convert(event.locationInWindow, from: nil)
+            let inside = bounds.contains(location)
+            onHoverChange?(inside)
+            if inside {
+                NSCursor.resizeLeftRight.set()
+            } else {
+                window?.invalidateCursorRects(for: self)
+                NSCursor.arrow.set()
+            }
+        }
     }
 }

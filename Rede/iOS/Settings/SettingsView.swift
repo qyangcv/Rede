@@ -24,6 +24,11 @@ struct SettingsView: View {
                     } label: {
                         Label("同步", systemImage: "icloud")
                     }
+                    NavigationLink {
+                        AISettingsPane().navigationTitle("AI")
+                    } label: {
+                        Label("AI", systemImage: AIIcon.systemImage)
+                    }
                 } footer: {
                     Text("版本 \(Self.version)")
                         .frame(maxWidth: .infinity)

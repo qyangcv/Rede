@@ -92,6 +92,17 @@ final class Settings {
     }
 
     var iCloudSync: Bool { didSet { save() } }
+    var aiEnabled: Bool {
+        didSet {
+            save()
+            if aiEnabled {
+                Task { await AIModelCatalog.shared.refreshOnLaunchIfNeeded() }
+            }
+        }
+    }
+    var aiProviderID: String { didSet { save() } }
+    var aiModelID: String { didSet { save() } }
+    var aiReasoningEffort: AIReasoningEffort { didSet { save() } }
 
     #if DEBUG
     private static let defaultICloudSync = true
@@ -122,6 +133,10 @@ final class Settings {
         var librarySort: LibrarySort?
         var libraryOrder: SortOrder?
         var iCloudSync: Bool?
+        var aiEnabled: Bool?
+        var aiProviderID: String?
+        var aiModelID: String?
+        var aiReasoningEffort: AIReasoningEffort?
     }
 
     private init() {
@@ -149,6 +164,13 @@ final class Settings {
         libraryLayout = snapshot?.libraryLayout ?? .grid
         librarySorting = LibrarySorting(key: snapshot?.librarySort ?? .imported, order: snapshot?.libraryOrder)
         iCloudSync = snapshot?.iCloudSync ?? Self.defaultICloudSync
+        aiEnabled = snapshot?.aiEnabled ?? false
+        aiProviderID = snapshot?.aiProviderID ?? AIProviderProfile.deepseek.id
+        aiModelID = snapshot?.aiModelID ?? ""
+        aiReasoningEffort = snapshot?.aiReasoningEffort ?? AIProviderProfile.deepseek.defaultReasoningEffort
+        if aiEnabled {
+            Task { await AIModelCatalog.shared.refreshOnLaunchIfNeeded() }
+        }
     }
 
     private func save() {
@@ -162,7 +184,11 @@ final class Settings {
                                     highlightColor: highlightColor,
                                     libraryLayout: libraryLayout, librarySort: librarySorting.key,
                                     libraryOrder: librarySorting.order,
-                                    iCloudSync: iCloudSync)
+                                    iCloudSync: iCloudSync,
+                                    aiEnabled: aiEnabled,
+                                    aiProviderID: aiProviderID,
+                                    aiModelID: aiModelID,
+                                    aiReasoningEffort: aiReasoningEffort)
             #if os(macOS)
             snapshot.readerTitle = readerTitle
             snapshot.readerWindowMode = readerWindowMode

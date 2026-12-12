@@ -5,7 +5,7 @@ struct ReaderScreen: View {
     private static let edge = 0.3
 
     private enum Panel: Identifiable, Hashable {
-        case toc, annotations, style
+        case toc, annotations, ai, style
         case note(String)
         var id: Self { self }
     }
@@ -23,6 +23,7 @@ struct ReaderScreen: View {
     @State private var annotationKind = Annotation.Kind.bookmark
     @State private var styleHeight: CGFloat?
     @State private var dismissal = Dismissal()
+    @State private var ai = AISession()
     @Environment(\.scenePhase) private var scenePhase
 
     private var jumpBarVisible: Bool {
@@ -98,7 +99,14 @@ struct ReaderScreen: View {
                             onCopy: {
                                 clearSelectionMenu()
                                 copySelection(from: reader)
-                            }
+                            },
+                            onAskAI: settings.aiEnabled ? {
+                                clearSelectionMenu()
+                                Task {
+                                    guard let quote = await session.quoteFromSelection() else { return }
+                                    openAI(quote: quote)
+                                }
+                            } : nil
                         )
                         .transition(.opacity)
                     }
@@ -205,6 +213,13 @@ struct ReaderScreen: View {
             barItem("目录", systemImage: "list.bullet") { panel = .toc }
             Divider().frame(height: 20)
             barItem("标注", systemImage: "highlighter") { panel = .annotations }
+            if settings.aiEnabled {
+                Divider().frame(height: 20)
+                barItem("AI", systemImage: AIIcon.systemImage) {
+                    chromeVisible = false
+                    openAI(quote: nil)
+                }
+            }
             Divider().frame(height: 20)
             barItem("样式", systemImage: "textformat") {
                 chromeVisible = false
@@ -275,6 +290,20 @@ struct ReaderScreen: View {
             .padding(.top, 4)
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+        case .ai:
+            AISheet(
+                ai: ai,
+                onSend: { text in
+                    guard let snapshot = session.aiBookSnapshot() else { return }
+                    ai.send(text, snapshot: snapshot)
+                },
+                onJumpToQuote: { quote in
+                    panel = nil
+                    session.jump(to: quote)
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         case .note(let id):
             if let annotation = session.annotation(id: id) {
                 NoteEditor(quote: session.displayText(annotation.text), note: annotation.note,
@@ -297,6 +326,16 @@ struct ReaderScreen: View {
                 .presentationDetents([styleHeight.map { .height($0) } ?? .medium])
                 .presentationBackgroundInteraction(.enabled)
         }
+    }
+
+    private func openAI(quote: AIQuoteAnchor?) {
+        guard let book = session.book, let snapshot = session.aiBookSnapshot() else { return }
+        let context = book.modelContext ?? modelContext
+        ai.bind(book: book, snapshot: snapshot, context: context)
+        if let quote {
+            ai.attachQuote(quote)
+        }
+        panel = .ai
     }
 
     private func handle(_ gesture: ReaderGesture) {
@@ -490,11 +529,15 @@ private struct SelectionActionOverlay: View {
     let onHighlight: (HighlightColor) -> Void
     let onNote: () -> Void
     let onCopy: () -> Void
+    let onAskAI: (() -> Void)?
 
     var body: some View {
         HighlightFloatingBar(rect: rect, selection: nil, background: background, onSelectColor: onHighlight) {
             OverlayActionButton(title: "笔记", systemImage: "square.and.pencil", action: onNote)
             OverlayActionButton(title: "拷贝", systemImage: "doc.on.doc", action: onCopy)
+            if let onAskAI {
+                OverlayActionButton(title: "AI", systemImage: AIIcon.systemImage, action: onAskAI)
+            }
         }
     }
 }

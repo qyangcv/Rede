@@ -148,6 +148,8 @@ final class Reader: NSObject,  WKNavigationDelegate {
     var onTurn: (() -> Void)?
     var onAnnotationAction: ((AnnotationAction) -> Void)?
     var onCopyHighlight: ((String) -> Void)?
+    var onAskAISelection: (() -> Void)?
+    var onAskAIHighlight: ((String) -> Void)?
     fileprivate(set) var contextHighlight: HighlightHit?
     var onSelectionChange: ((Bool) -> Void)?
     var onSelectionRect: ((CGRect?) -> Void)?

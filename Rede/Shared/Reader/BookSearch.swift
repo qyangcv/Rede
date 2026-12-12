@@ -41,7 +41,80 @@ nonisolated struct BookSearch {
         let after: String
     }
 
+    struct TextSlice: Sendable {
+        let text: String
+        let start: Int
+        let end: Int
+        let totalLength: Int
+    }
+
+    fileprivate struct BatchItem: Sendable {
+        let type: String
+        let source: String
+        let anchors: [String]
+    }
+
+    private struct ExtractedChapter: Decodable {
+        let passages: [Passage]
+        let anchors: [String: Int]
+    }
+
+    private struct CachedIndex: Codable {
+        let chapters: [[Passage]]
+        let anchors: [[String: Int]]
+    }
+
     private let chapters: [[Passage]]
+    private let anchors: [[String: Int]]
+
+    var chapterCount: Int { chapters.count }
+
+    func anchorOffset(chapter: Int, fragment: String) -> Int? {
+        guard chapter >= 0, chapter < anchors.count else { return nil }
+        return anchors[chapter][fragment]
+    }
+
+    func chapterLength(_ chapter: Int) -> Int {
+        guard chapter >= 0, chapter < chapters.count else { return 0 }
+        guard let last = chapters[chapter].last else { return 0 }
+        return last.start + last.units.count
+    }
+
+    func readChapter(_ chapter: Int, offset: Int = 0, length: Int = 8000) -> TextSlice? {
+        guard chapter >= 0, chapter < chapters.count else { return nil }
+        let passages = chapters[chapter]
+        let totalLength = chapterLength(chapter)
+        guard totalLength > 0 else {
+            return TextSlice(text: "", start: 0, end: 0, totalLength: 0)
+        }
+        let clampedStart = min(max(0, offset), totalLength)
+        let clampedLength = min(max(1, length), 50000)
+        let clampedEnd = min(clampedStart + clampedLength, totalLength)
+        var parts: [String] = []
+        var actualStart: Int?
+        var actualEnd = clampedStart
+        for passage in passages {
+            let pStart = passage.start
+            let pEnd = passage.start + passage.units.count
+            if pEnd <= clampedStart { continue }
+            if pStart >= clampedEnd { break }
+            var lo = max(0, clampedStart - pStart)
+            var hi = min(passage.units.count, clampedEnd - pStart)
+            if lo > 0, UTF16.isTrailSurrogate(passage.units[lo]) { lo -= 1 }
+            if hi < passage.units.count, UTF16.isTrailSurrogate(passage.units[hi]) { hi += 1 }
+            if lo < hi {
+                if actualStart == nil { actualStart = pStart + lo }
+                actualEnd = max(actualEnd, pStart + hi)
+                parts.append(String(decoding: passage.units[lo..<hi], as: UTF16.self))
+            }
+        }
+        return TextSlice(
+            text: parts.joined(separator: "\n"),
+            start: actualStart ?? clampedStart,
+            end: actualEnd,
+            totalLength: totalLength
+        )
+    }
 
     @concurrent
     func search(_ query: String) async throws -> [Hit] {
@@ -101,7 +174,7 @@ nonisolated struct BookSearch {
             }
             convertedChapters.append(convertedPassages)
         }
-        return BookSearch(chapters: convertedChapters)
+        return BookSearch(chapters: convertedChapters, anchors: anchors)
     }
 
     func snippet(_ hit: Hit, length: Int) -> Snippet {
@@ -121,20 +194,29 @@ nonisolated struct BookSearch {
 
     @concurrent
     static func prepare(id: String, data: Data, spine: [EpubManifestItem],
+                        tocAnchors: [[String]] = [],
                         cacheRoot: URL = .cachesDirectory) async throws -> BookSearch {
-        let directory = cacheRoot.appending(path: "Rede/BookSearch-v1", directoryHint: .isDirectory)
+        let directory = cacheRoot.appending(path: "Rede/BookSearch-v2", directoryHint: .isDirectory)
         let cache = directory.appendingPathComponent(id)
         let decoder = JSONDecoder()
         if let bytes = try? Data(contentsOf: cache, options: .mappedIfSafe),
-           let chapters = try? decoder.decode([[Passage]].self, from: bytes), chapters.count == spine.count {
-            return BookSearch(chapters: chapters)
+           let cached = try? decoder.decode(CachedIndex.self, from: bytes),
+           cached.chapters.count == spine.count,
+           cached.anchors.count == spine.count {
+            let needsAnchors = tocAnchors.enumerated().contains { index, ids in
+                index < cached.anchors.count && ids.contains { cached.anchors[index][$0] == nil }
+            }
+            if !needsAnchors {
+                return BookSearch(chapters: cached.chapters, anchors: cached.anchors)
+            }
         }
 
         let archive = try Archive(data: data, accessMode: .read)
         let entries = Dictionary(archive.lazy.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         let extractor = try await SearchTextExtractor()
         var chapters: [[Passage]] = []
-        var batch: [[String: String]] = []
+        var anchors: [[String: Int]] = []
+        var batch: [BatchItem] = []
         for (i, item) in spine.enumerated() {
             try Task.checkCancellation()
             let type = item.mediaType
@@ -149,18 +231,21 @@ nonisolated struct BookSearch {
                 }
                 source = text
             }
-            batch.append(["type": type, "source": source])
+            let ids = i < tocAnchors.count ? tocAnchors[i] : []
+            batch.append(BatchItem(type: type, source: source, anchors: ids))
             if batch.count == 32 || i + 1 == spine.count {
                 let json = try await extractor.extract(batch)
-                chapters += try decoder.decode([[Passage]].self, from: Data(json.utf8))
+                let decoded = try decoder.decode([ExtractedChapter].self, from: Data(json.utf8))
+                chapters += decoded.map { $0.passages }
+                anchors += decoded.map { $0.anchors }
                 batch.removeAll(keepingCapacity: true)
             }
         }
         try Task.checkCancellation()
-        let encoded = try JSONEncoder().encode(chapters)
+        let encoded = try JSONEncoder().encode(CachedIndex(chapters: chapters, anchors: anchors))
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try encoded.write(to: cache, options: .atomic)
-        return BookSearch(chapters: chapters)
+        return BookSearch(chapters: chapters, anchors: anchors)
     }
 }
 
@@ -174,8 +259,8 @@ private final class SearchTextExtractor {
         script = String(decoding: offsets, as: UTF8.self) + "\n" + """
         const parser = new DOMParser();
         const blocks = "p,div,li,h1,h2,h3,h4,h5,h6,td,th,blockquote,section,article,pre,figcaption";
-        return JSON.stringify(batch.map(({type, source}) => {
-          if (!source) return [];
+        return JSON.stringify(batch.map(({type, source, anchors}) => {
+          if (!source) return { passages: [], anchors: {} };
           const chapter = parser.parseFromString(source, type);
           if (!chapter.body) throw new Error("Invalid EPUB chapter");
           const passages = [];
@@ -200,13 +285,15 @@ private final class SearchTextExtractor {
             }
             current[1] += unit.node.data;
           }
-          return passages;
+          const resolvedAnchors = anchors && anchors.length ? anchorOffsets(chapter, anchors) : {};
+          return { passages, anchors: resolvedAnchors };
         }));
         """
     }
 
-    func extract(_ batch: [[String: String]]) async throws -> String {
-        let result = try await webView.callAsyncJavaScript(script, arguments: ["batch": batch],
+    func extract(_ batch: [BookSearch.BatchItem]) async throws -> String {
+        let payload: [[String: Any]] = batch.map { ["type": $0.type, "source": $0.source, "anchors": $0.anchors] }
+        let result = try await webView.callAsyncJavaScript(script, arguments: ["batch": payload],
                                                            contentWorld: .defaultClient)
         guard let json = result as? String else { throw CocoaError(.coderInvalidValue) }
         return json
