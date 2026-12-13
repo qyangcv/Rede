@@ -213,11 +213,12 @@ final class AIStore {
     }
 
     @discardableResult
-    func appendMessage(to conversation: AIConversation, role: AIMessage.Role, content: String,
+    func appendMessage(id: String = UUID().uuidString, to conversation: AIConversation, role: AIMessage.Role, content: String,
                        reasoning: String? = nil, quote: AIQuoteAnchor? = nil,
                        model: String? = nil, status: AIMessage.Status = .completed,
                        orderIndex: Int) -> AIMessage {
         let message = AIMessage(
+            id: id,
             bookID: bookID,
             conversationID: conversation.id,
             role: role,

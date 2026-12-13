@@ -125,6 +125,14 @@ struct AIChatView: View {
         #endif
     }
 
+    private var chatEntries: [AIChatEntry] {
+        var entries = ai.messages.map(AIChatEntry.persisted)
+        if ai.draft.isStreaming {
+            entries.append(.streaming(ai.draft))
+        }
+        return entries
+    }
+
     private var messageList: some View {
         Group {
             if ai.messages.isEmpty && !ai.draft.isStreaming {
@@ -134,14 +142,10 @@ struct AIChatView: View {
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 18) {
-                            ForEach(ai.messages, id: \.id) { message in
-                                AIMessageRow(message: message, fontSize: messageFontSize, onJumpToQuote: onJumpToQuote)
-                                    .id(message.id)
-                            }
-                            if ai.draft.isStreaming {
-                                AIDraftBubble(draft: ai.draft, fontSize: messageFontSize)
-                                    .id("ai-draft")
+                        VStack(alignment: .leading, spacing: 18) {
+                            ForEach(chatEntries) { entry in
+                                AIMessageRow(entry: entry, fontSize: messageFontSize, onJumpToQuote: onJumpToQuote)
+                                    .id(entry.id)
                             }
                             Color.clear
                                 .frame(height: 1)
@@ -683,38 +687,125 @@ private struct AIModelSearchModifier: ViewModifier {
 }
 #endif
 
+private enum AIChatEntry: Identifiable {
+    case persisted(AIMessage)
+    case streaming(AISession.Draft)
+
+    var id: String {
+        switch self {
+        case .persisted(let message): message.id
+        case .streaming(let draft): draft.id
+        }
+    }
+}
+
 private struct AIMessageRow: View {
+    let entry: AIChatEntry
+    let fontSize: CGFloat
+    let onJumpToQuote: (AIQuoteAnchor) -> Void
+
+    var body: some View {
+        switch entry {
+        case .persisted(let message) where message.role == .user:
+            AIUserMessageBubble(message: message, fontSize: fontSize, onJumpToQuote: onJumpToQuote)
+        default:
+            AIAssistantMessageBubble(entry: entry, fontSize: fontSize)
+        }
+    }
+}
+
+private struct AIUserMessageBubble: View {
     let message: AIMessage
     let fontSize: CGFloat
     let onJumpToQuote: (AIQuoteAnchor) -> Void
 
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            if let quote = message.quoteAnchor {
+                AIQuoteCard(quote: quote, onTap: { onJumpToQuote(quote) }, onClear: nil)
+            }
+            Text(message.content)
+                .font(.system(size: fontSize))
+                .lineSpacing(fontSize * 0.3)
+                .textSelection(.enabled)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+private struct AIAssistantMessageBubble: View {
+    let entry: AIChatEntry
+    let fontSize: CGFloat
+
     @State private var showReasoning = false
     @State private var hoveringReasoning = false
+
+    private var isStreaming: Bool {
+        if case .streaming = entry { return true }
+        return false
+    }
+
+    private var toolStatus: String? {
+        if case .streaming(let draft) = entry { return draft.toolStatus }
+        return nil
+    }
+
+    private var reasoning: String? {
+        switch entry {
+        case .persisted(let message):
+            guard let reasoning = message.reasoning, !reasoning.isEmpty else { return nil }
+            return reasoning
+        case .streaming(let draft):
+            return draft.reasoning.isEmpty ? nil : draft.reasoning
+        }
+    }
+
+    private var content: String {
+        switch entry {
+        case .persisted(let message): message.content
+        case .streaming(let draft): draft.content
+        }
+    }
+
+    private var isIncomplete: Bool {
+        if case .persisted(let message) = entry {
+            return message.status == .incomplete
+        }
+        return false
+    }
 
     private var reasoningFontSize: CGFloat {
         max(12, fontSize - 2.5)
     }
 
     var body: some View {
-        switch message.role {
-        case .user:
-            VStack(alignment: .trailing, spacing: 6) {
-                if let quote = message.quoteAnchor {
-                    AIQuoteCard(quote: quote, onTap: { onJumpToQuote(quote) }, onClear: nil)
+        VStack(alignment: .leading, spacing: 8) {
+            if let status = toolStatus {
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(status)
+                        .font(.system(size: reasoningFontSize))
+                        .foregroundStyle(.secondary)
                 }
-                Text(message.content)
-                    .font(.system(size: fontSize))
-                    .lineSpacing(fontSize * 0.3)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
             }
-            .frame(maxWidth: .infinity, alignment: .trailing)
 
-        case .assistant:
-            VStack(alignment: .leading, spacing: 8) {
-                if let reasoning = message.reasoning, !reasoning.isEmpty {
+            if let reasoning {
+                if isStreaming {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("思考中…")
+                            .font(.system(size: reasoningFontSize, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        AIReasoningWindow(
+                            text: reasoning,
+                            fontSize: reasoningFontSize,
+                            autoFollow: true
+                        )
+                    }
+                } else {
                     VStack(alignment: .leading, spacing: 6) {
                         Button {
                             withAnimation(.easeOut(duration: 0.18)) {
@@ -744,60 +835,19 @@ private struct AIMessageRow: View {
                         }
                     }
                 }
-
-                if !message.content.isEmpty {
-                    AIMarkdownContent(markdown: message.content, fontSize: fontSize, selectable: true)
-                }
-
-                if message.status == .incomplete {
-                    Text("已停止生成")
-                        .font(.system(size: max(11, reasoningFontSize - 1)))
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
-private struct AIDraftBubble: View {
-    let draft: AISession.Draft
-    let fontSize: CGFloat
-
-    private var reasoningFontSize: CGFloat {
-        max(12, fontSize - 2.5)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let status = draft.toolStatus {
-                HStack(spacing: 6) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text(status)
-                        .font(.system(size: reasoningFontSize))
-                        .foregroundStyle(.secondary)
-                }
             }
 
-            if !draft.reasoning.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("思考中…")
-                        .font(.system(size: reasoningFontSize, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    AIReasoningWindow(
-                        text: draft.reasoning,
-                        fontSize: reasoningFontSize,
-                        autoFollow: true
-                    )
-                }
-            }
-
-            if !draft.content.isEmpty {
-                AIMarkdownContent(markdown: draft.content, fontSize: fontSize, selectable: false)
-            } else if draft.reasoning.isEmpty && draft.toolStatus == nil {
+            if !content.isEmpty {
+                AIMarkdownContent(markdown: content, fontSize: fontSize)
+            } else if isStreaming, reasoning == nil, toolStatus == nil {
                 ProgressView()
                     .controlSize(.small)
+            }
+
+            if isIncomplete {
+                Text("已停止生成")
+                    .font(.system(size: max(11, reasoningFontSize - 1)))
+                    .foregroundStyle(.tertiary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -939,22 +989,16 @@ private struct AIQuoteCard: View {
 private struct AIMarkdownContent: View {
     let markdown: String
     let fontSize: CGFloat
-    let selectable: Bool
 
     var body: some View {
-        let base = StructuredText(markdown: markdown)
+        StructuredText(markdown: markdown)
             .font(.system(size: fontSize))
             .textual.headingStyle(AIHeadingStyle())
             .textual.paragraphStyle(AIParagraphStyle())
             .textual.tableStyle(.overflow)
             .textual.tableCellStyle(AITableCellStyle())
             .frame(maxWidth: .infinity, alignment: .leading)
-
-        if selectable {
-            base.textual.textSelection(.enabled)
-        } else {
-            base
-        }
+            .textual.textSelection(.enabled)
     }
 }
 

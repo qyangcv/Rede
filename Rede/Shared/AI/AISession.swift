@@ -8,10 +8,19 @@ import SwiftData
 final class AISession {
     @Observable
     final class Draft {
+        var id = UUID().uuidString
         var reasoning = ""
         var content = ""
         var toolStatus: String?
         var isStreaming = false
+
+        func begin() {
+            id = UUID().uuidString
+            reasoning = ""
+            content = ""
+            toolStatus = nil
+            isStreaming = true
+        }
 
         func reset() {
             reasoning = ""
@@ -190,12 +199,13 @@ final class AISession {
         let model = modelOption.id
         let effort = modelOption.resolvedEffort(settings.aiReasoningEffort)
 
-        draft.reset()
-        draft.isStreaming = true
+        draft.begin()
+        let messageID = draft.id
 
         streamTask = Task { [weak self] in
             guard let self else { return }
             await self.runTurn(
+                messageID: messageID,
                 conversation: conversation,
                 history: historySnapshot,
                 userText: text,
@@ -213,6 +223,7 @@ final class AISession {
     }
 
     private func runTurn(
+        messageID: String,
         conversation: AIConversation,
         history: [(AIMessage.Role, String, String?)],
         userText: String,
@@ -374,6 +385,7 @@ final class AISession {
 
         if !accumulatedContent.isEmpty || !accumulatedReasoning.isEmpty {
             _ = store?.appendMessage(
+                id: messageID,
                 to: conversation,
                 role: .assistant,
                 content: accumulatedContent,
