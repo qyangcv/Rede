@@ -32,6 +32,7 @@ const state = {
   chapterId: -1,
   spread: 0,
   spreadCount: 1,
+  columnCount: 1,
   navId: 0,
   offset: 0,   // 当前页首个单位在本章原文坐标中的偏移量（阅读锚点），见 offsets.js
   total: 0,    // 当前章展示坐标总单位数
@@ -197,6 +198,7 @@ async function goto(chapter, at, searchHit = null, silent = false, forceReload =
   if (chapter !== state.chapterId || state.loadedConversion !== state.conversion
       || forceReload || frame.classList.contains("loading")) {
     frame.classList.add("loading");
+    clearJustification();
     const loaded = await load(new URL(path.split("/").map(encodeURIComponent).join("/"), ROOT));
     if (token !== state.navId) return false;
 
@@ -209,6 +211,7 @@ async function goto(chapter, at, searchHit = null, silent = false, forceReload =
     paintHighlights();
   }
 
+  const prevHadHighlights = clearJustification(doc);
   measure();
   // 从保存的位置恢复时沿用原锚点，不重新测量，避免多次恢复逐页回退
   if (activeSearchHit) {
@@ -217,7 +220,7 @@ async function goto(chapter, at, searchHit = null, silent = false, forceReload =
     const [range] = rangesOf(doc, [{ start: dStart, end: dEnd }]);
     doc.defaultView.CSS.highlights.get(SEARCH_LAYER).add(range);
   }
-  settle(locate(at), isPosition(at) ? at.offset : null, silent);
+  settle(locate(at), isPosition(at) ? at.offset : null, silent, prevHadHighlights);
   frame.classList.remove("loading");
   return true;
 }
@@ -350,6 +353,7 @@ async function prepare(doc, token) {
     ::highlight(${SEARCH_LAYER}) { background-color: #ffd457; color: #241b00; }
     :root.over-highlight { cursor: default; }
     body { widows: 1; orphans: 1; }
+    rede-line { display: inline !important; position: relative !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important; }
     @layer rede {
       body {
         text-align: justify;
@@ -479,6 +483,7 @@ function measure() {
   const gap = columnGapPx(state.columns);
   const columns = Math.round((doc.scrollingElement.scrollWidth + gap) * state.columns / stride());
   pad.style.display = columns % state.columns ? "" : "none";
+  state.columnCount = Math.max(1, columns);
   state.spreadCount = Math.max(1, Math.ceil(columns / state.columns));
 }
 
@@ -487,11 +492,16 @@ function scrollToSpread(page) {
   frame.contentWindow.scrollTo(state.spread * stride(), 0);
 }
 
-// 翻页落位：滚动 + 刷新锚点 + 上报进度
-function settle(page, offset = null, silent = false) {
+// 翻页落位：滚动 + 刷新锚点 + 垂直对齐 + 上报进度
+function settle(page, offset = null, silent = false, clearedHighlights = false) {
   const previousSpread = state.spread;
+  const prevHadHighlights = clearJustification(doc) || clearedHighlights;
   scrollToSpread(page);
   updatePageRange();
+  applyJustification(doc);
+  if (prevHadHighlights && (!vjActive || !vjActive.hadHighlights)) {
+    rebindMarksAfterJustification(doc);
+  }
   if (state.spread !== previousSpread) {
     clearHoverHighlight();
     reader.setActiveHighlight(null);
@@ -874,10 +884,28 @@ function report() {
 function reflow() {
   applyStyle();
   if (!doc || frame.classList.contains("loading")) return;
+  let savedSelection = null;
+  const sel = doc.getSelection();
+  if (sel && !sel.isCollapsed && sel.rangeCount > 0) {
+    const r = sel.getRangeAt(0);
+    const start = offsetAt(doc, r.startContainer, r.startOffset);
+    const end = offsetAt(doc, r.endContainer, r.endOffset);
+    if (start < end) savedSelection = { start, end };
+  }
+  const prevHadHighlights = clearJustification(doc);
   measure();
   const spread = spreadAt(toDisplay(state.offset, "start"));
   scrollToSpread(spread >= 0 ? spread : state.spread);
   updatePageRange();
+  applyJustification(doc);
+  if (prevHadHighlights && (!vjActive || !vjActive.hadHighlights)) {
+    rebindMarksAfterJustification(doc);
+  }
+  if (savedSelection) {
+    const [restored] = rangesOf(doc, [savedSelection]);
+    sel.removeAllRanges();
+    sel.addRange(restored);
+  }
   pageSelection();
   report();
 }
