@@ -145,8 +145,11 @@ private struct ReaderWindowContent: View {
             search.setConversion(conversion, reader: reader)
         }
         .onChange(of: settings.aiEnabled) { _, enabled in
-            if !enabled, showAIPanel {
-                closeAI(persist: false)
+            if !enabled {
+                ai.cancelAll()
+                if showAIPanel {
+                    closeAI(persist: false)
+                }
             }
         }
         .onChange(of: showAIPanel) { _, presented in
@@ -382,7 +385,7 @@ private struct ReaderWindowContent: View {
 
     private func detachReaderCallbacks() {
         search.cancel()
-        ai.cancel()
+        ai.cancelAll()
         reader.setActiveHighlight(nil)
         reader.onGesture = nil
         reader.onSelectionChange = nil
@@ -547,9 +550,9 @@ private struct ReaderWindowContent: View {
     }
 
     private func bindAIIfNeeded() {
-        guard let book = session.book, let snapshot = session.aiBookSnapshot() else { return }
+        guard let book = session.book else { return }
         let context = book.modelContext ?? ModelContainer.library.mainContext
-        ai.bind(book: book, snapshot: snapshot, context: context)
+        ai.bind(book: book, context: context)
     }
 
     private func showAI(quote: AIQuoteAnchor?) {

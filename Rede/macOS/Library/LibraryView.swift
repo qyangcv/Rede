@@ -226,8 +226,8 @@ struct LibraryView: View {
             presenting: booksToDelete
         ) { books in
             Button("删除书籍", role: .destructive) { books.forEach(delete) }
-        } message: { _ in
-            Text("书籍和其相关数据将被删除。")
+        } message: { books in
+            Text(BookRemover.deleteMessage(for: books, in: modelContext))
         }
         .alert(
             "操作失败",

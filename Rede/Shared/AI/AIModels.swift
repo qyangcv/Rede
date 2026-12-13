@@ -86,11 +86,16 @@ final class AIMessage {
     var role: Role { Role(rawValue: roleRaw) ?? .user }
     var status: Status { Status(rawValue: statusRaw) ?? .completed }
 
-    var quoteAnchor: AIQuoteAnchor? {
+    func quoteAnchor(chapterTitle: (Int, Int) -> String? = { _, _ in nil }) -> AIQuoteAnchor? {
         guard let quotedText, !quotedText.isEmpty,
               let anchorChapter, let anchorStart, let anchorEnd else { return nil }
-        return AIQuoteAnchor(text: quotedText, chapter: anchorChapter,
-                             start: anchorStart, end: anchorEnd, chapterTitle: nil)
+        return AIQuoteAnchor(
+            text: quotedText,
+            chapter: anchorChapter,
+            start: anchorStart,
+            end: anchorEnd,
+            chapterTitle: chapterTitle(anchorChapter, anchorStart)
+        )
     }
 }
 

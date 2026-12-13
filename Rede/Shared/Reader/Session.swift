@@ -25,6 +25,7 @@ final class ReaderSession {
     private var annotationStore: AnnotationStore?
     private var clock: ReadingClock?
     private var detectionTask: Task<Void, Never>?
+    private var quoteHighlightTask: Task<Void, Never>?
     private var foreground = false
     private(set) var annotations: [Annotation] = []
     private var observers: [NSObjectProtocol] = []
@@ -57,6 +58,7 @@ final class ReaderSession {
     }
 
     isolated deinit {
+        quoteHighlightTask?.cancel()
         for observer in observers {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -111,6 +113,7 @@ final class ReaderSession {
         self.progressRevision = 0
         self.shownPosition = book.position
         self.chineseConversion = book.chineseConversion
+        cancelQuoteHighlight()
         self.detectionTask?.cancel()
         if let cached = TraditionalBookDetector.cachedResult(bookID: book.id) {
             self.isTraditionalBook = cached
@@ -139,6 +142,7 @@ final class ReaderSession {
 
     func close() {
         flush()
+        cancelQuoteHighlight()
         detectionTask?.cancel()
         detectionTask = nil
         clock = nil
@@ -272,14 +276,33 @@ final class ReaderSession {
         jump(to: annotation)
     }
 
+    private func cancelQuoteHighlight() {
+        quoteHighlightTask?.cancel()
+        quoteHighlightTask = nil
+    }
+
+    func chapterTitle(chapter: Int, offset: Int) -> String? {
+        _ = chineseConversion
+        guard let reader else { return nil }
+        let item = if reader.position?.chapter == chapter {
+            reader.tocItem(at: offset)
+        } else {
+            reader.tocItem(chapter: chapter, offset: offset, anchors: [:])
+        }
+        guard let title = item?.entry.title, !title.isEmpty else { return nil }
+        return title
+    }
+
     func jump(to entry: EpubTocEntry) {
         guard let reader else { return }
+        cancelQuoteHighlight()
         recordJump()
         reader.go(to: entry)
     }
 
     func jump(to position: ReadingPosition) {
         guard let reader else { return }
+        cancelQuoteHighlight()
         if reader.position?.chapter != position.chapter || reader.position?.offset != position.offset {
             recordJump()
         }
@@ -288,6 +311,7 @@ final class ReaderSession {
 
     func jump(to annotation: Annotation) {
         guard let reader else { return }
+        cancelQuoteHighlight()
         if reader.position?.chapter != annotation.chapter || reader.position?.offset != annotation.start {
             recordJump()
         }
@@ -296,10 +320,21 @@ final class ReaderSession {
 
     func jump(to quote: AIQuoteAnchor) {
         guard let reader else { return }
+        cancelQuoteHighlight()
         if reader.position?.chapter != quote.chapter || reader.position?.offset != quote.start {
             recordJump()
         }
-        reader.go(to: ReadingPosition(chapter: quote.chapter, offset: quote.start, total: 0, ratio: 0))
+        guard quote.end > quote.start else {
+            reader.go(to: ReadingPosition(chapter: quote.chapter, offset: quote.start, total: 0, ratio: 0))
+            return
+        }
+        reader.showSearchHit(chapter: quote.chapter, start: quote.start, end: quote.end)
+        quoteHighlightTask = Task { [weak self, weak reader] in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled, let self, self.reader === reader else { return }
+            reader?.clearSearchHit()
+            self.quoteHighlightTask = nil
+        }
     }
 
     func quoteFromSelection() async -> AIQuoteAnchor? {
@@ -318,6 +353,7 @@ final class ReaderSession {
     func quoteFromHighlight(id: String) -> AIQuoteAnchor? {
         guard let annotation = annotation(id: id) else { return nil }
         let title = toc.first { $0.id == annotation.tocID }?.entry.title
+            ?? chapterTitle(chapter: annotation.chapter, offset: annotation.start)
         return AIQuoteAnchor(
             text: displayText(annotation.text),
             chapter: annotation.chapter,
@@ -376,12 +412,14 @@ final class ReaderSession {
 
     func jump(chapter: Int, anchor: String?) {
         guard let reader else { return }
+        cancelQuoteHighlight()
         recordJump()
         reader.jump(chapter: chapter, anchor: anchor)
     }
 
     func jump(toSearchHit chapter: Int, start: Int, end: Int) {
         guard let reader else { return }
+        cancelQuoteHighlight()
         if reader.position?.chapter != chapter || reader.position?.offset != start {
             recordJump()
         }
@@ -390,11 +428,13 @@ final class ReaderSession {
 
     func goBack() {
         guard let reader, let target = history.goBack(from: currentJumpEntry()) else { return }
+        cancelQuoteHighlight()
         reader.go(to: target.position)
     }
 
     func goForward() {
         guard let reader, let target = history.goForward(from: currentJumpEntry()) else { return }
+        cancelQuoteHighlight()
         reader.go(to: target.position)
     }
 

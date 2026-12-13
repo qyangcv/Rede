@@ -84,6 +84,10 @@ struct AIPresetProviderDetailView: View {
         }
     }
 
+    private var showModelFilter: Bool {
+        !allModels.isEmpty && (allModels.count > 8 || !modelFilter.isEmpty)
+    }
+
     private var isRefreshing: Bool {
         catalog.isRefreshing(for: provider, endpoint: endpoint)
     }
@@ -190,6 +194,11 @@ struct AIPresetProviderDetailView: View {
             testTask?.cancel()
             if connectionState != .idle {
                 connectionState = .idle
+            }
+        }
+        .onChange(of: allModels.count) {
+            if allModels.isEmpty {
+                modelFilter = ""
             }
         }
     }
@@ -327,7 +336,7 @@ struct AIPresetProviderDetailView: View {
         let hasFilter = !modelFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
         return HStack(spacing: 8) {
-            Text(allModels.isEmpty ? "可用模型" : "可用模型（已选 \(visibleTotal)/\(allModels.count)）")
+            Text(allModels.isEmpty ? "模型" : "模型（\(visibleTotal)/\(allModels.count)")
                 .font(AISettingsTypography.metaMedium)
                 .foregroundStyle(.secondary)
 
@@ -367,7 +376,7 @@ struct AIPresetProviderDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             modelsHeaderBar
 
-            if allModels.count > 8 {
+            if showModelFilter {
                 AIModelFilterField(text: $modelFilter)
             }
         }
@@ -379,7 +388,7 @@ struct AIPresetProviderDetailView: View {
                     HStack(spacing: 6) {
                         ProgressView()
                             .controlSize(.small)
-                        Text("正在获取…")
+                        Text("正在获取模型…")
                             .font(AISettingsTypography.meta)
                             .foregroundStyle(.secondary)
                     }
@@ -419,7 +428,7 @@ struct AIPresetProviderDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             modelsHeaderBar
 
-            if allModels.count > 8 {
+            if showModelFilter {
                 AIModelFilterField(text: $modelFilter)
             }
 
@@ -428,7 +437,7 @@ struct AIPresetProviderDetailView: View {
                     HStack(spacing: 6) {
                         ProgressView()
                             .controlSize(.small)
-                        Text("正在获取…")
+                        Text("正在获取模型…")
                             .font(AISettingsTypography.meta)
                             .foregroundStyle(.secondary)
                     }
@@ -592,6 +601,8 @@ struct AICustomProviderDetailView: View {
     @State private var draft = AICustomProviderConfig()
     @State private var apiKeyInput = ""
     @State private var savedKey = ""
+    @State private var confirmedKeyHost: String?
+    @State private var pendingHostChangeKey: String?
     @State private var isEditingKey = false
     @State private var revealKey = false
     @State private var hoveringReveal = false
@@ -649,12 +660,20 @@ struct AICustomProviderDetailView: View {
         }
     }
 
+    private var showModelFilter: Bool {
+        !allModels.isEmpty && (allModels.count > 8 || !modelFilter.isEmpty)
+    }
+
     private var isRefreshing: Bool {
         activeProviderID != nil && catalog.isRefreshing(for: provider, endpoint: endpoint)
     }
 
     private var lastError: String? {
         activeProviderID == nil ? nil : catalog.lastError(for: provider, endpoint: endpoint)
+    }
+
+    private var isCreating: Bool {
+        activeProviderID == nil
     }
 
     private var hasValidBaseURL: Bool {
@@ -681,9 +700,7 @@ struct AICustomProviderDetailView: View {
         Binding(
             get: { config.name },
             set: { newValue in
-                mutateConfig(materializeIfNeeded: !newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
-                    $0.name = newValue
-                }
+                mutateConfig { $0.name = newValue }
             }
         )
     }
@@ -692,9 +709,7 @@ struct AICustomProviderDetailView: View {
         Binding(
             get: { config.wireProtocol },
             set: { newValue in
-                mutateConfig(materializeIfNeeded: false) {
-                    $0.wireProtocol = newValue
-                }
+                mutateConfig { $0.wireProtocol = newValue }
             }
         )
     }
@@ -703,9 +718,7 @@ struct AICustomProviderDetailView: View {
         Binding(
             get: { config.baseURL },
             set: { newValue in
-                mutateConfig(materializeIfNeeded: !newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
-                    $0.baseURL = newValue
-                }
+                mutateConfig { $0.baseURL = newValue }
             }
         )
     }
@@ -720,7 +733,7 @@ struct AICustomProviderDetailView: View {
     var body: some View {
         Form {
             Section {
-                if hasValidBaseURL {
+                if !isCreating && hasValidBaseURL {
                     Toggle("启用", isOn: enabledBinding)
                 }
 
@@ -757,6 +770,9 @@ struct AICustomProviderDetailView: View {
                 #endif
 
                 keyRow
+                if pendingHostChangeKey != nil {
+                    hostChangeWarningBanner
+                }
                 keyActionRow
 
                 if case .failure(let message) = connectionState {
@@ -780,7 +796,7 @@ struct AICustomProviderDetailView: View {
 
             if activeProviderID != nil {
                 Section {
-                    Button("删除此提供商", role: .destructive, action: deleteProvider)
+                    Button("删除提供商", role: .destructive, action: deleteProvider)
                         .frame(maxWidth: .infinity, alignment: .center)
                 }
             }
@@ -802,6 +818,21 @@ struct AICustomProviderDetailView: View {
             connectionState = .idle
             catalog.reconcileActiveSelectionIfNeeded()
         }
+        .onChange(of: config.serviceHostKey) { _, newHost in
+            guard !isCreating,
+                  !savedKey.isEmpty,
+                  let confirmedKeyHost,
+                  let newHost,
+                  newHost != confirmedKeyHost else { return }
+            AIKeychain.delete(for: storageKey)
+            catalog.markKeyUpdated(for: storageKey, hasKey: false)
+            pendingHostChangeKey = savedKey
+            savedKey = ""
+            apiKeyInput = ""
+            isEditingKey = true
+            revealKey = false
+            justSaved = false
+        }
         .onChange(of: config.wireProtocol) {
             testTask?.cancel()
             connectionState = .idle
@@ -810,6 +841,11 @@ struct AICustomProviderDetailView: View {
             testTask?.cancel()
             if connectionState != .idle {
                 connectionState = .idle
+            }
+        }
+        .onChange(of: allModels.count) {
+            if allModels.isEmpty {
+                modelFilter = ""
             }
         }
     }
@@ -857,7 +893,11 @@ struct AICustomProviderDetailView: View {
                     .frame(maxWidth: 180)
                     #endif
                     .onSubmit {
-                        if hasUnsavedChanges, !trimmedInput.isEmpty {
+                        if isCreating {
+                            if hasValidBaseURL {
+                                createProvider()
+                            }
+                        } else if hasUnsavedChanges, !trimmedInput.isEmpty {
                             saveKey()
                         }
                     }
@@ -882,48 +922,105 @@ struct AICustomProviderDetailView: View {
         }
     }
 
+    private var hostChangeWarningBanner: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(AISettingsTypography.meta)
+                    .foregroundStyle(.orange)
+                Text("服务地址主机已变更，原密钥已停用。请重新输入新密钥，或确认继续使用原密钥。")
+                    .font(AISettingsTypography.meta)
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+
+                Button("忽略", action: dismissHostChangeKey)
+                    .aiActionStyle()
+                    .controlSize(.small)
+                    #if os(iOS)
+                    .font(.footnote)
+                    #endif
+
+                Button("继续使用原密钥", action: confirmReuseKey)
+                    .aiActionStyle(prominent: true)
+                    .disabled(!hasValidBaseURL)
+                    .controlSize(.small)
+                    #if os(iOS)
+                    .font(.footnote)
+                    #endif
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
     private var keyActionRow: some View {
         HStack(spacing: 8) {
-            AIKeyStatusView(
-                connectionState: connectionState,
-                justSaved: justSaved,
-                showKeyEditor: showKeyEditor,
-                hasSavedKey: !savedKey.isEmpty,
-                emptyPlaceholder: "未配置密钥"
-            )
+            if isCreating {
+                Text(trimmedInput.isEmpty ? "未配置密钥" : "已输入密钥")
+                    .font(AISettingsTypography.meta)
+                    .foregroundStyle(.secondary)
 
-            Spacer(minLength: 8)
+                Spacer(minLength: 8)
 
-            if showKeyEditor {
-                if !savedKey.isEmpty {
-                    Button("移除密钥", role: .destructive, action: removeKey)
-                        .aiActionStyle()
-                        .controlSize(.small)
-                        #if os(iOS)
-                        .font(.footnote)
-                        #endif
+                Button("添加提供商", action: createProvider)
+                    .aiActionStyle(prominent: true)
+                    .disabled(!hasValidBaseURL)
+                    .controlSize(.small)
+                    #if os(iOS)
+                    .font(.footnote)
+                    #endif
+            } else {
+                AIKeyStatusView(
+                    connectionState: connectionState,
+                    justSaved: justSaved,
+                    showKeyEditor: showKeyEditor,
+                    hasSavedKey: !savedKey.isEmpty,
+                    emptyPlaceholder: "未配置密钥"
+                )
 
-                    Button("取消", action: cancelEditing)
-                        .aiActionStyle()
-                        .controlSize(.small)
-                        #if os(iOS)
-                        .font(.footnote)
-                        #endif
+                Spacer(minLength: 8)
 
-                    Button("保存", action: saveKey)
-                        .aiActionStyle(prominent: true)
-                        .disabled(!hasUnsavedChanges || trimmedInput.isEmpty)
-                        .controlSize(.small)
-                        #if os(iOS)
-                        .font(.footnote)
-                        #endif
-                } else if !trimmedInput.isEmpty {
-                    Button("保存", action: saveKey)
-                        .aiActionStyle(prominent: true)
-                        .controlSize(.small)
-                        #if os(iOS)
-                        .font(.footnote)
-                        #endif
+                if showKeyEditor {
+                    if !savedKey.isEmpty {
+                        Button("移除密钥", role: .destructive, action: removeKey)
+                            .aiActionStyle()
+                            .controlSize(.small)
+                            #if os(iOS)
+                            .font(.footnote)
+                            #endif
+
+                        Button("取消", action: cancelEditing)
+                            .aiActionStyle()
+                            .controlSize(.small)
+                            #if os(iOS)
+                            .font(.footnote)
+                            #endif
+
+                        Button("保存", action: saveKey)
+                            .aiActionStyle(prominent: true)
+                            .disabled(!hasUnsavedChanges || trimmedInput.isEmpty)
+                            .controlSize(.small)
+                            #if os(iOS)
+                            .font(.footnote)
+                            #endif
+                    } else if !trimmedInput.isEmpty {
+                        Button("保存", action: saveKey)
+                            .aiActionStyle(prominent: true)
+                            .controlSize(.small)
+                            #if os(iOS)
+                            .font(.footnote)
+                            #endif
+                    } else {
+                        Button("测试连接", action: runConnectionTest)
+                            .aiActionStyle()
+                            .disabled(!hasValidBaseURL || connectionState == .testing)
+                            .controlSize(.small)
+                            #if os(iOS)
+                            .font(.footnote)
+                            #endif
+                    }
                 } else {
                     Button("测试连接", action: runConnectionTest)
                         .aiActionStyle()
@@ -932,22 +1029,14 @@ struct AICustomProviderDetailView: View {
                         #if os(iOS)
                         .font(.footnote)
                         #endif
-                }
-            } else {
-                Button("测试连接", action: runConnectionTest)
-                    .aiActionStyle()
-                    .disabled(!hasValidBaseURL || connectionState == .testing)
-                    .controlSize(.small)
-                    #if os(iOS)
-                    .font(.footnote)
-                    #endif
 
-                Button("修改", action: beginEditing)
-                    .aiActionStyle()
-                    .controlSize(.small)
-                    #if os(iOS)
-                    .font(.footnote)
-                    #endif
+                    Button("修改", action: beginEditing)
+                        .aiActionStyle()
+                        .controlSize(.small)
+                        #if os(iOS)
+                        .font(.footnote)
+                        #endif
+                }
             }
         }
     }
@@ -959,7 +1048,7 @@ struct AICustomProviderDetailView: View {
         let hasFilter = !modelFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
         return HStack(spacing: 8) {
-            Text(allModels.isEmpty ? "可用模型" : "可用模型（已选 \(visibleTotal)/\(allModels.count)）")
+            Text(allModels.isEmpty ? "模型" : "模型（\(visibleTotal)/\(allModels.count)")
                 .font(AISettingsTypography.metaMedium)
                 .foregroundStyle(.secondary)
 
@@ -980,19 +1069,13 @@ struct AICustomProviderDetailView: View {
                 }
             }
 
-            let refreshDisabled = !hasValidBaseURL || isRefreshing
+            let refreshDisabled = isCreating || !hasValidBaseURL || isRefreshing
             AIRefreshModelsButton(
                 isRefreshing: isRefreshing,
                 disabled: refreshDisabled,
-                hovering: $hoveringRefresh
-            ) {
-                ensureMaterialized()
-                let targetProvider = provider
-                let targetEndpoint = endpoint
-                Task {
-                    await catalog.refresh(provider: targetProvider, endpoint: targetEndpoint, apiKey: effectiveKey)
-                }
-            }
+                hovering: $hoveringRefresh,
+                action: refreshModels
+            )
         }
     }
 
@@ -1002,7 +1085,7 @@ struct AICustomProviderDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             modelsHeaderBar
 
-            if allModels.count > 8 {
+            if showModelFilter {
                 AIModelFilterField(text: $modelFilter)
             }
         }
@@ -1014,12 +1097,14 @@ struct AICustomProviderDetailView: View {
                     HStack(spacing: 6) {
                         ProgressView()
                             .controlSize(.small)
-                        Text("正在获取…")
+                        Text("正在获取模型…")
                             .font(AISettingsTypography.meta)
                             .foregroundStyle(.secondary)
                     }
+                } else if let error = lastError {
+                    modelsErrorRow(error)
                 } else {
-                    Text("点击「刷新」获取模型列表")
+                    Text(emptyModelsHint)
                         .font(AISettingsTypography.meta)
                         .foregroundStyle(.secondary)
                 }
@@ -1043,10 +1128,8 @@ struct AICustomProviderDetailView: View {
             }
         }
 
-        if let error = lastError {
-            Text(error)
-                .font(AISettingsTypography.meta)
-                .foregroundStyle(.red)
+        if !allModels.isEmpty, let error = lastError {
+            modelsErrorRow(error)
         }
     }
     #else
@@ -1054,7 +1137,7 @@ struct AICustomProviderDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             modelsHeaderBar
 
-            if allModels.count > 8 {
+            if showModelFilter {
                 AIModelFilterField(text: $modelFilter)
             }
 
@@ -1063,13 +1146,16 @@ struct AICustomProviderDetailView: View {
                     HStack(spacing: 6) {
                         ProgressView()
                             .controlSize(.small)
-                        Text("正在获取…")
+                        Text("正在获取模型…")
                             .font(AISettingsTypography.meta)
                             .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 2)
+                } else if let error = lastError {
+                    modelsErrorRow(error)
+                        .padding(.vertical, 2)
                 } else {
-                    Text("点击「刷新」获取模型列表")
+                    Text(emptyModelsHint)
                         .font(AISettingsTypography.meta)
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 2)
@@ -1099,33 +1185,83 @@ struct AICustomProviderDetailView: View {
                 }
             }
 
-            if let error = lastError {
-                Text(error)
-                    .font(AISettingsTypography.meta)
-                    .foregroundStyle(.red)
+            if !allModels.isEmpty, let error = lastError {
+                modelsErrorRow(error)
             }
         }
         .padding(.vertical, 2)
     }
     #endif
 
-    private func ensureMaterialized() {
-        guard activeProviderID == nil else { return }
+    private var emptyModelsHint: String {
+        if !hasValidBaseURL {
+            return "填写接口地址后可获取模型"
+        }
+        if isCreating {
+            return "添加提供商后将自动获取模型列表"
+        }
+        return "刷新以获取模型"
+    }
+
+    private func modelsErrorRow(_ error: String) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(error)
+                .font(AISettingsTypography.meta)
+                .foregroundStyle(.red)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if !isCreating && hasValidBaseURL {
+                Button("重试", action: refreshModels)
+                    .aiActionStyle()
+                    .disabled(isRefreshing)
+                    .controlSize(.small)
+                    #if os(iOS)
+                    .font(.footnote)
+                    #endif
+            }
+        }
+    }
+
+    private func refreshModels() {
+        guard !isCreating, hasValidBaseURL, !isRefreshing else { return }
+        let targetProvider = provider
+        let targetEndpoint = endpoint
+        let key = effectiveKey
+        Task {
+            await catalog.refresh(provider: targetProvider, endpoint: targetEndpoint, apiKey: key)
+        }
+    }
+
+    private func createProvider() {
+        guard isCreating, hasValidBaseURL else { return }
         let created = draft
+        let trimmedKey = trimmedInput
         settings.aiCustomProviders.append(created)
         activeProviderID = created.id
         onCreated?(created.id)
+        let keySlot = storageKey
+        if !trimmedKey.isEmpty {
+            if AIKeychain.save(apiKey: trimmedKey, for: keySlot) {
+                catalog.markKeyUpdated(for: keySlot, hasKey: true)
+                savedKey = trimmedKey
+                apiKeyInput = trimmedKey
+                confirmedKeyHost = created.serviceHostKey
+                isEditingKey = false
+                revealKey = false
+                keyFieldFocused = false
+            } else {
+                connectionState = .failure("无法将密钥保存到钥匙串")
+            }
+        }
+        refreshModels()
     }
 
-    private func mutateConfig(materializeIfNeeded: Bool, _ mutate: (inout AICustomProviderConfig) -> Void) {
+    private func mutateConfig(_ mutate: (inout AICustomProviderConfig) -> Void) {
         if let id = activeProviderID,
            let index = settings.aiCustomProviders.firstIndex(where: { $0.id == id }) {
             mutate(&settings.aiCustomProviders[index])
         } else {
             mutate(&draft)
-            if materializeIfNeeded {
-                ensureMaterialized()
-            }
         }
     }
 
@@ -1144,6 +1280,8 @@ struct AICustomProviderDetailView: View {
         guard activeProviderID != nil else {
             savedKey = ""
             apiKeyInput = ""
+            confirmedKeyHost = nil
+            pendingHostChangeKey = nil
             isEditingKey = true
             revealKey = false
             return
@@ -1151,6 +1289,8 @@ struct AICustomProviderDetailView: View {
         let key = AIKeychain.apiKey(for: storageKey) ?? ""
         savedKey = key
         apiKeyInput = key
+        confirmedKeyHost = key.isEmpty ? nil : config.serviceHostKey
+        pendingHostChangeKey = nil
         isEditingKey = key.isEmpty
         revealKey = false
     }
@@ -1173,9 +1313,9 @@ struct AICustomProviderDetailView: View {
     }
 
     private func saveKey() {
+        guard activeProviderID != nil else { return }
         let trimmed = trimmedInput
         guard !trimmed.isEmpty else { return }
-        ensureMaterialized()
         let keySlot = storageKey
         testTask?.cancel()
         guard AIKeychain.save(apiKey: trimmed, for: keySlot) else {
@@ -1186,6 +1326,8 @@ struct AICustomProviderDetailView: View {
         catalog.markKeyUpdated(for: keySlot, hasKey: true)
         savedKey = trimmed
         apiKeyInput = trimmed
+        confirmedKeyHost = config.serviceHostKey
+        pendingHostChangeKey = nil
         isEditingKey = false
         revealKey = false
         keyFieldFocused = false
@@ -1202,6 +1344,17 @@ struct AICustomProviderDetailView: View {
         }
     }
 
+    private func confirmReuseKey() {
+        guard activeProviderID != nil, let pending = pendingHostChangeKey, !pending.isEmpty else { return }
+        apiKeyInput = pending
+        saveKey()
+    }
+
+    private func dismissHostChangeKey() {
+        pendingHostChangeKey = nil
+        confirmedKeyHost = nil
+    }
+
     private func removeKey() {
         guard activeProviderID != nil else { return }
         testTask?.cancel()
@@ -1210,6 +1363,8 @@ struct AICustomProviderDetailView: View {
         catalog.markKeyUpdated(for: keySlot, hasKey: false)
         savedKey = ""
         apiKeyInput = ""
+        confirmedKeyHost = nil
+        pendingHostChangeKey = nil
         isEditingKey = true
         revealKey = false
         keyFieldFocused = false
@@ -1271,7 +1426,7 @@ private struct AIModelFilterField: View {
                 .font(AISettingsTypography.meta)
                 .foregroundStyle(.secondary)
 
-            TextField("", text: $text, prompt: Text("筛选模型…"))
+            TextField("", text: $text, prompt: Text("搜索模型…"))
                 .labelsHidden()
                 .font(AISettingsTypography.item)
                 .textFieldStyle(.plain)
@@ -1293,14 +1448,27 @@ private struct AIModelFilterField: View {
         .frame(height: AISettingsTypography.inlineControlHeight)
         .background(Color.primary.opacity(0.05), in: Capsule())
         #else
-        TextField("", text: $text, prompt: Text("筛选模型…"))
-            .labelsHidden()
-            .textFieldStyle(.plain)
-            .controlSize(.regular)
-            .focusEffectDisabled()
-            .padding(.horizontal, 7)
-            .frame(height: AISettingsTypography.inlineControlHeight)
-            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+        HStack(spacing: 4) {
+            TextField("", text: $text, prompt: Text("搜索模型…"))
+                .labelsHidden()
+                .textFieldStyle(.plain)
+                .controlSize(.regular)
+                .focusEffectDisabled()
+
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(AISettingsTypography.meta)
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 7)
+        .frame(height: AISettingsTypography.inlineControlHeight)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
         #endif
     }
 }
@@ -1467,7 +1635,7 @@ private struct AIKeyStatusView: View {
                     Image(systemName: "checkmark.shield")
                         .font(AISettingsTypography.meta)
                         .foregroundStyle(.secondary)
-                    Text("已同步至钥匙串")
+                    Text("已存入钥匙串")
                         .font(AISettingsTypography.meta)
                         .foregroundStyle(.secondary)
                 }

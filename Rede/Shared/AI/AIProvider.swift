@@ -287,6 +287,14 @@ nonisolated struct AICustomProviderConfig: Identifiable, Equatable, Codable, Sen
         return url
     }
 
+    var serviceHostKey: String? {
+        guard let url = parsedBaseURL, let host = url.host?.lowercased() else { return nil }
+        if let port = url.port {
+            return "\(host):\(port)"
+        }
+        return host
+    }
+
     var resolvedEndpointPreview: String? {
         guard let url = parsedBaseURL else { return nil }
         let endpoint = AIProviderEndpoint(

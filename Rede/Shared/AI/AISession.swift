@@ -11,115 +11,164 @@ final class AISession {
         var id = UUID().uuidString
         var reasoning = ""
         var content = ""
-        var isStreaming = false
+        var inputText = ""
+        var quote: AIQuoteAnchor?
+        var errorMessage: String?
+        var task: Task<Void, Never>?
+        var isStreaming: Bool { task != nil }
+
+        var preview: String {
+            let text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+            return String((text.isEmpty ? quote?.text ?? "" : text).prefix(24))
+        }
 
         func begin() {
             id = UUID().uuidString
             reasoning = ""
             content = ""
-            isStreaming = true
+            inputText = ""
+            quote = nil
+            errorMessage = nil
         }
 
         func reset() {
             reasoning = ""
             content = ""
-            isStreaming = false
+            task = nil
         }
     }
 
     private static let maxToolRounds = 50
 
-    let draft = Draft()
+    private(set) var draft = Draft()
+    private(set) var unsentDrafts: [Draft] = []
     private(set) var conversations: [AIConversation] = []
     private(set) var currentConversation: AIConversation?
     private(set) var messages: [AIMessage] = []
-    var pendingQuote: AIQuoteAnchor?
-    var errorMessage: String?
+    private(set) var quoteRequest = 0
 
+    var isFreshConversation: Bool {
+        currentConversation == nil && draft.preview.isEmpty
+    }
+
+    private var drafts: [String: Draft] = [:]
     private var bookID: String?
     private var store: AIStore?
-    private var toolbox: AIBookToolbox?
-    private var streamTask: Task<Void, Never>?
+    private var idleToolbox: AIBookToolbox?
     private let client: any AIStreamingClient
+    private var syncObserver: NSObjectProtocol?
 
     init(client: any AIStreamingClient = AIClient.shared) {
         self.client = client
+        syncObserver = NotificationCenter.default.addObserver(
+            forName: SyncMonitor.didImport,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.refreshFromStore()
+            }
+        }
     }
 
-    func bind(book: Book, snapshot: AIBookSnapshot, context: ModelContext) {
-        if bookID == book.id, store != nil {
-            if let toolbox {
-                Task { await toolbox.update(snapshot) }
-            }
+    isolated deinit {
+        if let syncObserver {
+            NotificationCenter.default.removeObserver(syncObserver)
+        }
+    }
+
+    func bind(book: Book, context: ModelContext) {
+        if bookID == book.id {
+            refreshFromStore()
             return
         }
-        cancel()
+        cancelAll()
+        drafts.removeAll()
+        unsentDrafts.removeAll()
+        idleToolbox = nil
         bookID = book.id
-        let store = AIStore(bookID: book.id, context: context)
-        self.store = store
-        self.toolbox = AIBookToolbox(snapshot: snapshot)
-        self.pendingQuote = nil
-        self.errorMessage = nil
-        reloadConversations(selectLatest: true)
+        store = AIStore(bookID: book.id, context: context)
+        conversations = store?.conversations() ?? []
+        open(conversations.first)
     }
 
-    func reloadConversations(selectLatest: Bool = false) {
+    func refreshFromStore() {
         guard let store else { return }
-        conversations = store.conversations()
-        if selectLatest {
-            currentConversation = conversations.first
-        } else if let current = currentConversation,
-                  !conversations.contains(where: { $0.id == current.id }) {
-            currentConversation = conversations.first
+        let latest = store.conversations()
+        conversations = latest
+        if let currentID = currentConversation?.id {
+            if let matched = latest.first(where: { $0.id == currentID }) {
+                currentConversation = matched
+                reloadMessages()
+            } else {
+                open(latest.first)
+            }
+        } else if isFreshConversation, let first = latest.first {
+            open(first)
         }
+    }
+
+    private func open(_ conversation: AIConversation?, unsent: Draft? = nil) {
+        currentConversation = conversation
+        if let conversation {
+            draft = drafts[conversation.id] ?? Draft()
+            drafts[conversation.id] = draft
+        } else {
+            draft = unsent ?? Draft()
+        }
+        draft.errorMessage = nil
         reloadMessages()
+    }
+
+    private func preserveUnsentDraft() {
+        if currentConversation == nil, !isFreshConversation {
+            unsentDrafts.insert(draft, at: 0)
+        }
     }
 
     func selectConversation(_ conversation: AIConversation) {
         guard currentConversation?.id != conversation.id else { return }
-        cancel()
-        currentConversation = conversation
-        errorMessage = nil
-        reloadMessages()
+        preserveUnsentDraft()
+        open(conversation)
     }
 
-    func startNewConversation(chapter: Int? = nil, offset: Int? = nil) {
-        cancel()
-        currentConversation = nil
-        messages = []
-        errorMessage = nil
-        if let store, chapter != nil || offset != nil {
-            let conv = store.createConversation(anchorChapter: chapter, anchorOffset: offset)
-            currentConversation = conv
-            reloadConversations()
-        }
+    func resumeDraft(_ unsent: Draft) {
+        unsentDrafts.removeAll { $0 === unsent }
+        preserveUnsentDraft()
+        open(nil, unsent: unsent)
+    }
+
+    func startNewConversation() {
+        preserveUnsentDraft()
+        open(nil)
     }
 
     func deleteConversation(_ conversation: AIConversation) {
         guard let store else { return }
-        if currentConversation?.id == conversation.id {
-            cancel()
-        }
+        let id = conversation.id
+        let selected = currentConversation?.id == id
+        drafts.removeValue(forKey: id)?.task?.cancel()
         store.deleteConversation(conversation)
-        reloadConversations(selectLatest: currentConversation?.id == conversation.id)
+        conversations = store.conversations()
+        if selected { open(conversations.first) }
     }
 
     func attachQuote(_ quote: AIQuoteAnchor) {
-        pendingQuote = quote
+        draft.quote = quote
+        quoteRequest += 1
     }
 
-    func clearPendingQuote() {
-        pendingQuote = nil
-    }
-
-    func cancel() {
-        streamTask?.cancel()
-        streamTask = nil
+    func cancelAll() {
+        draft.task?.cancel()
+        for state in drafts.values {
+            state.task?.cancel()
+        }
     }
 
     func send(_ rawText: String, snapshot: AIBookSnapshot) {
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let store, let toolbox else { return }
+        let draft = self.draft
+        guard !text.isEmpty, !draft.isStreaming, let store else { return }
 
         let settings = Settings.shared
         let catalog = AIModelCatalog.shared
@@ -140,13 +189,13 @@ final class AISession {
         } else {
             if !catalog.hasAnyConfiguredProvider() {
                 let fallbackProvider = AIProviderRegistry.provider(id: settings.aiProviderID)
-                errorMessage = fallbackProvider.isCustom
+                draft.errorMessage = fallbackProvider.isCustom
                     ? "请先在设置中配置自定义提供商的 Base URL"
                     : "请先在设置中配置 \(fallbackProvider.name) API Key"
             } else if !catalog.hasAnyActiveProvider() {
-                errorMessage = "请先在设置中启用至少一个提供商"
+                draft.errorMessage = "请先在设置中启用至少一个提供商"
             } else {
-                errorMessage = "尚未勾选或获取到可用模型，请在设置中配置模型"
+                draft.errorMessage = "尚未勾选或获取到可用模型，请在设置中配置模型"
             }
             return
         }
@@ -154,16 +203,11 @@ final class AISession {
         let storageKey = resolvedProvider.storageKey(for: resolvedEndpoint)
         let apiKey = AIKeychain.apiKey(for: storageKey) ?? ""
         if resolvedProvider.requiresAPIKey, apiKey.isEmpty {
-            errorMessage = "请先在设置中配置 \(resolvedProvider.name) API Key"
+            draft.errorMessage = "请先在设置中配置 \(resolvedProvider.name) API Key"
             return
         }
 
-        cancel()
-        errorMessage = nil
-
-        let quote = pendingQuote
-        pendingQuote = nil
-
+        let quote = draft.quote
         let conversation: AIConversation
         if let existing = currentConversation {
             conversation = existing
@@ -173,6 +217,7 @@ final class AISession {
                 anchorOffset: quote?.start ?? snapshot.currentOffset
             )
             currentConversation = conversation
+            drafts[conversation.id] = draft
         }
 
         let nextOrder = (messages.last?.orderIndex ?? -1) + 1
@@ -183,7 +228,8 @@ final class AISession {
             quote: quote,
             orderIndex: nextOrder
         )
-        reloadConversations()
+        conversations = store.conversations()
+        reloadMessages()
 
         let historySnapshot: [(AIMessage.Role, String, String?)] = messages.dropLast().map {
             ($0.role, $0.content, $0.quotedText)
@@ -192,12 +238,15 @@ final class AISession {
         let effort = modelOption.resolvedEffort(settings.aiReasoningEffort)
 
         draft.begin()
-        let messageID = draft.id
+        let conversationID = conversation.id
+        let toolbox = idleToolbox ?? AIBookToolbox(snapshot: snapshot)
+        idleToolbox = nil
 
-        streamTask = Task { [weak self] in
+        draft.task = Task { [weak self] in
             guard let self else { return }
             await self.runTurn(
-                messageID: messageID,
+                draft: draft,
+                conversationID: conversationID,
                 conversation: conversation,
                 history: historySnapshot,
                 userText: text,
@@ -215,7 +264,8 @@ final class AISession {
     }
 
     private func runTurn(
-        messageID: String,
+        draft: Draft,
+        conversationID: String,
         conversation: AIConversation,
         history: [(AIMessage.Role, String, String?)],
         userText: String,
@@ -273,13 +323,12 @@ final class AISession {
                 let stream = client.stream(request)
                 let deltaChannel = AsyncChannel<(String, String)>()
 
-                let uiPump = Task { [weak self] in
+                let uiPump = Task {
                     for await batch in deltaChannel._throttle(for: .milliseconds(80), reducing: { acc, next in
                         ((acc?.0 ?? "") + next.0, (acc?.1 ?? "") + next.1)
                     }) {
-                        guard let self else { break }
-                        if !batch.0.isEmpty { self.draft.reasoning += batch.0 }
-                        if !batch.1.isEmpty { self.draft.content += batch.1 }
+                        if !batch.0.isEmpty { draft.reasoning += batch.0 }
+                        if !batch.1.isEmpty { draft.content += batch.1 }
                     }
                 }
 
@@ -306,7 +355,7 @@ final class AISession {
                         case .incomplete(let reason):
                             finalStatus = .incomplete
                             if let reason, !reason.isEmpty {
-                                failureMessage = "响应未完成（\(reason)）"
+                                failureMessage = "回答已达到长度上限"
                             }
                         case .failed(let message):
                             streamError = message
@@ -329,7 +378,7 @@ final class AISession {
                 guard receivedCompleted, finalStatus == .completed else {
                     if finalStatus == .completed {
                         finalStatus = .incomplete
-                        failureMessage = "流式连接提前中断，响应未完成"
+                        failureMessage = "连接中断，回答未完成"
                     }
                     break
                 }
@@ -367,13 +416,13 @@ final class AISession {
             finalStatus = .failed
         }
 
-        if let failureMessage {
-            errorMessage = failureMessage
-        }
+        guard drafts[conversationID] === draft, let store else { return }
+        idleToolbox = toolbox
+        draft.errorMessage = failureMessage
 
         if !accumulatedContent.isEmpty || !accumulatedReasoning.isEmpty {
-            _ = store?.appendMessage(
-                id: messageID,
+            _ = store.appendMessage(
+                id: draft.id,
                 to: conversation,
                 role: .assistant,
                 content: accumulatedContent,
@@ -385,8 +434,8 @@ final class AISession {
         }
 
         draft.reset()
-        streamTask = nil
-        reloadConversations()
+        conversations = store.conversations()
+        if self.draft === draft { reloadMessages() }
     }
 
     private func reloadMessages() {

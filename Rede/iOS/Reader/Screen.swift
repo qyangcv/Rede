@@ -16,6 +16,7 @@ struct ReaderScreen: View {
     @Bindable private var settings = Settings.shared
     @State private var chromeVisible = false
     @State private var showsJumpBar = false
+    @State private var showsReturnToAI = false
     @State private var panel: Panel?
     @State private var highlightMenu: HighlightHit?
     @State private var selectionRect: CGRect?
@@ -31,6 +32,10 @@ struct ReaderScreen: View {
         (chromeVisible || showsJumpBar) && (session.history.canGoBack || session.history.canGoForward)
     }
 
+    private var returnToAIVisible: Bool {
+        showsReturnToAI && !chromeVisible && panel == nil && settings.aiEnabled
+    }
+
     var body: some View {
         if let reader = session.reader, let turner = session.turner {
             ReaderView(reader: reader, pages: turner.pages)
@@ -38,7 +43,7 @@ struct ReaderScreen: View {
                                            shouldBegin: { panel == nil && highlightMenu == nil && selectionRect == nil && !reader.selecting },
                                            onClose: session.close))
                 .overlay {
-                    PageDecor(chapter: (chromeVisible || jumpBarVisible) ? nil : session.chapter, page: session.page)
+                    PageDecor(chapter: (chromeVisible || jumpBarVisible || returnToAIVisible) ? nil : session.chapter, page: session.page)
                 }
                 .overlay {
                     turner.layer
@@ -58,6 +63,13 @@ struct ReaderScreen: View {
                 .overlay(alignment: .topLeading) {
                     if jumpBarVisible {
                         historyControls
+                            .padding(.horizontal, 20)
+                            .transition(.opacity)
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if returnToAIVisible {
+                        returnToAIButton
                             .padding(.horizontal, 20)
                             .transition(.opacity)
                     }
@@ -124,6 +136,7 @@ struct ReaderScreen: View {
                 .overlay { dimmer }
                 .animation(.easeInOut(duration: 0.2), value: chromeVisible)
                 .animation(.easeInOut(duration: 0.2), value: jumpBarVisible)
+                .animation(.easeInOut(duration: 0.2), value: returnToAIVisible)
                 .animation(.easeOut(duration: 0.16), value: highlightMenu)
                 .animation(.easeOut(duration: 0.16), value: selectionRect != nil)
                 .background {
@@ -144,6 +157,7 @@ struct ReaderScreen: View {
                     reader.onTurn = {
                         chromeVisible = false
                         showsJumpBar = false
+                        showsReturnToAI = false
                         highlightMenu = nil
                         clearSelectionMenu()
                         panel = nil
@@ -161,14 +175,18 @@ struct ReaderScreen: View {
                     }
                 }
                 .onDisappear {
-                    ai.cancel()
+                    ai.cancelAll()
                     reader.webView.onTouchChange = nil
                     reader.onSelectionRect = nil
                     UIDevice.current.isBatteryMonitoringEnabled = false
                 }
                 .onChange(of: settings.aiEnabled) { _, enabled in
-                    if !enabled, panel == .ai {
-                        panel = nil
+                    if !enabled {
+                        ai.cancelAll()
+                        if panel == .ai {
+                            panel = nil
+                        }
+                        showsReturnToAI = false
                     }
                 }
                 .onChange(of: session.jumpCount) {
@@ -207,6 +225,24 @@ struct ReaderScreen: View {
                           enabled: session.history.canGoBack, action: session.goBack)
             historyButton("前进", systemImage: "arrow.uturn.forward",
                           enabled: session.history.canGoForward, action: session.goForward)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var returnToAIButton: some View {
+        Button {
+            showsReturnToAI = false
+            openAI(quote: nil)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: AIIcon.systemImage)
+                    .font(.caption.weight(.semibold))
+                Text("返回 AI")
+                    .font(.footnote.weight(.medium))
+            }
+            .foregroundStyle(.secondary)
+            .frame(height: CGFloat(ReaderLayout.marginTop))
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
     }
@@ -317,6 +353,7 @@ struct ReaderScreen: View {
                 },
                 onJumpToQuote: { quote in
                     panel = nil
+                    showsReturnToAI = true
                     session.jump(to: quote)
                 }
             )
@@ -348,12 +385,13 @@ struct ReaderScreen: View {
     }
 
     private func openAI(quote: AIQuoteAnchor?) {
-        guard let book = session.book, let snapshot = session.aiBookSnapshot() else { return }
+        guard let book = session.book else { return }
         let context = book.modelContext ?? modelContext
-        ai.bind(book: book, snapshot: snapshot, context: context)
+        ai.bind(book: book, context: context)
         if let quote {
             ai.attachQuote(quote)
         }
+        showsReturnToAI = false
         aiDetent = .large
         panel = .ai
     }
@@ -362,10 +400,10 @@ struct ReaderScreen: View {
         switch gesture {
         case .tap(let x):
             if highlightMenu != nil { highlightMenu = nil }
-            else if chromeVisible { chromeVisible = false; showsJumpBar = false }
+            else if chromeVisible { chromeVisible = false; showsJumpBar = false; showsReturnToAI = false }
             else if x < Self.edge { session.turner?.turn(.prev) }
             else if x > 1 - Self.edge { session.turner?.turn(.next) }
-            else if panel != nil { panel = nil; chromeVisible = true; showsJumpBar = false }
+            else if panel != nil { panel = nil; chromeVisible = true; showsJumpBar = false; showsReturnToAI = false }
             else { chromeVisible = true; showsJumpBar = false }
         case .turn(let direction):
             highlightMenu = nil
@@ -539,7 +577,7 @@ private struct HighlightActionOverlay: View {
                                 action: onNote)
             OverlayActionButton(title: "拷贝", systemImage: "doc.on.doc", action: onCopy)
             if let onAskAI {
-                OverlayActionButton(title: "AI", systemImage: AIIcon.systemImage, action: onAskAI)
+                OverlayActionButton(title: "问 AI", systemImage: AIIcon.systemImage, action: onAskAI)
             }
             OverlayActionButton(title: hasNote ? "移除高亮与笔记" : "移除高亮",
                                 systemImage: "trash",
@@ -562,7 +600,7 @@ private struct SelectionActionOverlay: View {
             OverlayActionButton(title: "笔记", systemImage: "square.and.pencil", action: onNote)
             OverlayActionButton(title: "拷贝", systemImage: "doc.on.doc", action: onCopy)
             if let onAskAI {
-                OverlayActionButton(title: "AI", systemImage: AIIcon.systemImage, action: onAskAI)
+                OverlayActionButton(title: "问 AI", systemImage: AIIcon.systemImage, action: onAskAI)
             }
         }
     }

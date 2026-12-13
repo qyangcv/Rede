@@ -188,6 +188,8 @@ struct LibraryView: View {
             ) { books in
                 Button("删除", role: .destructive) { delete(books) }
                 Button("取消", role: .cancel) {}
+            } message: { books in
+                Text(BookRemover.deleteMessage(for: books, in: modelContext))
             }
             .alert("操作失败", isPresented: Binding(get: { !errors.isEmpty },
                                                   set: { if !$0 { errors = [] } })) {

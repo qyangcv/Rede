@@ -10,7 +10,7 @@ struct AISettingsPane: View {
             Section {
                 Toggle(isOn: $settings.aiEnabled) {
                     Text("AI 功能")
-                    Text("在划词菜单与工具栏中使用 AI")
+                    Text("在阅读时向 AI 提问")
                 }
             }
 
@@ -40,7 +40,7 @@ struct AISettingsPane: View {
                     NavigationLink {
                         AICustomProviderDetailView(initialProviderID: nil)
                     } label: {
-                        Label("添加自定义提供商", systemImage: "plus")
+                        Label("添加提供商", systemImage: "plus")
                     }
                 }
             }

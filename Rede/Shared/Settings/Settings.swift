@@ -205,8 +205,16 @@ final class Settings {
             let oldByID = Dictionary(oldValue.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
             var changedIDs = Set<String>()
             for item in aiCustomProviders where oldByID[item.id] != item {
-                if let previous = oldByID[item.id], previous.parsedBaseURL != item.parsedBaseURL {
-                    AIModelCatalog.shared.clearLocalCache(for: item.id)
+                if let previous = oldByID[item.id] {
+                    if previous.parsedBaseURL != item.parsedBaseURL {
+                        AIModelCatalog.shared.clearLocalCache(for: item.id)
+                    }
+                    if let previousHost = previous.serviceHostKey,
+                       let currentHost = item.serviceHostKey,
+                       previousHost != currentHost {
+                        AIKeychain.delete(for: item.id)
+                        AIModelCatalog.shared.markKeyUpdated(for: item.id, hasKey: false)
+                    }
                 }
                 changedIDs.insert(item.id)
             }

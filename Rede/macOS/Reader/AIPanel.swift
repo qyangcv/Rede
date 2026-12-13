@@ -9,10 +9,6 @@ struct AIPanel: View {
     @Bindable private var settings = Settings.shared
     @State private var hoveringMore = false
 
-    private var isFreshConversation: Bool {
-        ai.currentConversation == nil && ai.messages.isEmpty && !ai.draft.isStreaming
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -24,7 +20,7 @@ struct AIPanel: View {
                 ai: ai,
                 onSend: onSend,
                 onJumpToQuote: onJumpToQuote,
-                onOpenSettings: { openSettings() }
+                onOpenSettings: openAISettings
             )
         }
     }
@@ -39,7 +35,10 @@ struct AIPanel: View {
                 horizontalPadding: 7,
                 emphasized: true
             ) {
-                if ai.conversations.isEmpty {
+                ForEach(ai.unsentDrafts, id: \.id) { draft in
+                    Button("草稿 · \(draft.preview)") { ai.resumeDraft(draft) }
+                }
+                if ai.conversations.isEmpty && ai.unsentDrafts.isEmpty {
                     Button("暂无历史会话") {}
                         .disabled(true)
                 } else {
@@ -61,8 +60,8 @@ struct AIPanel: View {
 
             AIIconButton(
                 systemImage: "square.and.pencil",
-                help: "新建对话",
-                disabled: isFreshConversation
+                help: "新建会话",
+                disabled: ai.isFreshConversation
             ) {
                 ai.startNewConversation()
             }
@@ -89,7 +88,7 @@ struct AIPanel: View {
                 Divider()
 
                 Button {
-                    openSettings()
+                    openAISettings()
                 } label: {
                     Label("AI 设置…", systemImage: "slider.horizontal.3")
                 }
@@ -109,11 +108,16 @@ struct AIPanel: View {
             .menuIndicator(.hidden)
             .onHover { hoveringMore = $0 }
             .animation(.easeOut(duration: 0.12), value: hoveringMore)
-            .help("更多设置")
+            .help("更多选项")
         }
         .padding(.horizontal, 7)
         .padding(.top, 4)
         .padding(.bottom, 7)
+    }
+
+    private func openAISettings() {
+        SettingsRouter.shared.selectedTab = .ai
+        openSettings()
     }
 
     private var currentTitle: String {

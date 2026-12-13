@@ -10,10 +10,6 @@ struct AISheet: View {
     @State private var showConversations = false
     @State private var showSettings = false
 
-    private var isFreshConversation: Bool {
-        ai.currentConversation == nil && ai.messages.isEmpty && !ai.draft.isStreaming
-    }
-
     var body: some View {
         NavigationStack {
             AIChatView(
@@ -37,12 +33,11 @@ struct AISheet: View {
 
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
-                        dismissKeyboard()
                         ai.startNewConversation()
                     } label: {
                         Image(systemName: "square.and.pencil")
                     }
-                    .disabled(isFreshConversation)
+                    .disabled(ai.isFreshConversation)
 
                     Menu {
                         Picker("字号", selection: $settings.aiFontSize) {
@@ -89,10 +84,20 @@ struct AISheet: View {
     private var conversationHistorySheet: some View {
         NavigationStack {
             Group {
-                if ai.conversations.isEmpty {
+                if ai.conversations.isEmpty && ai.unsentDrafts.isEmpty {
                     ContentUnavailableView("暂无历史会话", systemImage: "clock.arrow.circlepath")
                 } else {
                     List {
+                        ForEach(ai.unsentDrafts, id: \.id) { draft in
+                            Button {
+                                ai.resumeDraft(draft)
+                                showConversations = false
+                            } label: {
+                                Label("草稿 · \(draft.preview)", systemImage: "square.and.pencil")
+                                    .lineLimit(1)
+                            }
+                            .buttonStyle(.plain)
+                        }
                         ForEach(ai.conversations, id: \.id) { conversation in
                             let isSelected = ai.currentConversation?.id == conversation.id
                             Button {

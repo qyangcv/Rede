@@ -14,9 +14,9 @@ struct AIChatView: View {
     let onJumpToQuote: (AIQuoteAnchor) -> Void
     let onOpenSettings: (() -> Void)?
 
+    @Environment(ReaderSession.self) private var session
     @Environment(\.colorScheme) private var colorScheme
     @Bindable private var settings = Settings.shared
-    @State private var inputText = ""
     @State private var isPinnedToBottom = true
     @State private var isUserScrolling = false
     @State private var lastScrollMetrics = ScrollMetrics(offsetY: 0, maxOffsetY: 0)
@@ -70,7 +70,7 @@ struct AIChatView: View {
     }
 
     private var canSubmit: Bool {
-        !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !ai.draft.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func effortSelection(active: AIReasoningEffort) -> Binding<AIReasoningEffort> {
@@ -84,6 +84,10 @@ struct AIChatView: View {
         settings.aiFontSize.resolvedSize(fontScale: settings.readerStyle.fontScale)
     }
 
+    private var typography: AIChatTypography {
+        AIChatTypography(body: messageFontSize)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             messageList
@@ -91,27 +95,25 @@ struct AIChatView: View {
         }
         #if os(macOS)
         .onAppear {
-            if ai.messages.isEmpty || ai.pendingQuote != nil {
+            if ai.messages.isEmpty || ai.draft.quote != nil {
                 focusTrigger += 1
             }
         }
-        .onChange(of: ai.pendingQuote != nil) { _, hasQuote in
-            if hasQuote {
-                focusTrigger += 1
-            }
-        }
-        .onChange(of: ai.currentConversation?.id) {
-            if !ai.messages.isEmpty {
-                dismissInputFocus()
-            }
-        }
-        #else
-        .onChange(of: ai.currentConversation?.id) {
-            if !ai.messages.isEmpty {
-                dismissInputFocus()
-            }
+        .onChange(of: ai.quoteRequest) {
+            focusTrigger += 1
         }
         #endif
+        .onChange(of: ObjectIdentifier(ai.draft)) {
+            if ai.currentConversation == nil {
+                #if os(macOS)
+                focusTrigger += 1
+                #else
+                inputFocused = true
+                #endif
+            } else {
+                dismissInputFocus()
+            }
+        }
     }
 
     private var chatEntries: [AIChatEntry] {
@@ -133,8 +135,13 @@ struct AIChatView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
                             ForEach(chatEntries) { entry in
-                                AIMessageRow(entry: entry, fontSize: messageFontSize, onJumpToQuote: onJumpToQuote)
-                                    .id(entry.id)
+                                AIMessageRow(
+                                    entry: entry,
+                                    typography: typography,
+                                    resolveChapterTitle: session.chapterTitle(chapter:offset:),
+                                    onJumpToQuote: jumpToQuote
+                                )
+                                .id(entry.id)
                             }
                             Color.clear
                                 .frame(height: 1)
@@ -200,7 +207,7 @@ struct AIChatView: View {
                 .font(.system(size: messageFontSize, weight: .medium))
                 .foregroundStyle(.secondary)
             if !hasConfiguredProvider, let onOpenSettings {
-                Button("配置提供商", action: onOpenSettings)
+                Button("设置 AI", action: onOpenSettings)
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                     .padding(.top, 4)
@@ -211,26 +218,27 @@ struct AIChatView: View {
     }
 
     private var composerArea: some View {
-        VStack(spacing: 8) {
-            if let error = ai.errorMessage {
+        @Bindable var draft = ai.draft
+        return VStack(spacing: 8) {
+            if let error = draft.errorMessage {
                 HStack(spacing: 6) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 12))
+                        .font(.system(size: typography.secondary))
                         .foregroundStyle(.orange)
                     Text(error)
-                        .font(.system(size: 12))
+                        .font(.system(size: typography.secondary))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                     Spacer()
                     if !hasConfiguredProvider, let onOpenSettings {
-                        Button("去设置", action: onOpenSettings)
-                            .font(.system(size: 12, weight: .medium))
+                        Button("打开设置", action: onOpenSettings)
+                            .font(.system(size: typography.secondary, weight: .medium))
                     }
                     Button {
-                        ai.errorMessage = nil
+                        draft.errorMessage = nil
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: typography.captionIcon, weight: .semibold))
                             .foregroundStyle(.secondary)
                             .frame(width: 20, height: 20)
                             .contentShape(.rect)
@@ -243,15 +251,15 @@ struct AIChatView: View {
             }
 
             VStack(spacing: 0) {
-                if let quote = ai.pendingQuote {
-                    AIQuoteCard(quote: quote, onTap: { onJumpToQuote(quote) }, onClear: ai.clearPendingQuote)
+                if let quote = draft.quote {
+                    AIQuoteCard(quote: quote, typography: typography, onTap: { jumpToQuote(quote) }, onClear: { draft.quote = nil })
                         .padding(.horizontal, 8)
                         .padding(.top, 8)
                 }
 
                 #if os(macOS)
                 AIComposerTextView(
-                    text: $inputText,
+                    text: $draft.inputText,
                     height: $inputHeight,
                     isFocused: $isInputFocused,
                     placeholder: "问这本书…",
@@ -261,12 +269,14 @@ struct AIChatView: View {
                     focusTrigger: focusTrigger,
                     onSubmit: submit
                 )
+                .id(ObjectIdentifier(draft))
                 .frame(height: inputHeight)
                 .padding(.horizontal, 10)
                 .padding(.top, 11)
                 .padding(.bottom, 8)
                 #else
-                TextField("问这本书…", text: $inputText, axis: .vertical)
+                TextField("问这本书…", text: $draft.inputText, axis: .vertical)
+                    .id(ObjectIdentifier(draft))
                     .textFieldStyle(.plain)
                     .font(.system(size: messageFontSize))
                     .lineLimit(1...6)
@@ -290,6 +300,7 @@ struct AIChatView: View {
                         ) {
                             modelMenuContent
                         }
+                        .help(modelTriggerTitle)
                     }
 
                     if let currentModel, currentModel.supportsReasoningSelection, let effort = activeEffort {
@@ -305,6 +316,8 @@ struct AIChatView: View {
                             }
                             .pickerStyle(.inline)
                         }
+                        .fixedSize(horizontal: true, vertical: false)
+                        .layoutPriority(1)
                     }
                     #else
                     if !modelGroups.isEmpty {
@@ -316,6 +329,7 @@ struct AIChatView: View {
                                 Text(modelTriggerTitle)
                                     .font(.footnote.weight(.medium))
                                     .lineLimit(1)
+                                    .truncationMode(.tail)
                                 Image(systemName: "chevron.up.chevron.down")
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(.secondary)
@@ -362,12 +376,16 @@ struct AIChatView: View {
                             .background(Color.primary.opacity(0.06), in: Capsule())
                         }
                         .tint(.primary)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .layoutPriority(1)
                     }
                     #endif
 
-                    Spacer(minLength: 8)
+                    Spacer(minLength: 4)
 
                     sendButton
+                        .fixedSize()
+                        .layoutPriority(2)
                 }
                 #if os(macOS)
                 .padding(.leading, 8)
@@ -413,7 +431,7 @@ struct AIChatView: View {
         Group {
             if ai.draft.isStreaming {
                 Button {
-                    ai.cancel()
+                    ai.draft.task?.cancel()
                 } label: {
                     Image(systemName: "stop.fill")
                         .font(.system(size: sendButtonSize * 0.36, weight: .semibold))
@@ -529,7 +547,8 @@ struct AIChatView: View {
                                             Text(model.name)
                                                 .font(.body)
                                                 .foregroundStyle(.primary)
-                                                .lineLimit(1)
+                                                .lineLimit(2)
+                                                .multilineTextAlignment(.leading)
 
                                             Spacer(minLength: 8)
 
@@ -572,6 +591,13 @@ struct AIChatView: View {
     }
     #endif
 
+    private func jumpToQuote(_ quote: AIQuoteAnchor) {
+        #if os(iOS)
+        dismissInputFocus()
+        #endif
+        onJumpToQuote(quote)
+    }
+
     private func dismissInputFocus() {
         #if os(macOS)
         if isInputFocused {
@@ -585,9 +611,8 @@ struct AIChatView: View {
     }
 
     private func submit() {
-        let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = ai.draft.inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !ai.draft.isStreaming else { return }
-        inputText = ""
         isPinnedToBottom = true
         #if os(iOS)
         inputFocused = false
@@ -636,34 +661,50 @@ private enum AIChatEntry: Identifiable {
     }
 }
 
+private struct AIChatTypography {
+    let body: CGFloat
+
+    var secondary: CGFloat { max(12, body - 2) }
+    var reasoning: CGFloat { max(12, body - 2.5) }
+    var caption: CGFloat { max(11, body - 3.5) }
+    var captionIcon: CGFloat { max(9.5, caption - 1.5) }
+}
+
 private struct AIMessageRow: View {
     let entry: AIChatEntry
-    let fontSize: CGFloat
+    let typography: AIChatTypography
+    let resolveChapterTitle: (Int, Int) -> String?
     let onJumpToQuote: (AIQuoteAnchor) -> Void
 
     var body: some View {
         switch entry {
         case .persisted(let message) where message.role == .user:
-            AIUserMessageBubble(message: message, fontSize: fontSize, onJumpToQuote: onJumpToQuote)
+            AIUserMessageBubble(
+                message: message,
+                typography: typography,
+                resolveChapterTitle: resolveChapterTitle,
+                onJumpToQuote: onJumpToQuote
+            )
         default:
-            AIAssistantMessageBubble(entry: entry, fontSize: fontSize)
+            AIAssistantMessageBubble(entry: entry, typography: typography)
         }
     }
 }
 
 private struct AIUserMessageBubble: View {
     let message: AIMessage
-    let fontSize: CGFloat
+    let typography: AIChatTypography
+    let resolveChapterTitle: (Int, Int) -> String?
     let onJumpToQuote: (AIQuoteAnchor) -> Void
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            if let quote = message.quoteAnchor {
-                AIQuoteCard(quote: quote, onTap: { onJumpToQuote(quote) }, onClear: nil)
+            if let quote = message.quoteAnchor(chapterTitle: resolveChapterTitle) {
+                AIQuoteCard(quote: quote, typography: typography, onTap: { onJumpToQuote(quote) }, onClear: nil)
             }
             Text(message.content)
-                .font(.system(size: fontSize))
-                .lineSpacing(fontSize * 0.3)
+                .font(.system(size: typography.body))
+                .lineSpacing(typography.body * 0.3)
                 .textSelection(.enabled)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -675,7 +716,7 @@ private struct AIUserMessageBubble: View {
 
 private struct AIAssistantMessageBubble: View {
     let entry: AIChatEntry
-    let fontSize: CGFloat
+    let typography: AIChatTypography
 
     @State private var showReasoning = false
     @State private var hoveringReasoning = false
@@ -709,19 +750,15 @@ private struct AIAssistantMessageBubble: View {
         return false
     }
 
-    private var reasoningFontSize: CGFloat {
-        max(12, fontSize - 2.5)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if isStreaming, reasoning != nil || content.isEmpty {
+            if isStreaming, content.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    AIThinkingLabel(fontSize: reasoningFontSize)
+                    AIThinkingLabel(fontSize: typography.reasoning)
                     if let reasoning {
                         AIReasoningWindow(
                             text: reasoning,
-                            fontSize: reasoningFontSize,
+                            fontSize: typography.reasoning,
                             autoFollow: true
                         )
                     }
@@ -735,10 +772,10 @@ private struct AIAssistantMessageBubble: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "chevron.right")
-                                .font(.system(size: reasoningFontSize * 0.78, weight: .semibold))
+                                .font(.system(size: typography.reasoning * 0.78, weight: .semibold))
                                 .rotationEffect(.degrees(showReasoning ? 90 : 0))
                             Text("思考过程")
-                                .font(.system(size: reasoningFontSize, weight: .medium))
+                                .font(.system(size: typography.reasoning, weight: .medium))
                         }
                         .foregroundStyle(hoveringReasoning ? .primary : .secondary)
                         .contentShape(.rect)
@@ -749,8 +786,8 @@ private struct AIAssistantMessageBubble: View {
                     if showReasoning {
                         AIReasoningWindow(
                             text: reasoning,
-                            fontSize: reasoningFontSize,
-                            autoFollow: false
+                            fontSize: typography.reasoning,
+                            autoFollow: isStreaming
                         )
                         .transition(.opacity)
                     }
@@ -758,12 +795,12 @@ private struct AIAssistantMessageBubble: View {
             }
 
             if !content.isEmpty {
-                AIMarkdownContent(markdown: content, fontSize: fontSize)
+                AIMarkdownContent(markdown: content, fontSize: typography.body)
             }
 
             if isIncomplete {
                 Text("已停止生成")
-                    .font(.system(size: max(11, reasoningFontSize - 1)))
+                    .font(.system(size: typography.caption))
                     .foregroundStyle(.tertiary)
             }
         }
@@ -881,6 +918,7 @@ private struct AIReasoningParagraphs: View {
 
 private struct AIQuoteCard: View {
     let quote: AIQuoteAnchor
+    let typography: AIChatTypography
     let onTap: () -> Void
     let onClear: (() -> Void)?
 
@@ -890,15 +928,16 @@ private struct AIQuoteCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Text(quote.chapterTitle ?? "第 \(quote.chapter + 1) 章")
-                            .font(.system(size: 11))
+                            .font(.system(size: typography.caption))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                         Image(systemName: "arrow.uturn.left")
-                            .font(.system(size: 9.5))
+                            .font(.system(size: typography.captionIcon))
                             .foregroundStyle(.tertiary)
                     }
                     Text(quote.text)
-                        .font(.system(size: 12.5))
+                        .font(.system(size: typography.secondary))
+                        .lineSpacing(typography.secondary * 0.25)
                         .foregroundStyle(.primary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)

@@ -14,7 +14,7 @@ struct AISettingsPane: View {
                 Section {
                     Toggle(isOn: $settings.aiEnabled) {
                         Text("AI 功能")
-                        Text("在划词菜单与工具栏中使用 AI")
+                        Text("在阅读时向 AI 提问")
                     }
                 }
             }
@@ -83,7 +83,7 @@ struct AISettingsPane: View {
                 .frame(height: 1)
 
             AISidebarProviderRow(
-                title: "自定义",
+                title: "添加提供商",
                 systemImage: "plus",
                 isSelected: selectedProviderID == CustomAIProvider.newDraftID,
                 status: .unconfigured

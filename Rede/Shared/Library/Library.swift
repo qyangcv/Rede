@@ -450,6 +450,33 @@ enum BookImporter {
 }
 
 enum BookRemover {
+    static func hasRelatedData(for books: [Book], in context: ModelContext) -> Bool {
+        for book in books {
+            let id = book.id
+            var annotationFetch = FetchDescriptor<Annotation>(predicate: #Predicate { $0.bookID == id })
+            annotationFetch.fetchLimit = 1
+            if (try? context.fetchCount(annotationFetch)) ?? 0 > 0 { return true }
+
+            var spanFetch = FetchDescriptor<ReadingSpan>(predicate: #Predicate { $0.bookID == id })
+            spanFetch.fetchLimit = 1
+            if (try? context.fetchCount(spanFetch)) ?? 0 > 0 { return true }
+
+            var conversationFetch = FetchDescriptor<AIConversation>(predicate: #Predicate { $0.bookID == id })
+            conversationFetch.fetchLimit = 1
+            if (try? context.fetchCount(conversationFetch)) ?? 0 > 0 { return true }
+        }
+        return false
+    }
+
+    static func deleteMessage(for books: [Book], in context: ModelContext) -> String {
+        guard hasRelatedData(for: books, in: context) else {
+            return books.count > 1 ? "选中的书籍将被删除。" : "这本书将被删除。"
+        }
+        return books.count > 1
+            ? "选中书籍的标注、阅读记录和 AI 对话也将被删除。"
+            : "本书的标注、阅读记录和 AI 对话也将被删除。"
+    }
+
     static func remove(_ book: Book, from context: ModelContext) throws {
         let id = book.id
         let annotations = try context.fetch(FetchDescriptor<Annotation>(
