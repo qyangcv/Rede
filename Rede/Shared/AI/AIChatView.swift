@@ -519,6 +519,10 @@ struct AIChatView: View {
         }
     }
 
+    private func modelRowID(providerID: String, modelID: String) -> String {
+        "\(providerID)::\(modelID)"
+    }
+
     private var modelPickerSheet: some View {
         let groups = filteredModelGroups
         let showGroupHeaders = modelGroups.count > 1
@@ -527,56 +531,66 @@ struct AIChatView: View {
                 if groups.isEmpty {
                     ContentUnavailableView.search(text: modelSearch)
                 } else {
-                    List {
-                        ForEach(groups) { group in
-                            Section {
-                                ForEach(group.models) { model in
-                                    let isSelected = activeSelection?.provider.id == group.provider.id
-                                        && activeSelection?.model.id == model.id
-                                    Button {
-                                        catalog.select(providerID: group.provider.id, modelID: model.id)
-                                        showModelPicker = false
-                                    } label: {
-                                        HStack(spacing: 8) {
-                                            Image(systemName: "checkmark")
-                                                .font(.subheadline.weight(.semibold))
-                                                .foregroundStyle(Color.accentColor)
-                                                .frame(width: 16)
-                                                .opacity(isSelected ? 1 : 0)
+                    ScrollViewReader { proxy in
+                        List {
+                            ForEach(groups) { group in
+                                Section {
+                                    ForEach(group.models) { model in
+                                        let isSelected = activeSelection?.provider.id == group.provider.id
+                                            && activeSelection?.model.id == model.id
+                                        Button {
+                                            catalog.select(providerID: group.provider.id, modelID: model.id)
+                                            showModelPicker = false
+                                        } label: {
+                                            HStack(spacing: 8) {
+                                                Image(systemName: "checkmark")
+                                                    .font(.subheadline.weight(.semibold))
+                                                    .foregroundStyle(Color.accentColor)
+                                                    .frame(width: 16)
+                                                    .opacity(isSelected ? 1 : 0)
 
-                                            Text(model.name)
-                                                .font(.body)
-                                                .foregroundStyle(.primary)
-                                                .lineLimit(2)
-                                                .multilineTextAlignment(.leading)
+                                                Text(model.name)
+                                                    .font(.body)
+                                                    .foregroundStyle(.primary)
+                                                    .lineLimit(2)
+                                                    .multilineTextAlignment(.leading)
 
-                                            Spacer(minLength: 8)
+                                                Spacer(minLength: 8)
 
-                                            if model.supportsReasoningSelection {
-                                                Image(systemName: "brain")
-                                                    .font(.caption)
-                                                    .foregroundStyle(.secondary)
+                                                if model.supportsReasoningSelection {
+                                                    Image(systemName: "brain")
+                                                        .font(.caption)
+                                                        .foregroundStyle(.secondary)
+                                                }
+
+                                                if let window = model.contextWindowDisplay {
+                                                    Text(window)
+                                                        .font(.caption)
+                                                        .monospacedDigit()
+                                                        .foregroundStyle(.secondary)
+                                                }
                                             }
-
-                                            if let window = model.contextWindowDisplay {
-                                                Text(window)
-                                                    .font(.caption)
-                                                    .monospacedDigit()
-                                                    .foregroundStyle(.secondary)
-                                            }
+                                            .contentShape(.rect)
                                         }
-                                        .contentShape(.rect)
+                                        .buttonStyle(.plain)
+                                        .id(modelRowID(providerID: group.provider.id, modelID: model.id))
                                     }
-                                    .buttonStyle(.plain)
-                                }
-                            } header: {
-                                if showGroupHeaders {
-                                    Text(group.provider.name)
+                                } header: {
+                                    if showGroupHeaders {
+                                        Text(group.provider.name)
+                                    }
                                 }
                             }
                         }
+                        .listStyle(.insetGrouped)
+                        .onAppear {
+                            guard let selection = activeSelection else { return }
+                            proxy.scrollTo(
+                                modelRowID(providerID: selection.provider.id, modelID: selection.model.id),
+                                anchor: .center
+                            )
+                        }
                     }
-                    .listStyle(.insetGrouped)
                 }
             }
             .navigationTitle("选择模型")
