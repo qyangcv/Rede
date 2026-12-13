@@ -150,57 +150,34 @@ final class Settings {
             if aiEnabled {
                 Task { await AIModelCatalog.shared.refreshOnLaunchIfNeeded() }
             }
-            guard !isApplyingCloudSync else { return }
-            aiSettingsUpdatedAt = .now
-            save()
-            AIConfigSync.shared.pushSettings()
+            aiSettingsDidChange()
         }
     }
     var aiProviderID: String {
         didSet {
-            guard aiProviderID != oldValue, !isApplyingCloudSync else { return }
-            aiSettingsUpdatedAt = .now
-            save()
-            AIConfigSync.shared.pushSettings()
+            if aiProviderID != oldValue { aiSettingsDidChange() }
         }
     }
     var aiModelID: String {
         didSet {
-            guard aiModelID != oldValue, !isApplyingCloudSync else { return }
-            aiSettingsUpdatedAt = .now
-            save()
-            AIConfigSync.shared.pushSettings()
+            if aiModelID != oldValue { aiSettingsDidChange() }
         }
     }
     var aiReasoningEffort: AIReasoningEffort {
         didSet {
-            guard aiReasoningEffort != oldValue, !isApplyingCloudSync else { return }
-            aiSettingsUpdatedAt = .now
-            save()
-            AIConfigSync.shared.pushSettings()
+            if aiReasoningEffort != oldValue { aiSettingsDidChange() }
         }
     }
     var aiFontSize: AIFontSize {
         didSet {
-            guard aiFontSize != oldValue, !isApplyingCloudSync else { return }
-            aiSettingsUpdatedAt = .now
-            save()
-            AIConfigSync.shared.pushSettings()
+            if aiFontSize != oldValue { aiSettingsDidChange() }
         }
     }
     var aiProviderEndpoints: [String: String] {
         didSet {
             guard aiProviderEndpoints != oldValue, !isApplyingCloudSync else { return }
             let keys = Set(aiProviderEndpoints.keys).union(oldValue.keys)
-            var changedIDs: [String] = []
-            for id in keys where aiProviderEndpoints[id] != oldValue[id] {
-                aiProviderUpdatedAt[id] = .now
-                changedIDs.append(id)
-            }
-            save()
-            for id in changedIDs {
-                AIConfigSync.shared.pushProvider(id: id)
-            }
+            aiProvidersDidChange(keys.filter { aiProviderEndpoints[$0] != oldValue[$0] })
         }
     }
     var aiHiddenModelIDs: [String: [String]] {
@@ -212,40 +189,48 @@ final class Settings {
                 let providerID = String(key.split(separator: ".", maxSplits: 1).first ?? Substring(key))
                 changedProviderIDs.insert(providerID)
             }
-            for id in changedProviderIDs {
-                aiProviderUpdatedAt[id] = .now
-            }
-            save()
-            for id in changedProviderIDs {
-                AIConfigSync.shared.pushProvider(id: id)
-            }
+            aiProvidersDidChange(changedProviderIDs)
         }
     }
     var aiDisabledProviderIDs: [String] {
         didSet {
             guard aiDisabledProviderIDs != oldValue, !isApplyingCloudSync else { return }
             let changedIDs = Set(oldValue).symmetricDifference(Set(aiDisabledProviderIDs))
-            for id in changedIDs {
-                aiProviderUpdatedAt[id] = .now
-            }
-            save()
-            for id in changedIDs {
-                AIConfigSync.shared.pushProvider(id: id)
-            }
+            aiProvidersDidChange(changedIDs)
         }
     }
     var aiCustomProviders: [AICustomProviderConfig] {
         didSet {
-            guard aiCustomProviders != oldValue, !isApplyingCloudSync else { return }
+            guard aiCustomProviders != oldValue else { return }
             let oldByID = Dictionary(oldValue.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
-            var changedIDs: [String] = []
+            var changedIDs = Set<String>()
             for item in aiCustomProviders where oldByID[item.id] != item {
-                aiProviderUpdatedAt[item.id] = .now
-                changedIDs.append(item.id)
+                if let previous = oldByID[item.id], previous.parsedBaseURL != item.parsedBaseURL {
+                    AIModelCatalog.shared.clearLocalCache(for: item.id)
+                }
+                changedIDs.insert(item.id)
             }
-            save()
-            for id in changedIDs {
+            if !isApplyingCloudSync {
+                aiProvidersDidChange(changedIDs, deferred: true)
+            }
+        }
+    }
+
+    private func aiSettingsDidChange() {
+        guard !isApplyingCloudSync else { return }
+        aiSettingsUpdatedAt = .now
+        save()
+        AIConfigSync.shared.pushSettings()
+    }
+
+    private func aiProvidersDidChange(_ ids: Set<String>, deferred: Bool = false) {
+        for id in ids { aiProviderUpdatedAt[id] = .now }
+        save()
+        for id in ids {
+            if deferred {
                 AIConfigSync.shared.schedulePushProvider(id: id)
+            } else {
+                AIConfigSync.shared.pushProvider(id: id)
             }
         }
     }

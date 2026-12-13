@@ -24,11 +24,6 @@ nonisolated enum AIRequestItem: Sendable {
     case functionCallOutput(callID: String, output: String)
 }
 
-nonisolated struct AIConnectionCheckResult: Sendable {
-    let latencyMs: Int
-    let model: String
-}
-
 nonisolated struct AIStreamRequest: Sendable {
     let provider: any AIProvider
     let endpoint: AIProviderEndpoint
@@ -59,8 +54,6 @@ nonisolated enum AIClientError: LocalizedError, Sendable {
 
 nonisolated protocol AIStreamingClient: Sendable {
     func stream(_ request: AIStreamRequest) -> AsyncThrowingStream<AIStreamEvent, Error>
-    func testConnection(provider: any AIProvider, endpoint: AIProviderEndpoint, apiKey: String, model: String) async throws -> AIConnectionCheckResult
-    func fetchModels(provider: any AIProvider, endpoint: AIProviderEndpoint, apiKey: String) async throws -> [AIModelOption]
 }
 
 private nonisolated protocol AISSEParser: AnyObject, Sendable {
@@ -128,9 +121,7 @@ nonisolated final class AIClient: AIStreamingClient, @unchecked Sendable {
         endpoint: AIProviderEndpoint,
         apiKey: String,
         model: String
-    ) async throws -> AIConnectionCheckResult {
-        let clock = ContinuousClock()
-        let start = clock.now
+    ) async throws {
         let urlRequest: URLRequest
         switch endpoint.wireProtocol {
         case .responses:
@@ -158,16 +149,6 @@ nonisolated final class AIClient: AIStreamingClient, @unchecked Sendable {
                 message: Self.extractErrorMessage(from: data) ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
             )
         }
-        let elapsed = start.duration(to: clock.now)
-        let ms = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
-        let resolvedModel: String
-        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let m = json["model"] as? String, !m.isEmpty {
-            resolvedModel = m
-        } else {
-            resolvedModel = model
-        }
-        return AIConnectionCheckResult(latencyMs: max(1, ms), model: resolvedModel)
     }
 
     func fetchModels(
@@ -579,16 +560,12 @@ private nonisolated final class ChatCompletionsSSEParser: AISSEParser, @unchecke
 
         if let finishReason = choice["finish_reason"] as? String, !finishReason.isEmpty {
             switch finishReason {
-            case "tool_calls", "function_call":
-                events.append(contentsOf: drainToolCalls())
-                events.append(.completed)
-                emittedTerminal = true
-            case "stop":
+            case "tool_calls", "function_call", "stop":
                 events.append(contentsOf: drainToolCalls())
                 events.append(.completed)
                 emittedTerminal = true
             default:
-                events.append(contentsOf: drainToolCalls())
+                pendingCalls.removeAll()
                 events.append(.incomplete(finishReason))
                 emittedTerminal = true
             }
@@ -598,12 +575,12 @@ private nonisolated final class ChatCompletionsSSEParser: AISSEParser, @unchecke
     }
 
     func finish(sawDone: Bool) -> [AIStreamEvent] {
-        var events = drainToolCalls()
-        if sawDone, !emittedTerminal {
-            emittedTerminal = true
-            events.append(.completed)
+        guard sawDone, !emittedTerminal else {
+            pendingCalls.removeAll()
+            return []
         }
-        return events
+        emittedTerminal = true
+        return drainToolCalls() + [.completed]
     }
 
     private func drainToolCalls() -> [AIStreamEvent] {

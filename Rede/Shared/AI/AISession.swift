@@ -66,11 +66,6 @@ final class AISession {
         reloadConversations(selectLatest: true)
     }
 
-    func updateSnapshot(_ snapshot: AIBookSnapshot) {
-        guard let toolbox else { return }
-        Task { await toolbox.update(snapshot) }
-    }
-
     func reloadConversations(selectLatest: Bool = false) {
         guard let store else { return }
         conversations = store.conversations()
@@ -334,13 +329,14 @@ final class AISession {
                     break
                 }
 
-                if roundToolCalls.isEmpty {
-                    if !receivedCompleted, finalStatus == .completed {
+                guard receivedCompleted, finalStatus == .completed else {
+                    if finalStatus == .completed {
                         finalStatus = .incomplete
                         failureMessage = "流式连接提前中断，响应未完成"
                     }
                     break
                 }
+                guard !roundToolCalls.isEmpty else { break }
 
                 if let first = roundToolCalls.first {
                     draft.toolStatus = AIBookToolbox.statusLabel(for: first.name, arguments: first.arguments)

@@ -8,6 +8,38 @@ private enum AIConnectionState: Equatable {
     case testing
     case success
     case failure(String)
+
+    @MainActor
+    static func test(
+        provider: any AIProvider,
+        endpoint: AIProviderEndpoint,
+        key: String,
+        state: Binding<AIConnectionState>
+    ) -> Task<Void, Never> {
+        state.wrappedValue = .testing
+        return Task {
+            let catalog = AIModelCatalog.shared
+            do {
+                if catalog.allModels(for: provider, endpoint: endpoint).isEmpty {
+                    await catalog.refresh(provider: provider, endpoint: endpoint, apiKey: key)
+                }
+                try Task.checkCancellation()
+                guard let model = catalog.currentModel(
+                    for: provider, selectedID: Settings.shared.aiModelID, endpoint: endpoint
+                ) ?? catalog.allModels(for: provider, endpoint: endpoint).first else {
+                    throw AIClientError.invalidResponse
+                }
+                try await AIClient.shared.testConnection(
+                    provider: provider, endpoint: endpoint, apiKey: key, model: model.id
+                )
+                guard !Task.isCancelled else { return }
+                state.wrappedValue = .success
+            } catch {
+                guard !Task.isCancelled else { return }
+                state.wrappedValue = .failure(error.localizedDescription)
+            }
+        }
+    }
 }
 
 struct AIPresetProviderDetailView: View {
@@ -155,6 +187,7 @@ struct AIPresetProviderDetailView: View {
             syncEndpointStateIfNeeded()
         }
         .onChange(of: apiKeyInput) {
+            testTask?.cancel()
             if connectionState != .idle {
                 connectionState = .idle
             }
@@ -488,7 +521,12 @@ struct AIPresetProviderDetailView: View {
         let trimmed = trimmedInput
         guard !trimmed.isEmpty else { return }
         let keySlot = storageKey
-        AIKeychain.save(apiKey: trimmed, for: keySlot)
+        testTask?.cancel()
+        guard AIKeychain.save(apiKey: trimmed, for: keySlot) else {
+            justSaved = false
+            connectionState = .failure("无法将密钥保存到钥匙串")
+            return
+        }
         catalog.markKeyUpdated(for: keySlot, hasKey: true)
         savedKey = trimmed
         apiKeyInput = trimmed
@@ -528,36 +566,7 @@ struct AIPresetProviderDetailView: View {
     private func runConnectionTest() {
         guard let key = effectiveKey else { return }
         testTask?.cancel()
-        connectionState = .testing
-        let targetProvider = provider
-        let targetEndpoint = endpoint
-        testTask = Task {
-            do {
-                if catalog.allModels(for: targetProvider, endpoint: targetEndpoint).isEmpty {
-                    await catalog.refresh(provider: targetProvider, endpoint: targetEndpoint, apiKey: key)
-                }
-                guard let targetModel = catalog.currentModel(
-                    for: targetProvider,
-                    selectedID: settings.aiModelID,
-                    endpoint: targetEndpoint
-                )?.id ?? catalog.allModels(for: targetProvider, endpoint: targetEndpoint).first?.id else {
-                    throw AIClientError.invalidResponse
-                }
-                _ = try await AIClient.shared.testConnection(
-                    provider: targetProvider,
-                    endpoint: targetEndpoint,
-                    apiKey: key,
-                    model: targetModel
-                )
-                guard !Task.isCancelled else { return }
-                connectionState = .success
-            } catch is CancellationError {
-                connectionState = .idle
-            } catch {
-                guard !Task.isCancelled else { return }
-                connectionState = .failure(error.localizedDescription)
-            }
-        }
+        testTask = AIConnectionState.test(provider: provider, endpoint: endpoint, key: key, state: $connectionState)
     }
 
     #if os(macOS)
@@ -789,13 +798,16 @@ struct AICustomProviderDetailView: View {
             revealKey = false
         }
         .onChange(of: config.baseURL) {
+            testTask?.cancel()
             connectionState = .idle
             catalog.reconcileActiveSelectionIfNeeded()
         }
         .onChange(of: config.wireProtocol) {
+            testTask?.cancel()
             connectionState = .idle
         }
         .onChange(of: apiKeyInput) {
+            testTask?.cancel()
             if connectionState != .idle {
                 connectionState = .idle
             }
@@ -1165,7 +1177,12 @@ struct AICustomProviderDetailView: View {
         guard !trimmed.isEmpty else { return }
         ensureMaterialized()
         let keySlot = storageKey
-        AIKeychain.save(apiKey: trimmed, for: keySlot)
+        testTask?.cancel()
+        guard AIKeychain.save(apiKey: trimmed, for: keySlot) else {
+            justSaved = false
+            connectionState = .failure("无法将密钥保存到钥匙串")
+            return
+        }
         catalog.markKeyUpdated(for: keySlot, hasKey: true)
         savedKey = trimmed
         apiKeyInput = trimmed
@@ -1203,37 +1220,7 @@ struct AICustomProviderDetailView: View {
     private func runConnectionTest() {
         guard hasValidBaseURL else { return }
         testTask?.cancel()
-        connectionState = .testing
-        let targetProvider = provider
-        let targetEndpoint = endpoint
-        let key = effectiveKey
-        testTask = Task {
-            do {
-                if catalog.allModels(for: targetProvider, endpoint: targetEndpoint).isEmpty {
-                    await catalog.refresh(provider: targetProvider, endpoint: targetEndpoint, apiKey: key)
-                }
-                guard let targetModel = catalog.currentModel(
-                    for: targetProvider,
-                    selectedID: settings.aiModelID,
-                    endpoint: targetEndpoint
-                )?.id ?? catalog.allModels(for: targetProvider, endpoint: targetEndpoint).first?.id else {
-                    throw AIClientError.invalidResponse
-                }
-                _ = try await AIClient.shared.testConnection(
-                    provider: targetProvider,
-                    endpoint: targetEndpoint,
-                    apiKey: key,
-                    model: targetModel
-                )
-                guard !Task.isCancelled else { return }
-                connectionState = .success
-            } catch is CancellationError {
-                connectionState = .idle
-            } catch {
-                guard !Task.isCancelled else { return }
-                connectionState = .failure(error.localizedDescription)
-            }
-        }
+        testTask = AIConnectionState.test(provider: provider, endpoint: endpoint, key: effectiveKey, state: $connectionState)
     }
 }
 

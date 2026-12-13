@@ -73,8 +73,7 @@ final class AIConfigSync {
         guard started else { return }
         let settings = Settings.shared
         guard !settings.isApplyingCloudSync else { return }
-        pendingProviderPushes[id]?.cancel()
-        pendingProviderPushes.removeValue(forKey: id)
+        pendingProviderPushes.removeValue(forKey: id)?.cancel()
 
         let context = ModelContainer.library.mainContext
         let timestamp = settings.aiProviderUpdatedAt[id] ?? .now
@@ -84,11 +83,7 @@ final class AIConfigSync {
             }
         }
 
-        let target = fetchUniqueProviderRecord(id: id, in: context) ?? {
-            let record = AIProviderRecord(id: id)
-            context.insert(record)
-            return record
-        }()
+        let target = providerRecord(id: id, in: context)
 
         if let custom = settings.aiCustomProviders.first(where: { $0.id == id }) {
             target.isCustom = true
@@ -118,8 +113,7 @@ final class AIConfigSync {
         guard started else { return }
         let settings = Settings.shared
         guard !settings.isApplyingCloudSync else { return }
-        pendingProviderPushes[id]?.cancel()
-        pendingProviderPushes.removeValue(forKey: id)
+        pendingProviderPushes.removeValue(forKey: id)?.cancel()
 
         let context = ModelContainer.library.mainContext
         let timestamp = Date.now
@@ -127,11 +121,7 @@ final class AIConfigSync {
             settings.aiProviderUpdatedAt[id] = timestamp
         }
 
-        let target = fetchUniqueProviderRecord(id: id, in: context) ?? {
-            let record = AIProviderRecord(id: id)
-            context.insert(record)
-            return record
-        }()
+        let target = providerRecord(id: id, in: context)
         target.isCustom = true
         target.isDeleted = true
         target.name = ""
@@ -173,6 +163,7 @@ final class AIConfigSync {
             guard !record.id.isEmpty else { continue }
             let localUpdatedAt = settings.aiProviderUpdatedAt[record.id] ?? .distantPast
             guard record.updatedAt > localUpdatedAt else { continue }
+            pendingProviderPushes.removeValue(forKey: record.id)?.cancel()
 
             if record.isCustom, record.isDeleted {
                 deletedCustomIDs.append(record.id)
@@ -244,10 +235,10 @@ final class AIConfigSync {
 
     private func syncOnLaunch() {
         pullAndMerge()
-        seedMissingRecordsFromLocal()
+        pushMissingOrNewerLocalRecords()
     }
 
-    private func seedMissingRecordsFromLocal() {
+    private func pushMissingOrNewerLocalRecords() {
         let context = ModelContainer.library.mainContext
         let settings = Settings.shared
         let seedTimestamp = Self.settingsFileTimestamp()
@@ -270,10 +261,12 @@ final class AIConfigSync {
             pushSettings()
         }
 
-        let existingRecords = (try? context.fetch(FetchDescriptor<AIProviderRecord>())) ?? []
-        let existingIDs = Set(existingRecords.map(\.id))
+        guard let existingRecords = try? context.fetch(FetchDescriptor<AIProviderRecord>()) else { return }
+        let existing = Dictionary(existingRecords.map { ($0.id, $0.updatedAt) }, uniquingKeysWith: max)
 
-        for custom in settings.aiCustomProviders where !existingIDs.contains(custom.id) {
+        for custom in settings.aiCustomProviders {
+            if let remote = existing[custom.id],
+               remote >= (settings.aiProviderUpdatedAt[custom.id] ?? .distantPast) { continue }
             if settings.aiProviderUpdatedAt[custom.id] == nil {
                 settings.performCloudSyncUpdate {
                     settings.aiProviderUpdatedAt[custom.id] = seedTimestamp
@@ -282,7 +275,7 @@ final class AIConfigSync {
             pushProvider(id: custom.id)
         }
 
-        for preset in AIProviderRegistry.presets where !existingIDs.contains(preset.id) {
+        for preset in AIProviderRegistry.presets where existing[preset.id] == nil {
             let hasLocalState = settings.aiProviderEndpoints[preset.id] != nil
                 || settings.aiDisabledProviderIDs.contains(preset.id)
                 || !hiddenModelsMap(for: preset.id, from: settings.aiHiddenModelIDs).isEmpty
@@ -324,14 +317,16 @@ final class AIConfigSync {
         return (winner, pruned)
     }
 
-    private func fetchUniqueProviderRecord(id: String, in context: ModelContext) -> AIProviderRecord? {
+    private func providerRecord(id: String, in context: ModelContext) -> AIProviderRecord {
         let targetID = id
         let descriptor = FetchDescriptor<AIProviderRecord>(
             predicate: #Predicate { $0.id == targetID },
             sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]
         )
         guard let matches = try? context.fetch(descriptor), let winner = matches.first else {
-            return nil
+            let record = AIProviderRecord(id: id)
+            context.insert(record)
+            return record
         }
         for duplicate in matches.dropFirst() {
             context.delete(duplicate)
