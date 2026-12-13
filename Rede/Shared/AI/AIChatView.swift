@@ -376,6 +376,7 @@ struct AIChatView: View {
                             .background(Color.primary.opacity(0.06), in: Capsule())
                         }
                         .tint(.primary)
+                        .menuOrder(.fixed)
                         .fixedSize(horizontal: true, vertical: false)
                         .layoutPriority(1)
                     }

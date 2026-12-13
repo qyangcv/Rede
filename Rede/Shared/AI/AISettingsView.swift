@@ -336,7 +336,7 @@ struct AIPresetProviderDetailView: View {
         let hasFilter = !modelFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
         return HStack(spacing: 8) {
-            Text(allModels.isEmpty ? "模型" : "模型（\(visibleTotal)/\(allModels.count)")
+            Text(allModels.isEmpty ? "模型" : "模型（\(visibleTotal)/\(allModels.count)）")
                 .font(AISettingsTypography.metaMedium)
                 .foregroundStyle(.secondary)
 
@@ -1048,7 +1048,7 @@ struct AICustomProviderDetailView: View {
         let hasFilter = !modelFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
         return HStack(spacing: 8) {
-            Text(allModels.isEmpty ? "模型" : "模型（\(visibleTotal)/\(allModels.count)")
+            Text(allModels.isEmpty ? "模型" : "模型（\(visibleTotal)/\(allModels.count)）")
                 .font(AISettingsTypography.metaMedium)
                 .foregroundStyle(.secondary)
 
@@ -1678,7 +1678,8 @@ private struct AIModelToggleRow: View {
                     Text(model.name)
                         .font(AISettingsTypography.item)
                         .foregroundStyle(isVisible ? .primary : .secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
                 }
                 .contentShape(.rect)
             }
@@ -1710,7 +1711,11 @@ private struct AIModelToggleRow: View {
                         .background(Color.primary.opacity(0.055), in: Capsule())
                 }
             }
+            .fixedSize()
         }
+        #if os(macOS)
+        .padding(.vertical, 4)
+        #endif
         .frame(minHeight: AISettingsTypography.modelRowMinHeight)
     }
 }
