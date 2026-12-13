@@ -36,7 +36,7 @@ struct AIComposerTextView: NSViewRepresentable {
         textView.drawsBackground = false
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
-        textView.font = .systemFont(ofSize: fontSize)
+        textView.font = AIFont.nsFont(size: fontSize)
         textView.textColor = .labelColor
         textView.insertionPointColor = .controlAccentColor
         textView.textContainerInset = NSSize(width: 0, height: 2)
@@ -83,7 +83,7 @@ struct AIComposerTextView: NSViewRepresentable {
         }
 
         if abs((textView.font?.pointSize ?? 0) - fontSize) > 0.1 {
-            textView.font = .systemFont(ofSize: fontSize)
+            textView.font = AIFont.nsFont(size: fontSize)
             textView.needsDisplay = true
             needsHeightUpdate = true
         }
