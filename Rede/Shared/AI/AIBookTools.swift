@@ -1,5 +1,28 @@
 import Foundation
-import OpenAI
+
+nonisolated enum AIJSONValue: Sendable, Hashable {
+    case string(String)
+    case int(Int)
+    case bool(Bool)
+    case array([AIJSONValue])
+    case object([String: AIJSONValue])
+
+    var rawValue: Any {
+        switch self {
+        case .string(let value): value
+        case .int(let value): value
+        case .bool(let value): value
+        case .array(let list): list.map(\.rawValue)
+        case .object(let dict): dict.mapValues(\.rawValue)
+        }
+    }
+}
+
+nonisolated struct AIToolDefinition: Sendable, Hashable {
+    let name: String
+    let description: String
+    let parameters: AIJSONValue
+}
 
 struct AIBookSnapshot: Sendable {
     struct TOCEntry: Sendable {
@@ -137,66 +160,91 @@ actor AIBookToolbox {
         return blocks.joined(separator: "\n\n")
     }
 
-    static var toolDefinitions: [Tool] {
-        [
-            .functionTool(FunctionTool(
-                name: "get_toc",
-                description: "获取书籍目录（含层次深度 depth、物理章节索引 chapterIndex、起始字符偏移 offset、章节字数 length 及总物理章节数 totalSpineChapters）。无目录时按物理章节返回。",
-                parameters: .schema(
-                    .type(.object),
-                    .properties([
-                        "offset": .schema(.type(.integer), .description("起始目录项索引，默认 0")),
-                        "limit": .schema(.type(.integer), .description("返回条目数上限，默认 200，最大 1000")),
+    static let toolDefinitions: [AIToolDefinition] = [
+        AIToolDefinition(
+            name: "get_toc",
+            description: "获取书籍目录（含层次深度 depth、物理章节索引 chapterIndex、起始字符偏移 offset、章节字数 length 及总物理章节数 totalSpineChapters）。无目录时按物理章节返回。",
+            parameters: .object([
+                "type": .string("object"),
+                "properties": .object([
+                    "offset": .object([
+                        "type": .string("integer"),
+                        "description": .string("起始目录项索引，默认 0"),
                     ]),
-                    .additionalProperties(.boolean(false))
-                ),
-                strict: false
-            )),
-            .functionTool(FunctionTool(
-                name: "read_chapter",
-                description: "按物理章节索引与字符偏移读取原书正文。配合 get_toc 或 search_book 返回的 chapterIndex 和 offset 使用。",
-                parameters: .schema(
-                    .type(.object),
-                    .properties([
-                        "chapterIndex": .schema(.type(.integer), .description("物理章节索引（从 0 开始）")),
-                        "offset": .schema(.type(.integer), .description("章节内起始字符偏移，默认 0")),
-                        "length": .schema(.type(.integer), .description("读取字符数，默认 8000，最大 50000")),
+                    "limit": .object([
+                        "type": .string("integer"),
+                        "description": .string("返回条目数上限，默认 200，最大 1000"),
                     ]),
-                    .required(["chapterIndex"]),
-                    .additionalProperties(.boolean(false))
-                ),
-                strict: false
-            )),
-            .functionTool(FunctionTool(
-                name: "search_book",
-                description: "在全书正文中检索关键词，返回命中总数及各命中位置的 chapterIndex、offset 和上下文片段。",
-                parameters: .schema(
-                    .type(.object),
-                    .properties([
-                        "query": .schema(.type(.string), .description("要检索的关键词")),
-                        "offset": .schema(.type(.integer), .description("分页起始位置，默认 0")),
-                        "limit": .schema(.type(.integer), .description("返回命中条数上限，默认 30，最大 200")),
+                ]),
+                "additionalProperties": .bool(false),
+            ])
+        ),
+        AIToolDefinition(
+            name: "read_chapter",
+            description: "按物理章节索引与字符偏移读取原书正文。配合 get_toc 或 search_book 返回的 chapterIndex 和 offset 使用。",
+            parameters: .object([
+                "type": .string("object"),
+                "properties": .object([
+                    "chapterIndex": .object([
+                        "type": .string("integer"),
+                        "description": .string("物理章节索引（从 0 开始）"),
                     ]),
-                    .required(["query"]),
-                    .additionalProperties(.boolean(false))
-                ),
-                strict: false
-            )),
-            .functionTool(FunctionTool(
-                name: "get_annotations",
-                description: "获取用户在本书中的高亮、笔记和书签。",
-                parameters: .schema(
-                    .type(.object),
-                    .properties([
-                        "chapterIndex": .schema(.type(.integer), .description("可选，仅返回指定物理章节的标注")),
-                        "kind": .schema(.type(.string), .enumValues(["highlight", "bookmark"]), .description("可选，按类型过滤")),
+                    "offset": .object([
+                        "type": .string("integer"),
+                        "description": .string("章节内起始字符偏移，默认 0"),
                     ]),
-                    .additionalProperties(.boolean(false))
-                ),
-                strict: false
-            )),
-        ]
-    }
+                    "length": .object([
+                        "type": .string("integer"),
+                        "description": .string("读取字符数，默认 8000，最大 50000"),
+                    ]),
+                ]),
+                "required": .array([.string("chapterIndex")]),
+                "additionalProperties": .bool(false),
+            ])
+        ),
+        AIToolDefinition(
+            name: "search_book",
+            description: "在全书正文中检索关键词，返回命中总数及各命中位置的 chapterIndex、offset 和上下文片段。",
+            parameters: .object([
+                "type": .string("object"),
+                "properties": .object([
+                    "query": .object([
+                        "type": .string("string"),
+                        "description": .string("要检索的关键词"),
+                    ]),
+                    "offset": .object([
+                        "type": .string("integer"),
+                        "description": .string("分页起始位置，默认 0"),
+                    ]),
+                    "limit": .object([
+                        "type": .string("integer"),
+                        "description": .string("返回命中条数上限，默认 30，最大 200"),
+                    ]),
+                ]),
+                "required": .array([.string("query")]),
+                "additionalProperties": .bool(false),
+            ])
+        ),
+        AIToolDefinition(
+            name: "get_annotations",
+            description: "获取用户在本书中的高亮、笔记和书签。",
+            parameters: .object([
+                "type": .string("object"),
+                "properties": .object([
+                    "chapterIndex": .object([
+                        "type": .string("integer"),
+                        "description": .string("可选，仅返回指定物理章节的标注"),
+                    ]),
+                    "kind": .object([
+                        "type": .string("string"),
+                        "enum": .array([.string("highlight"), .string("bookmark")]),
+                        "description": .string("可选，按类型过滤"),
+                    ]),
+                ]),
+                "additionalProperties": .bool(false),
+            ])
+        ),
+    ]
 
     static func statusLabel(for name: String, arguments: String) -> String {
         let args = parseJSON(arguments)

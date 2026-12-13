@@ -18,11 +18,12 @@ struct AIChatView: View {
     @Bindable private var settings = Settings.shared
     @State private var inputText = ""
     @State private var showModelPicker = false
-    @State private var showEffortPicker = false
+    @State private var modelSearch = ""
     @State private var isPinnedToBottom = true
     @State private var isUserScrolling = false
     @State private var lastScrollMetrics = ScrollMetrics(offsetY: 0, maxOffsetY: 0)
     #if os(macOS)
+    @State private var showEffortPicker = false
     @State private var inputHeight: CGFloat = 36
     @State private var isInputFocused = false
     @State private var focusTrigger = 0
@@ -32,24 +33,39 @@ struct AIChatView: View {
 
     private var catalog: AIModelCatalog { AIModelCatalog.shared }
 
-    private var provider: AIProviderProfile {
-        AIProviderProfile.profile(id: settings.aiProviderID)
+    private var modelGroups: [AIModelGroup] {
+        catalog.configuredModelGroups()
     }
 
-    private var availableModels: [AIModelOption] {
-        catalog.models(for: provider)
+    private var totalVisibleModels: Int {
+        modelGroups.reduce(0) { $0 + $1.models.count }
+    }
+
+    private var activeSelection: (provider: any AIProvider, endpoint: AIProviderEndpoint, model: AIModelOption)? {
+        catalog.activeSelection()
     }
 
     private var currentModel: AIModelOption? {
-        catalog.currentModel(for: provider, selectedID: settings.aiModelID)
+        activeSelection?.model
     }
 
     private var activeEffort: AIReasoningEffort? {
         currentModel?.resolvedEffort(settings.aiReasoningEffort)
     }
 
-    private var hasAPIKey: Bool {
-        !(AIKeychain.apiKey(for: provider.id)?.isEmpty ?? true)
+    private var hasConfiguredProvider: Bool {
+        catalog.hasAnyActiveProvider()
+    }
+
+    private var modelTriggerTitle: String {
+        guard let selection = activeSelection else { return "选择模型" }
+        let duplicateCount = modelGroups.filter { group in
+            group.models.contains { $0.id == selection.model.id }
+        }.count
+        if duplicateCount > 1 {
+            return "\(selection.model.name) · \(selection.provider.name)"
+        }
+        return selection.model.name
     }
 
     private var canSubmit: Bool {
@@ -57,19 +73,6 @@ struct AIChatView: View {
     }
 
     #if os(iOS)
-    private var modelSelection: Binding<String> {
-        Binding(
-            get: { currentModel?.id ?? settings.aiModelID },
-            set: { id in
-                settings.aiModelID = id
-                if let model = availableModels.first(where: { $0.id == id }),
-                   let resolved = model.resolvedEffort(settings.aiReasoningEffort) {
-                    settings.aiReasoningEffort = resolved
-                }
-            }
-        )
-    }
-
     private func effortSelection(active: AIReasoningEffort) -> Binding<AIReasoningEffort> {
         Binding(
             get: { active },
@@ -79,12 +82,7 @@ struct AIChatView: View {
     #endif
 
     private var messageFontSize: CGFloat {
-        let bookSize = 16 * CGFloat(settings.readerStyle.fontScale) / 100
-        #if os(macOS)
-        return min(max((bookSize * 0.78).rounded(), 14), 18)
-        #else
-        return min(max((bookSize * 0.85).rounded(), 15), 19)
-        #endif
+        settings.aiFontSize.resolvedSize(fontScale: settings.readerStyle.fontScale)
     }
 
     var body: some View {
@@ -109,8 +107,20 @@ struct AIChatView: View {
             }
         }
         #else
+        .onAppear {
+            if hasConfiguredProvider, ai.messages.isEmpty || ai.pendingQuote != nil {
+                inputFocused = true
+            }
+        }
+        .onChange(of: ai.pendingQuote != nil) { _, hasQuote in
+            if hasQuote {
+                inputFocused = true
+            }
+        }
         .onChange(of: ai.currentConversation?.id) {
-            dismissInputFocus()
+            if !ai.messages.isEmpty {
+                dismissInputFocus()
+            }
         }
         #endif
     }
@@ -196,8 +206,8 @@ struct AIChatView: View {
             Text("聊聊这本书")
                 .font(.system(size: messageFontSize, weight: .medium))
                 .foregroundStyle(.secondary)
-            if !hasAPIKey, let onOpenSettings {
-                Button("配置 API Key", action: onOpenSettings)
+            if !hasConfiguredProvider, let onOpenSettings {
+                Button("配置提供商", action: onOpenSettings)
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                     .padding(.top, 4)
@@ -219,7 +229,7 @@ struct AIChatView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                     Spacer()
-                    if !hasAPIKey, let onOpenSettings {
+                    if !hasConfiguredProvider, let onOpenSettings {
                         Button("去设置", action: onOpenSettings)
                             .font(.system(size: 12, weight: .medium))
                     }
@@ -280,9 +290,9 @@ struct AIChatView: View {
 
                 HStack(alignment: .center, spacing: 6) {
                     #if os(macOS)
-                    if !availableModels.isEmpty {
+                    if !modelGroups.isEmpty {
                         AIPopoverTrigger(
-                            title: currentModel?.name ?? "选择模型",
+                            title: modelTriggerTitle,
                             isPresented: showModelPicker,
                             openDirection: .top
                         ) {
@@ -291,6 +301,11 @@ struct AIChatView: View {
                         }
                         .popover(isPresented: $showModelPicker, arrowEdge: .bottom) {
                             modelPopover
+                        }
+                        .onChange(of: showModelPicker) { _, presented in
+                            if !presented {
+                                modelSearch = ""
+                            }
                         }
                     }
 
@@ -309,28 +324,33 @@ struct AIChatView: View {
                         }
                     }
                     #else
-                    if !availableModels.isEmpty {
-                        Menu {
-                            Picker("模型", selection: modelSelection) {
-                                ForEach(availableModels) { model in
-                                    Text(model.name).tag(model.id)
-                                }
-                            }
+                    if !modelGroups.isEmpty {
+                        Button {
+                            dismissInputFocus()
+                            showModelPicker = true
                         } label: {
                             HStack(spacing: 4) {
-                                Text(currentModel?.name ?? "选择模型")
-                                    .font(.system(size: 13.5, weight: .medium))
+                                Text(modelTriggerTitle)
+                                    .font(.footnote.weight(.medium))
                                     .lineLimit(1)
                                 Image(systemName: "chevron.up.chevron.down")
-                                    .font(.system(size: 10, weight: .semibold))
+                                    .font(.caption2.weight(.semibold))
                                     .foregroundStyle(.secondary)
                             }
                             .foregroundStyle(.primary)
-                            .padding(.horizontal, 10)
-                            .frame(height: 30)
+                            .padding(.horizontal, 11)
+                            .frame(height: sendButtonSize)
                             .background(Color.primary.opacity(0.06), in: Capsule())
                         }
-                        .tint(.primary)
+                        .buttonStyle(.plain)
+                        .sheet(isPresented: $showModelPicker) {
+                            modelPickerSheet
+                        }
+                        .onChange(of: showModelPicker) { _, presented in
+                            if !presented {
+                                modelSearch = ""
+                            }
+                        }
                     }
 
                     if let currentModel, currentModel.supportsReasoningSelection, let effort = activeEffort {
@@ -340,20 +360,22 @@ struct AIChatView: View {
                                     Text(option.label).tag(option)
                                 }
                             }
+                            .pickerStyle(.inline)
+                            .labelsVisibility(.visible)
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "brain")
-                                    .font(.system(size: 12.5, weight: .medium))
+                                    .font(.footnote.weight(.medium))
                                 Text(effort.label)
-                                    .font(.system(size: 13.5, weight: .medium))
+                                    .font(.footnote.weight(.medium))
                                     .lineLimit(1)
                                 Image(systemName: "chevron.up.chevron.down")
-                                    .font(.system(size: 10, weight: .semibold))
+                                    .font(.caption2.weight(.semibold))
                                     .foregroundStyle(.secondary)
                             }
                             .foregroundStyle(.primary)
-                            .padding(.horizontal, 10)
-                            .frame(height: 30)
+                            .padding(.horizontal, 11)
+                            .frame(height: sendButtonSize)
                             .background(Color.primary.opacity(0.06), in: Capsule())
                         }
                         .tint(.primary)
@@ -439,29 +461,90 @@ struct AIChatView: View {
         }
     }
 
+    private var filteredModelGroups: [AIModelGroup] {
+        let query = modelSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return modelGroups }
+        return modelGroups.compactMap { group in
+            let matchesProvider = group.provider.name.localizedCaseInsensitiveContains(query)
+            let models = matchesProvider ? group.models : group.models.filter {
+                $0.name.localizedCaseInsensitiveContains(query) || $0.id.localizedCaseInsensitiveContains(query)
+            }
+            guard !models.isEmpty else { return nil }
+            return AIModelGroup(provider: group.provider, endpoint: group.endpoint, models: models)
+        }
+    }
+
+    #if os(macOS)
     private var modelPopover: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(availableModels) { model in
-                AIPopoverOptionRow(
-                    title: model.name,
-                    subtitle: model.contextWindowDisplay,
-                    selected: settings.aiModelID == model.id,
-                    onSelect: {
-                        settings.aiModelID = model.id
-                        if let resolved = model.resolvedEffort(settings.aiReasoningEffort) {
-                            settings.aiReasoningEffort = resolved
+        let groups = filteredModelGroups
+        let showGroupHeaders = modelGroups.count > 1
+        return VStack(alignment: .leading, spacing: 6) {
+            if totalVisibleModels > 10 {
+                TextField("搜索模型…", text: $modelSearch)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .padding(.horizontal, 2)
+            }
+
+            if groups.isEmpty {
+                Text("未找到匹配的模型")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 14)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                            if showGroupHeaders {
+                                if index > 0 {
+                                    Rectangle()
+                                        .fill(Color.primary.opacity(0.07))
+                                        .frame(height: 1)
+                                        .padding(.vertical, 4)
+                                        .padding(.horizontal, 6)
+                                }
+                                Text(group.provider.name)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 8)
+                                    .padding(.top, index == 0 ? 2 : 0)
+                                    .padding(.bottom, 2)
+                            }
+
+                            ForEach(group.models) { model in
+                                let isSelected = activeSelection?.provider.id == group.provider.id
+                                    && activeSelection?.model.id == model.id
+                                AIPopoverOptionRow(
+                                    title: model.name,
+                                    subtitle: model.contextWindowDisplay,
+                                    showReasoningIcon: model.supportsReasoningSelection,
+                                    selected: isSelected,
+                                    onSelect: {
+                                        catalog.select(providerID: group.provider.id, modelID: model.id)
+                                        showModelPicker = false
+                                    }
+                                )
+                            }
                         }
-                        showModelPicker = false
                     }
-                )
+                }
+                .frame(maxHeight: 320)
             }
         }
         .padding(6)
-        .frame(minWidth: 210)
+        .frame(minWidth: 230, maxWidth: 280)
     }
 
     private func effortPopover(for model: AIModelOption, active: AIReasoningEffort) -> some View {
         VStack(alignment: .leading, spacing: 2) {
+            Text("思考强度")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.top, 2)
+                .padding(.bottom, 2)
+
             ForEach(model.reasoningEfforts) { option in
                 AIPopoverOptionRow(
                     title: option.label,
@@ -476,6 +559,77 @@ struct AIChatView: View {
         .padding(6)
         .frame(minWidth: 128)
     }
+    #else
+    private var modelPickerSheet: some View {
+        let groups = filteredModelGroups
+        let showGroupHeaders = modelGroups.count > 1
+        return NavigationStack {
+            Group {
+                if groups.isEmpty {
+                    ContentUnavailableView.search(text: modelSearch)
+                } else {
+                    List {
+                        ForEach(groups) { group in
+                            Section {
+                                ForEach(group.models) { model in
+                                    let isSelected = activeSelection?.provider.id == group.provider.id
+                                        && activeSelection?.model.id == model.id
+                                    Button {
+                                        catalog.select(providerID: group.provider.id, modelID: model.id)
+                                        showModelPicker = false
+                                    } label: {
+                                        HStack(spacing: 8) {
+                                            Image(systemName: "checkmark")
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(Color.accentColor)
+                                                .frame(width: 16)
+                                                .opacity(isSelected ? 1 : 0)
+
+                                            Text(model.name)
+                                                .font(.body)
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(1)
+
+                                            Spacer(minLength: 8)
+
+                                            if model.supportsReasoningSelection {
+                                                Image(systemName: "brain")
+                                                    .font(.caption)
+                                                    .foregroundStyle(.secondary)
+                                            }
+
+                                            if let window = model.contextWindowDisplay {
+                                                Text(window)
+                                                    .font(.caption)
+                                                    .monospacedDigit()
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                        }
+                                        .contentShape(.rect)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            } header: {
+                                if showGroupHeaders {
+                                    Text(group.provider.name)
+                                }
+                            }
+                        }
+                    }
+                    .listStyle(.insetGrouped)
+                }
+            }
+            .navigationTitle("选择模型")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { showModelPicker = false }
+                }
+            }
+            .modifier(AIModelSearchModifier(text: $modelSearch, enabled: totalVisibleModels > 10))
+        }
+    }
+    #endif
 
     private func dismissInputFocus() {
         #if os(macOS)
@@ -509,6 +663,25 @@ private struct ScrollMetrics: Equatable {
         max(0, maxOffsetY - offsetY)
     }
 }
+
+#if os(iOS)
+private struct AIModelSearchModifier: ViewModifier {
+    @Binding var text: String
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.searchable(
+                text: $text,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "搜索模型…"
+            )
+        } else {
+            content
+        }
+    }
+}
+#endif
 
 private struct AIMessageRow: View {
     let message: AIMessage

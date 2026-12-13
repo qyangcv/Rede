@@ -8,6 +8,7 @@ struct RedeApp: App {
 
     init() {
         SyncMonitor.shared.start()
+        AIConfigSync.shared.start()
     }
 
     var body: some Scene {

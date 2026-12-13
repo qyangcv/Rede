@@ -26,7 +26,8 @@ enum CloudSync {
 enum LibrarySchema {
     static let models: [any PersistentModel.Type] = [Book.self, BookFile.self, BookCategory.self,
                                                   Annotation.self, ReadingSpan.self,
-                                                  AIConversation.self, AIMessage.self]
+                                                  AIConversation.self, AIMessage.self,
+                                                  AISyncedSettings.self, AIProviderRecord.self]
 }
 
 @Model

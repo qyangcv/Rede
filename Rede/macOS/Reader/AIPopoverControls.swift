@@ -62,6 +62,7 @@ struct AIPopoverTrigger: View {
 struct AIPopoverOptionRow: View {
     let title: String
     var subtitle: String? = nil
+    var showReasoningIcon: Bool = false
     let selected: Bool
     let onSelect: () -> Void
     var onDelete: (() -> Void)? = nil
@@ -85,10 +86,18 @@ struct AIPopoverOptionRow: View {
 
                     Spacer(minLength: 8)
 
+                    if showReasoningIcon {
+                        Image(systemName: "brain")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.tertiary)
+                    }
+
                     if let subtitle, !subtitle.isEmpty {
                         Text(subtitle)
                             .font(.system(size: 11))
                             .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .fixedSize()
                     }
                 }
                 .contentShape(.rect)

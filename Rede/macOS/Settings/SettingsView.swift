@@ -17,7 +17,7 @@ struct SettingsView: View {
             }
             Tab("AI", systemImage: AIIcon.systemImage) {
                 AISettingsPane()
-                    .frame(width: 480, height: 380)
+                    .frame(width: 600, height: 460)
             }
             Tab("更新", systemImage: "arrow.trianglehead.2.clockwise") {
                 UpdatePane()

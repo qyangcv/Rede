@@ -7,7 +7,9 @@ struct AIPanel: View {
     let onJumpToQuote: (AIQuoteAnchor) -> Void
 
     @Environment(\.openSettings) private var openSettings
+    @Bindable private var settings = Settings.shared
     @State private var showConversations = false
+    @State private var hoveringMore = false
 
     private var isFreshConversation: Bool {
         ai.currentConversation == nil && ai.messages.isEmpty && !ai.draft.isStreaming
@@ -56,6 +58,39 @@ struct AIPanel: View {
                 showConversations = false
                 ai.startNewConversation()
             }
+
+            Menu {
+                Picker("字号", selection: $settings.aiFontSize) {
+                    ForEach(AIFontSize.allCases) { option in
+                        Text(option.name).tag(option)
+                    }
+                }
+                .pickerStyle(.inline)
+
+                Divider()
+
+                Button {
+                    openSettings()
+                } label: {
+                    Label("AI 设置…", systemImage: "slider.horizontal.3")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(hoveringMore ? .primary : .secondary)
+                    .frame(width: 28, height: 28)
+                    .background(
+                        hoveringMore ? Color.primary.opacity(0.07) : .clear,
+                        in: RoundedRectangle(cornerRadius: 7)
+                    )
+                    .contentShape(.rect)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .onHover { hoveringMore = $0 }
+            .animation(.easeOut(duration: 0.12), value: hoveringMore)
+            .help("更多设置")
         }
         .padding(.horizontal, 7)
         .padding(.top, 4)
@@ -83,6 +118,7 @@ struct AIPanel: View {
                             let label = conversation.title.isEmpty ? "新对话" : conversation.title
                             AIPopoverOptionRow(
                                 title: label,
+                                subtitle: conversation.updatedAt.formatted(.relative(presentation: .named)),
                                 selected: ai.currentConversation?.id == conversation.id,
                                 onSelect: {
                                     ai.selectConversation(conversation)
@@ -99,7 +135,7 @@ struct AIPanel: View {
             }
         }
         .padding(6)
-        .frame(width: 240)
+        .frame(width: 260)
     }
 
     private var currentTitle: String {

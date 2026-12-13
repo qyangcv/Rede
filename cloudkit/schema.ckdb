@@ -63,6 +63,66 @@ DEFINE SCHEMA
         GRANT READ TO "_world"
     );
 
+    RECORD TYPE CD_AIProviderRecord (
+        CD_baseURL                  STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_baseURL_ckAsset          ASSET,
+        CD_customModelsJSON         STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_customModelsJSON_ckAsset ASSET,
+        CD_endpointID               STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_endpointID_ckAsset       ASSET,
+        CD_entityName               STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_hiddenModelsJSON         STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_hiddenModelsJSON_ckAsset ASSET,
+        CD_id                       STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_id_ckAsset               ASSET,
+        CD_isCustom                 INT64 QUERYABLE SORTABLE,
+        CD_isDeleted                INT64 QUERYABLE SORTABLE,
+        CD_isEnabled                INT64 QUERYABLE SORTABLE,
+        CD_moveReceipt              BYTES QUERYABLE SORTABLE,
+        CD_moveReceipt_ckAsset      ASSET,
+        CD_name                     STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_name_ckAsset             ASSET,
+        CD_updatedAt                TIMESTAMP QUERYABLE SORTABLE,
+        CD_wireProtocolRaw          STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_wireProtocolRaw_ckAsset  ASSET,
+        "___createTime"             TIMESTAMP,
+        "___createdBy"              REFERENCE,
+        "___etag"                   STRING,
+        "___modTime"                TIMESTAMP,
+        "___modifiedBy"             REFERENCE,
+        "___recordID"               REFERENCE,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE CD_AISyncedSettings (
+        CD_aiEnabled                    INT64 QUERYABLE SORTABLE,
+        CD_aiFontSizeRaw                STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_aiFontSizeRaw_ckAsset        ASSET,
+        CD_aiModelID                    STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_aiModelID_ckAsset            ASSET,
+        CD_aiProviderID                 STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_aiProviderID_ckAsset         ASSET,
+        CD_aiReasoningEffortRaw         STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_aiReasoningEffortRaw_ckAsset ASSET,
+        CD_entityName                   STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_id                           STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_id_ckAsset                   ASSET,
+        CD_moveReceipt                  BYTES QUERYABLE SORTABLE,
+        CD_moveReceipt_ckAsset          ASSET,
+        CD_updatedAt                    TIMESTAMP QUERYABLE SORTABLE,
+        "___createTime"                 TIMESTAMP,
+        "___createdBy"                  REFERENCE,
+        "___etag"                       STRING,
+        "___modTime"                    TIMESTAMP,
+        "___modifiedBy"                 REFERENCE,
+        "___recordID"                   REFERENCE,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
     RECORD TYPE CD_Annotation (
         CD_bookID              STRING QUERYABLE SEARCHABLE SORTABLE,
         CD_bookID_ckAsset      ASSET,

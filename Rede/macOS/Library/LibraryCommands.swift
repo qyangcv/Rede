@@ -29,7 +29,7 @@ private struct LibraryCategoryMenu: View {
     var body: some View {
         Menu("设置分类", systemImage: "folder") {
             if let context, !context.categories.isEmpty {
-                ForEach(context.categories) { category in
+                ForEach(context.categories, id: \.id) { category in
                     Toggle(category.name, isOn: Binding(
                         get: { context.selection.commonID == category.id },
                         set: { context.assign($0 ? category : nil) }

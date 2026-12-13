@@ -36,7 +36,7 @@ final class AISession {
     private var streamTask: Task<Void, Never>?
     private let client: any AIStreamingClient
 
-    init(client: any AIStreamingClient = ResponsesAPIClient.shared) {
+    init(client: any AIStreamingClient = AIClient.shared) {
         self.client = client
     }
 
@@ -121,14 +121,39 @@ final class AISession {
         guard !text.isEmpty, let store, let toolbox else { return }
 
         let settings = Settings.shared
-        let provider = AIProviderProfile.profile(id: settings.aiProviderID)
-        guard let apiKey = AIKeychain.apiKey(for: provider.id), !apiKey.isEmpty else {
-            errorMessage = "请先在设置中配置 \(provider.name) API Key"
+        let catalog = AIModelCatalog.shared
+        let resolvedProvider: any AIProvider
+        let resolvedEndpoint: AIProviderEndpoint
+        let modelOption: AIModelOption
+
+        if let active = catalog.activeSelection() {
+            resolvedProvider = active.provider
+            resolvedEndpoint = active.endpoint
+            modelOption = active.model
+            if settings.aiProviderID != resolvedProvider.id {
+                settings.aiProviderID = resolvedProvider.id
+            }
+            if settings.aiModelID != modelOption.id {
+                settings.aiModelID = modelOption.id
+            }
+        } else {
+            if !catalog.hasAnyConfiguredProvider() {
+                let fallbackProvider = AIProviderRegistry.provider(id: settings.aiProviderID)
+                errorMessage = fallbackProvider.isCustom
+                    ? "请先在设置中配置自定义提供商的 Base URL"
+                    : "请先在设置中配置 \(fallbackProvider.name) API Key"
+            } else if !catalog.hasAnyActiveProvider() {
+                errorMessage = "请先在设置中启用至少一个提供商"
+            } else {
+                errorMessage = "尚未勾选或获取到可用模型，请在设置中配置模型"
+            }
             return
         }
 
-        guard let modelOption = AIModelCatalog.shared.currentModel(for: provider, selectedID: settings.aiModelID) else {
-            errorMessage = "尚未获取到可用模型，请在设置中点击刷新模型"
+        let storageKey = resolvedProvider.storageKey(for: resolvedEndpoint)
+        let apiKey = AIKeychain.apiKey(for: storageKey) ?? ""
+        if resolvedProvider.requiresAPIKey, apiKey.isEmpty {
+            errorMessage = "请先在设置中配置 \(resolvedProvider.name) API Key"
             return
         }
 
@@ -177,7 +202,8 @@ final class AISession {
                 quote: quote,
                 snapshot: snapshot,
                 toolbox: toolbox,
-                provider: provider,
+                provider: resolvedProvider,
+                endpoint: resolvedEndpoint,
                 apiKey: apiKey,
                 model: model,
                 effort: effort,
@@ -193,7 +219,8 @@ final class AISession {
         quote: AIQuoteAnchor?,
         snapshot: AIBookSnapshot,
         toolbox: AIBookToolbox,
-        provider: AIProviderProfile,
+        provider: any AIProvider,
+        endpoint: AIProviderEndpoint,
         apiKey: String,
         model: String,
         effort: AIReasoningEffort?,
@@ -225,9 +252,13 @@ final class AISession {
             for round in 0..<Self.maxToolRounds {
                 try Task.checkCancellation()
                 var roundToolCalls: [AIToolCallRequest] = []
+                var roundContent = ""
+                var roundReasoning = ""
+                var roundRawReasoningItems: [String] = []
                 let isLastRound = round == Self.maxToolRounds - 1
                 let request = AIStreamRequest(
                     provider: provider,
+                    endpoint: endpoint,
                     apiKey: apiKey,
                     model: model,
                     reasoningEffort: effort,
@@ -256,9 +287,13 @@ final class AISession {
                         try Task.checkCancellation()
                         switch event {
                         case .reasoningDelta(let delta):
+                            roundReasoning += delta
                             accumulatedReasoning += delta
                             await deltaChannel.send((delta, ""))
+                        case .reasoningItemJSON(let json):
+                            roundRawReasoningItems.append(json)
                         case .textDelta(let delta):
+                            roundContent += delta
                             accumulatedContent += delta
                             await deltaChannel.send(("", delta))
                         case .toolCall(let call):
@@ -300,9 +335,12 @@ final class AISession {
                     draft.toolStatus = AIBookToolbox.statusLabel(for: first.name, arguments: first.arguments)
                 }
 
-                for call in roundToolCalls {
-                    workingItems.append(.functionCall(call))
-                }
+                workingItems.append(.assistantToolTurn(
+                    content: roundContent,
+                    reasoning: roundReasoning,
+                    rawReasoningItems: roundRawReasoningItems,
+                    calls: roundToolCalls
+                ))
 
                 let results = await withTaskGroup(of: (Int, String, String).self) { group in
                     for (idx, call) in roundToolCalls.enumerated() {

@@ -53,13 +53,23 @@ private struct ReaderWindowContent: View {
     @State private var hoveredMarginNoteID: String?
     @State private var pendingMarginAnchor: PendingMarginAnchor?
     @State private var drawer: Drawer?
-    @State private var showAIPanel = false
-    @State private var aiPanelMounted = false
-    @State private var aiPanelWidth: CGFloat = 380
+    @State private var showAIPanel: Bool
+    @State private var aiPanelMounted: Bool
+    @State private var aiPanelWidth: CGFloat
     @State private var containerWidth: CGFloat = 0
     @State private var search = ReaderSearch()
     @State private var ai = AISession()
     @State private var annotationKind = Annotation.Kind.bookmark
+
+    init(reader: Reader, turner: any PageTurner, screenWidth: CGFloat) {
+        self.reader = reader
+        self.turner = turner
+        self.screenWidth = screenWidth
+        let initialOpen = Settings.shared.aiEnabled && Settings.shared.aiPanelOpen
+        _showAIPanel = State(initialValue: initialOpen)
+        _aiPanelMounted = State(initialValue: initialOpen)
+        _aiPanelWidth = State(initialValue: CGFloat(Settings.shared.aiPanelWidth))
+    }
 
     private var effectiveAIPanelMaxWidth: CGFloat {
         let halfScreen = screenWidth > 0 ? screenWidth * 0.5 : (NSScreen.main?.frame.width ?? 1440) * 0.5
@@ -82,8 +92,10 @@ private struct ReaderWindowContent: View {
                 .overlay(alignment: .leading) {
                     if aiPanelMounted {
                         HStack(spacing: 0) {
-                            SplitDivider(width: $aiPanelWidth, minWidth: 300, maxWidth: effectiveAIPanelMaxWidth)
-                                .zIndex(2)
+                            SplitDivider(width: $aiPanelWidth, minWidth: 300, maxWidth: effectiveAIPanelMaxWidth) { committed in
+                                settings.aiPanelWidth = Double(committed)
+                            }
+                            .zIndex(2)
 
                             AIPanel(ai: ai, onSend: { text in
                                 guard let snapshot = session.aiBookSnapshot() else { return }
@@ -134,7 +146,7 @@ private struct ReaderWindowContent: View {
         }
         .onChange(of: settings.aiEnabled) { _, enabled in
             if !enabled, showAIPanel {
-                closeAI()
+                closeAI(persist: false)
             }
         }
         .onChange(of: showAIPanel) { _, presented in
@@ -267,15 +279,9 @@ private struct ReaderWindowContent: View {
             .animation(.easeInOut(duration: 0.18), value: session.history.canGoBack || session.history.canGoForward)
             .overlay(alignment: .bottomTrailing) {
                 if settings.aiEnabled {
-                    AIToggleButton(isActive: showAIPanel) {
-                        if showAIPanel {
-                            closeAI()
-                        } else {
-                            showAI(quote: nil)
-                        }
-                    }
-                    .padding(.trailing, 8)
-                    .padding(.bottom, ReaderLayout.pageNumberBottom - 6)
+                    AIToggleButton(isActive: showAIPanel, action: toggleAI)
+                        .padding(.trailing, 8)
+                        .padding(.bottom, ReaderLayout.pageNumberBottom - 6)
                 }
             }
             .overlay(alignment: .top) {
@@ -369,6 +375,9 @@ private struct ReaderWindowContent: View {
             guard let quote = session.quoteFromHighlight(id: id) else { return }
             showAI(quote: quote)
         }
+        if showAIPanel {
+            bindAIIfNeeded()
+        }
     }
 
     private func detachReaderCallbacks() {
@@ -405,12 +414,14 @@ private struct ReaderWindowContent: View {
             canGoForward: session.history.canGoForward,
             hasTOC: !reader.toc.isEmpty,
             tocPresented: drawer == .toc,
+            aiPresented: showAIPanel,
             canBookmark: session.canBookmark,
             isBookmarked: session.isBookmarked,
             turn: turn,
             goBack: session.goBack,
             goForward: session.goForward,
             toggleTOC: { toggleDrawer(.toc) },
+            toggleAI: toggleAI,
             showSearch: showSearch,
             hasSearchHits: !search.hits.isEmpty,
             stepSearch: { step in
@@ -527,20 +538,37 @@ private struct ReaderWindowContent: View {
         search.prepare(book: book, reader: reader, conversion: session.chineseConversion)
     }
 
-    private func showAI(quote: AIQuoteAnchor?) {
+    private func toggleAI() {
+        if showAIPanel {
+            closeAI()
+        } else {
+            showAI(quote: nil)
+        }
+    }
+
+    private func bindAIIfNeeded() {
         guard let book = session.book, let snapshot = session.aiBookSnapshot() else { return }
         let context = book.modelContext ?? ModelContainer.library.mainContext
         ai.bind(book: book, snapshot: snapshot, context: context)
+    }
+
+    private func showAI(quote: AIQuoteAnchor?) {
+        guard session.book != nil else { return }
+        bindAIIfNeeded()
         if let quote {
             ai.attachQuote(quote)
         }
+        settings.aiPanelOpen = true
         aiPanelMounted = true
         withAnimation(.snappy(duration: 0.26, extraBounce: 0)) {
             showAIPanel = true
         }
     }
 
-    private func closeAI() {
+    private func closeAI(persist: Bool = true) {
+        if persist {
+            settings.aiPanelOpen = false
+        }
         withAnimation(.snappy(duration: 0.24, extraBounce: 0)) {
             showAIPanel = false
         } completion: {
@@ -820,7 +848,7 @@ private struct AIToggleButton: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help(isActive ? "隐藏 AI" : "AI")
+        .help(isActive ? "隐藏 AI（⌥⌘B）" : "显示 AI（⌥⌘B）")
         .accessibilityLabel("AI")
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.14), value: hovering)
@@ -832,6 +860,7 @@ private struct SplitDivider: View {
     @Binding var width: CGFloat
     let minWidth: CGFloat
     let maxWidth: CGFloat
+    var onCommit: ((CGFloat) -> Void)? = nil
 
     @State private var isDragging = false
     @State private var hovering = false
@@ -874,7 +903,11 @@ private struct SplitDivider: View {
                         hovering = inside
                     },
                     onDragChange: { dragging in
+                        let wasDragging = isDragging
                         isDragging = dragging
+                        if wasDragging, !dragging {
+                            onCommit?(width)
+                        }
                     }
                 )
                 .frame(width: 10)

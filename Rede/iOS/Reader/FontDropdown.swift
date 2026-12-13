@@ -54,16 +54,26 @@ private struct FontList: View {
 
     private var list: some View {
         let fonts = ReaderFont.allCases.filter(\.isAvailable)
+        let thirdParty = fonts.filter { !$0.isBuiltin }
         return VStack(alignment: .leading, spacing: 0) {
+            sectionHeader("内置字体")
             rows(fonts.filter(\.isBuiltin))
-            let thirdParty = fonts.filter { !$0.isBuiltin }
             if !thirdParty.isEmpty {
                 Divider().padding(.vertical, 4)
+                sectionHeader("第三方字体")
                 rows(thirdParty)
             }
         }
         .padding(.horizontal, Self.inset)
         .padding(.vertical, 8)
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+            .padding(.top, 4)
+            .padding(.bottom, 2)
     }
 
     private func rows(_ fonts: [ReaderFont]) -> some View {

@@ -6,6 +6,8 @@ struct AISheet: View {
     let onSend: (String) -> Void
     let onJumpToQuote: (AIQuoteAnchor) -> Void
 
+    @Bindable private var settings = Settings.shared
+    @State private var showConversations = false
     @State private var showSettings = false
 
     private var isFreshConversation: Bool {
@@ -24,30 +26,16 @@ struct AISheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        if ai.conversations.isEmpty {
-                            Text("暂无历史会话")
-                        } else {
-                            Picker("历史会话", selection: conversationSelection) {
-                                ForEach(ai.conversations, id: \.id) { conversation in
-                                    Text(conversation.title.isEmpty ? "新对话" : conversation.title)
-                                        .tag(conversation.id)
-                                }
-                            }
-                            if let current = ai.currentConversation {
-                                Divider()
-                                Button("删除当前对话", role: .destructive) {
-                                    dismissKeyboard()
-                                    ai.deleteConversation(current)
-                                }
-                            }
-                        }
+                    Button {
+                        dismissKeyboard()
+                        showConversations = true
                     } label: {
                         Image(systemName: "clock.arrow.circlepath")
                     }
                 }
+                .sharedBackgroundVisibility(.hidden)
 
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
                         dismissKeyboard()
                         ai.startNewConversation()
@@ -55,7 +43,33 @@ struct AISheet: View {
                         Image(systemName: "square.and.pencil")
                     }
                     .disabled(isFreshConversation)
+
+                    Menu {
+                        Picker("字号", selection: $settings.aiFontSize) {
+                            ForEach(AIFontSize.allCases) { option in
+                                Text(option.name)
+                                    .tag(option)
+                            }
+                        }
+                        .pickerStyle(.inline)
+                        .labelsVisibility(.visible)
+
+                        Divider()
+
+                        Button {
+                            dismissKeyboard()
+                            showSettings = true
+                        } label: {
+                            Label("AI 设置…", systemImage: "slider.horizontal.3")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
                 }
+                .sharedBackgroundVisibility(.hidden)
+            }
+            .sheet(isPresented: $showConversations) {
+                conversationHistorySheet
             }
             .sheet(isPresented: $showSettings) {
                 NavigationStack {
@@ -72,16 +86,60 @@ struct AISheet: View {
         }
     }
 
-    private var conversationSelection: Binding<String> {
-        Binding(
-            get: { ai.currentConversation?.id ?? "" },
-            set: { id in
-                dismissKeyboard()
-                if let conversation = ai.conversations.first(where: { $0.id == id }) {
-                    ai.selectConversation(conversation)
+    private var conversationHistorySheet: some View {
+        NavigationStack {
+            Group {
+                if ai.conversations.isEmpty {
+                    ContentUnavailableView("暂无历史会话", systemImage: "clock.arrow.circlepath")
+                } else {
+                    List {
+                        ForEach(ai.conversations, id: \.id) { conversation in
+                            let isSelected = ai.currentConversation?.id == conversation.id
+                            Button {
+                                ai.selectConversation(conversation)
+                                showConversations = false
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "checkmark")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Color.accentColor)
+                                        .frame(width: 16)
+                                        .opacity(isSelected ? 1 : 0)
+
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(conversation.title.isEmpty ? "新对话" : conversation.title)
+                                            .font(.body)
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+
+                                        Text(conversation.updatedAt.formatted(.relative(presentation: .named)))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+
+                                    Spacer(minLength: 8)
+                                }
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button("删除", role: .destructive) {
+                                    ai.deleteConversation(conversation)
+                                }
+                            }
+                        }
+                    }
+                    .listStyle(.insetGrouped)
                 }
             }
-        )
+            .navigationTitle("历史会话")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { showConversations = false }
+                }
+            }
+        }
     }
 
     private func dismissKeyboard() {
@@ -92,6 +150,6 @@ struct AISheet: View {
         if let title = ai.currentConversation?.title, !title.isEmpty {
             return title
         }
-        return "AI 助手"
+        return "新对话"
     }
 }

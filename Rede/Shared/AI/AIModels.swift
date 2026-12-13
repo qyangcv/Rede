@@ -94,6 +94,76 @@ final class AIMessage {
     }
 }
 
+@Model
+final class AISyncedSettings {
+    var id: String = "default"
+    var aiEnabled: Bool = false
+    var aiProviderID: String = "deepseek"
+    var aiModelID: String = ""
+    var aiReasoningEffortRaw: String = "high"
+    var aiFontSizeRaw: String = "follow"
+    var updatedAt: Date = Date.distantPast
+
+    init(
+        id: String = "default",
+        aiEnabled: Bool = false,
+        aiProviderID: String = "deepseek",
+        aiModelID: String = "",
+        aiReasoningEffortRaw: String = "high",
+        aiFontSizeRaw: String = "follow",
+        updatedAt: Date = .now
+    ) {
+        self.id = id
+        self.aiEnabled = aiEnabled
+        self.aiProviderID = aiProviderID
+        self.aiModelID = aiModelID
+        self.aiReasoningEffortRaw = aiReasoningEffortRaw
+        self.aiFontSizeRaw = aiFontSizeRaw
+        self.updatedAt = updatedAt
+    }
+}
+
+@Model
+final class AIProviderRecord {
+    var id: String = ""
+    var isCustom: Bool = false
+    var isDeleted: Bool = false
+    var name: String = ""
+    var wireProtocolRaw: String = AIWireProtocol.responses.rawValue
+    var baseURL: String = ""
+    var endpointID: String = ""
+    var isEnabled: Bool = true
+    var customModelsJSON: String = ""
+    var hiddenModelsJSON: String = ""
+    var updatedAt: Date = Date.distantPast
+
+    init(
+        id: String = "",
+        isCustom: Bool = false,
+        isDeleted: Bool = false,
+        name: String = "",
+        wireProtocolRaw: String = AIWireProtocol.responses.rawValue,
+        baseURL: String = "",
+        endpointID: String = "",
+        isEnabled: Bool = true,
+        customModelsJSON: String = "",
+        hiddenModelsJSON: String = "",
+        updatedAt: Date = .now
+    ) {
+        self.id = id
+        self.isCustom = isCustom
+        self.isDeleted = isDeleted
+        self.name = name
+        self.wireProtocolRaw = wireProtocolRaw
+        self.baseURL = baseURL
+        self.endpointID = endpointID
+        self.isEnabled = isEnabled
+        self.customModelsJSON = customModelsJSON
+        self.hiddenModelsJSON = hiddenModelsJSON
+        self.updatedAt = updatedAt
+    }
+}
+
 final class AIStore {
     private static let log = Logger(subsystem: "Rede", category: "AIStore")
 

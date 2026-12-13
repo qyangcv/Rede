@@ -23,6 +23,47 @@ enum Appearance: String, CaseIterable, Identifiable, Codable {
        }
 }
 
+enum AIFontSize: String, CaseIterable, Identifiable, Codable {
+    case follow, small, medium, large
+
+    var id: Self { self }
+
+    var name: String {
+        switch self {
+        case .follow: "跟随阅读"
+        case .small: "小"
+        case .medium: "中"
+        case .large: "大"
+        }
+    }
+
+    func resolvedSize(fontScale: Int) -> CGFloat {
+        #if os(macOS)
+        switch self {
+        case .follow:
+            min(max((14 * CGFloat(fontScale) / 100 * 0.85).rounded(), 13), 20)
+        case .small:
+            14
+        case .medium:
+            16
+        case .large:
+            18
+        }
+        #else
+        switch self {
+        case .follow:
+            min(max((16 * CGFloat(fontScale) / 100 * 0.95).rounded(), 16), 19)
+        case .small:
+            16
+        case .medium:
+            18
+        case .large:
+            20
+        }
+        #endif
+    }
+}
+
 struct LibrarySorting: Equatable {
     let key: LibrarySort
     var order: SortOrder
@@ -54,6 +95,7 @@ final class Settings {
     static let readerPageMarginRange = 3...30
     static let defaultReaderPageMargin = 4
     static let readerPageMarginMinPx = 24
+    static let defaultAIPanelWidth: Double = 380
 
     var readerTitle: ReaderTitle { didSet { save() } }
     var readerWindowMode: ReaderWindowMode { didSet { save() } }
@@ -65,6 +107,12 @@ final class Settings {
         didSet { if readerPageMargin != oldValue { save() } }
     }
     var useMetadataTitle: Bool { didSet { save() } }
+    var aiPanelOpen: Bool {
+        didSet { if aiPanelOpen != oldValue { save() } }
+    }
+    var aiPanelWidth: Double {
+        didSet { if aiPanelWidth != oldValue { save() } }
+    }
 
     var isDefaultReaderStyle: Bool {
         readerStyle == .default
@@ -92,17 +140,125 @@ final class Settings {
     }
 
     var iCloudSync: Bool { didSet { save() } }
+    @ObservationIgnored private(set) var isApplyingCloudSync = false
+    @ObservationIgnored var aiSettingsUpdatedAt: Date
+    @ObservationIgnored var aiProviderUpdatedAt: [String: Date]
+
     var aiEnabled: Bool {
         didSet {
-            save()
+            guard aiEnabled != oldValue else { return }
             if aiEnabled {
                 Task { await AIModelCatalog.shared.refreshOnLaunchIfNeeded() }
             }
+            guard !isApplyingCloudSync else { return }
+            aiSettingsUpdatedAt = .now
+            save()
+            AIConfigSync.shared.pushSettings()
         }
     }
-    var aiProviderID: String { didSet { save() } }
-    var aiModelID: String { didSet { save() } }
-    var aiReasoningEffort: AIReasoningEffort { didSet { save() } }
+    var aiProviderID: String {
+        didSet {
+            guard aiProviderID != oldValue, !isApplyingCloudSync else { return }
+            aiSettingsUpdatedAt = .now
+            save()
+            AIConfigSync.shared.pushSettings()
+        }
+    }
+    var aiModelID: String {
+        didSet {
+            guard aiModelID != oldValue, !isApplyingCloudSync else { return }
+            aiSettingsUpdatedAt = .now
+            save()
+            AIConfigSync.shared.pushSettings()
+        }
+    }
+    var aiReasoningEffort: AIReasoningEffort {
+        didSet {
+            guard aiReasoningEffort != oldValue, !isApplyingCloudSync else { return }
+            aiSettingsUpdatedAt = .now
+            save()
+            AIConfigSync.shared.pushSettings()
+        }
+    }
+    var aiFontSize: AIFontSize {
+        didSet {
+            guard aiFontSize != oldValue, !isApplyingCloudSync else { return }
+            aiSettingsUpdatedAt = .now
+            save()
+            AIConfigSync.shared.pushSettings()
+        }
+    }
+    var aiProviderEndpoints: [String: String] {
+        didSet {
+            guard aiProviderEndpoints != oldValue, !isApplyingCloudSync else { return }
+            let keys = Set(aiProviderEndpoints.keys).union(oldValue.keys)
+            var changedIDs: [String] = []
+            for id in keys where aiProviderEndpoints[id] != oldValue[id] {
+                aiProviderUpdatedAt[id] = .now
+                changedIDs.append(id)
+            }
+            save()
+            for id in changedIDs {
+                AIConfigSync.shared.pushProvider(id: id)
+            }
+        }
+    }
+    var aiHiddenModelIDs: [String: [String]] {
+        didSet {
+            guard aiHiddenModelIDs != oldValue, !isApplyingCloudSync else { return }
+            let keys = Set(aiHiddenModelIDs.keys).union(oldValue.keys)
+            var changedProviderIDs = Set<String>()
+            for key in keys where aiHiddenModelIDs[key] != oldValue[key] {
+                let providerID = String(key.split(separator: ".", maxSplits: 1).first ?? Substring(key))
+                changedProviderIDs.insert(providerID)
+            }
+            for id in changedProviderIDs {
+                aiProviderUpdatedAt[id] = .now
+            }
+            save()
+            for id in changedProviderIDs {
+                AIConfigSync.shared.pushProvider(id: id)
+            }
+        }
+    }
+    var aiDisabledProviderIDs: [String] {
+        didSet {
+            guard aiDisabledProviderIDs != oldValue, !isApplyingCloudSync else { return }
+            let changedIDs = Set(oldValue).symmetricDifference(Set(aiDisabledProviderIDs))
+            for id in changedIDs {
+                aiProviderUpdatedAt[id] = .now
+            }
+            save()
+            for id in changedIDs {
+                AIConfigSync.shared.pushProvider(id: id)
+            }
+        }
+    }
+    var aiCustomProviders: [AICustomProviderConfig] {
+        didSet {
+            guard aiCustomProviders != oldValue, !isApplyingCloudSync else { return }
+            let oldByID = Dictionary(oldValue.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+            var changedIDs: [String] = []
+            for item in aiCustomProviders where oldByID[item.id] != item {
+                aiProviderUpdatedAt[item.id] = .now
+                changedIDs.append(item.id)
+            }
+            save()
+            for id in changedIDs {
+                AIConfigSync.shared.schedulePushProvider(id: id)
+            }
+        }
+    }
+
+    func performCloudSyncUpdate(_ block: () -> Void) {
+        let previous = isApplyingCloudSync
+        isApplyingCloudSync = true
+        block()
+        isApplyingCloudSync = previous
+        if !previous {
+            save()
+        }
+    }
 
     #if DEBUG
     private static let defaultICloudSync = true
@@ -124,6 +280,8 @@ final class Settings {
         var readerPageLayout: ReaderPageLayout?
         var readerPageMargin: Int?
         var useMetadataTitle: Bool?
+        var aiPanelOpen: Bool?
+        var aiPanelWidth: Double?
         #endif
         #if os(iOS)
         var brightness: Double?
@@ -137,6 +295,14 @@ final class Settings {
         var aiProviderID: String?
         var aiModelID: String?
         var aiReasoningEffort: AIReasoningEffort?
+        var aiFontSize: AIFontSize?
+        var aiProviderEndpoints: [String: String]?
+        var aiHiddenModelIDs: [String: [String]]?
+        var aiDisabledProviderIDs: [String]?
+        var aiCustomProviders: [AICustomProviderConfig]?
+        var aiCustomProvider: AICustomProviderConfig?
+        var aiSettingsUpdatedAt: Date?
+        var aiProviderUpdatedAt: [String: Date]?
     }
 
     private init() {
@@ -156,6 +322,8 @@ final class Settings {
         let savedMargin = snapshot?.readerPageMargin ?? Self.defaultReaderPageMargin
         readerPageMargin = min(max(savedMargin, Self.readerPageMarginRange.lowerBound), Self.readerPageMarginRange.upperBound)
         useMetadataTitle = snapshot?.useMetadataTitle ?? false
+        aiPanelOpen = snapshot?.aiPanelOpen ?? false
+        aiPanelWidth = max(snapshot?.aiPanelWidth ?? Self.defaultAIPanelWidth, 300)
         #endif
         #if os(iOS)
         brightness = snapshot?.brightness ?? 1
@@ -165,9 +333,22 @@ final class Settings {
         librarySorting = LibrarySorting(key: snapshot?.librarySort ?? .imported, order: snapshot?.libraryOrder)
         iCloudSync = snapshot?.iCloudSync ?? Self.defaultICloudSync
         aiEnabled = snapshot?.aiEnabled ?? false
-        aiProviderID = snapshot?.aiProviderID ?? AIProviderProfile.deepseek.id
+        aiProviderID = snapshot?.aiProviderID ?? AIProviderRegistry.deepseek.id
         aiModelID = snapshot?.aiModelID ?? ""
-        aiReasoningEffort = snapshot?.aiReasoningEffort ?? AIProviderProfile.deepseek.defaultReasoningEffort
+        aiReasoningEffort = snapshot?.aiReasoningEffort ?? .high
+        aiFontSize = snapshot?.aiFontSize ?? .follow
+        aiProviderEndpoints = snapshot?.aiProviderEndpoints ?? [:]
+        aiHiddenModelIDs = snapshot?.aiHiddenModelIDs ?? [:]
+        aiDisabledProviderIDs = snapshot?.aiDisabledProviderIDs ?? []
+        if let savedList = snapshot?.aiCustomProviders {
+            aiCustomProviders = savedList
+        } else if let legacy = snapshot?.aiCustomProvider, !legacy.isEmpty {
+            aiCustomProviders = [legacy]
+        } else {
+            aiCustomProviders = []
+        }
+        aiSettingsUpdatedAt = snapshot?.aiSettingsUpdatedAt ?? .distantPast
+        aiProviderUpdatedAt = snapshot?.aiProviderUpdatedAt ?? [:]
         if aiEnabled {
             Task { await AIModelCatalog.shared.refreshOnLaunchIfNeeded() }
         }
@@ -188,7 +369,14 @@ final class Settings {
                                     aiEnabled: aiEnabled,
                                     aiProviderID: aiProviderID,
                                     aiModelID: aiModelID,
-                                    aiReasoningEffort: aiReasoningEffort)
+                                    aiReasoningEffort: aiReasoningEffort,
+                                    aiFontSize: aiFontSize,
+                                    aiProviderEndpoints: aiProviderEndpoints,
+                                    aiHiddenModelIDs: aiHiddenModelIDs,
+                                    aiDisabledProviderIDs: aiDisabledProviderIDs,
+                                    aiCustomProviders: aiCustomProviders,
+                                    aiSettingsUpdatedAt: aiSettingsUpdatedAt,
+                                    aiProviderUpdatedAt: aiProviderUpdatedAt)
             #if os(macOS)
             snapshot.readerTitle = readerTitle
             snapshot.readerWindowMode = readerWindowMode
@@ -198,6 +386,8 @@ final class Settings {
             snapshot.readerPageLayout = readerPageLayout
             snapshot.readerPageMargin = readerPageMargin
             snapshot.useMetadataTitle = useMetadataTitle
+            snapshot.aiPanelOpen = aiPanelOpen
+            snapshot.aiPanelWidth = aiPanelWidth
             #endif
             #if os(iOS)
             snapshot.brightness = brightness

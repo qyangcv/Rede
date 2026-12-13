@@ -24,6 +24,7 @@ struct ReaderScreen: View {
     @State private var styleHeight: CGFloat?
     @State private var dismissal = Dismissal()
     @State private var ai = AISession()
+    @State private var aiDetent: PresentationDetent = .large
     @Environment(\.scenePhase) private var scenePhase
 
     private var jumpBarVisible: Bool {
@@ -77,6 +78,15 @@ struct ReaderScreen: View {
                                 highlightMenu = nil
                                 perform(.editNote(hit))
                             },
+                            onCopy: {
+                                highlightMenu = nil
+                                UIPasteboard.general.string = session.displayText(annotation.text)
+                            },
+                            onAskAI: settings.aiEnabled ? {
+                                highlightMenu = nil
+                                guard let quote = session.quoteFromHighlight(id: hit.id) else { return }
+                                openAI(quote: quote)
+                            } : nil,
                             onDelete: {
                                 highlightMenu = nil
                                 perform(.delete(id: hit.id))
@@ -151,9 +161,15 @@ struct ReaderScreen: View {
                     }
                 }
                 .onDisappear {
+                    ai.cancel()
                     reader.webView.onTouchChange = nil
                     reader.onSelectionRect = nil
                     UIDevice.current.isBatteryMonitoringEnabled = false
+                }
+                .onChange(of: settings.aiEnabled) { _, enabled in
+                    if !enabled, panel == .ai {
+                        panel = nil
+                    }
                 }
                 .onChange(of: session.jumpCount) {
                     if !chromeVisible, session.history.canGoBack {
@@ -213,17 +229,17 @@ struct ReaderScreen: View {
             barItem("目录", systemImage: "list.bullet") { panel = .toc }
             Divider().frame(height: 20)
             barItem("标注", systemImage: "highlighter") { panel = .annotations }
+            Divider().frame(height: 20)
+            barItem("样式", systemImage: "textformat") {
+                chromeVisible = false
+                panel = .style
+            }
             if settings.aiEnabled {
                 Divider().frame(height: 20)
                 barItem("AI", systemImage: AIIcon.systemImage) {
                     chromeVisible = false
                     openAI(quote: nil)
                 }
-            }
-            Divider().frame(height: 20)
-            barItem("样式", systemImage: "textformat") {
-                chromeVisible = false
-                panel = .style
             }
         }
         .buttonStyle(.plain)
@@ -302,7 +318,7 @@ struct ReaderScreen: View {
                     session.jump(to: quote)
                 }
             )
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.medium, .large], selection: $aiDetent)
             .presentationDragIndicator(.visible)
         case .note(let id):
             if let annotation = session.annotation(id: id) {
@@ -335,6 +351,7 @@ struct ReaderScreen: View {
         if let quote {
             ai.attachQuote(quote)
         }
+        aiDetent = .large
         panel = .ai
     }
 
@@ -508,6 +525,8 @@ private struct HighlightActionOverlay: View {
     let background: BackgroundColor
     let onSelectColor: (HighlightColor) -> Void
     let onNote: () -> Void
+    let onCopy: () -> Void
+    let onAskAI: (() -> Void)?
     let onDelete: () -> Void
 
     var body: some View {
@@ -515,6 +534,10 @@ private struct HighlightActionOverlay: View {
             OverlayActionButton(title: hasNote ? "编辑笔记" : "添加笔记",
                                 systemImage: hasNote ? "text.bubble" : "square.and.pencil",
                                 action: onNote)
+            OverlayActionButton(title: "拷贝", systemImage: "doc.on.doc", action: onCopy)
+            if let onAskAI {
+                OverlayActionButton(title: "AI", systemImage: AIIcon.systemImage, action: onAskAI)
+            }
             OverlayActionButton(title: hasNote ? "移除高亮与笔记" : "移除高亮",
                                 systemImage: "trash",
                                 role: .destructive,

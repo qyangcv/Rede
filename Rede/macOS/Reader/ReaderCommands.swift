@@ -7,12 +7,14 @@ struct ReaderMenuContext {
     let canGoForward: Bool
     let hasTOC: Bool
     let tocPresented: Bool
+    let aiPresented: Bool
     let canBookmark: Bool
     let isBookmarked: Bool
     let turn: (PageDirection) -> Void
     let goBack: () -> Void
     let goForward: () -> Void
     let toggleTOC: () -> Void
+    let toggleAI: () -> Void
     let showSearch: () -> Void
     let hasSearchHits: Bool
     let stepSearch: (Int) -> Void
@@ -27,6 +29,7 @@ extension FocusedValues {
 
 struct ReaderMenuCommands: View {
     @FocusedValue(\.readerMenuContext) private var context
+    @Bindable private var settings = Settings.shared
 
     var body: some View {
         Button("上一页") { context?.turn(.prev) }
@@ -45,6 +48,11 @@ struct ReaderMenuCommands: View {
         Button(context?.tocPresented == true ? "隐藏目录" : "显示目录") { context?.toggleTOC() }
             .keyboardShortcut(context?.hasTOC == true ? KeyboardShortcut("b") : nil)
             .disabled(context?.hasTOC != true)
+        if settings.aiEnabled {
+            Button(context?.aiPresented == true ? "隐藏 AI" : "显示 AI") { context?.toggleAI() }
+                .keyboardShortcut("b", modifiers: [.command, .option])
+                .disabled(context == nil)
+        }
         Button("搜索") { context?.showSearch() }
             .keyboardShortcut(context == nil ? nil : KeyboardShortcut("f"))
             .disabled(context == nil)
