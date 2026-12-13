@@ -1,54 +1,11 @@
-import CoreText
 import SwiftUI
 import Textual
 #if os(macOS)
 import AppKit
-#else
-import UIKit
 #endif
 
 enum AIIcon {
     static let systemImage = "sparkle"
-}
-
-enum AIFont {
-    static let bodyWeight: CGFloat = 375
-    static let boldWeight: CGFloat = 600
-
-    static func ctFont(size: CGFloat, weight: CGFloat = bodyWeight) -> CTFont {
-        #if os(macOS)
-        let base = NSFont.systemFont(ofSize: size) as CTFont
-        #else
-        let base = UIFont.systemFont(ofSize: size) as CTFont
-        #endif
-        let wghtTag = 0x77676874 as CFNumber
-        let zhBase = CTFontCreateForString(base, "中" as CFString, CFRange(location: 0, length: 1))
-        let zhDesc = CTFontDescriptorCreateCopyWithVariation(
-            CTFontCopyFontDescriptor(zhBase),
-            wghtTag,
-            weight
-        )
-        let baseDesc = CTFontDescriptorCreateCopyWithVariation(
-            CTFontCopyFontDescriptor(base),
-            wghtTag,
-            weight
-        )
-        let cascadeDesc = CTFontDescriptorCreateCopyWithAttributes(
-            baseDesc,
-            [kCTFontCascadeListAttribute: [zhDesc]] as CFDictionary
-        )
-        return CTFontCreateWithFontDescriptor(cascadeDesc, size, nil)
-    }
-
-    static func swiftUI(size: CGFloat, weight: CGFloat = bodyWeight) -> Font {
-        Font(ctFont(size: size, weight: weight))
-    }
-
-    #if os(macOS)
-    static func nsFont(size: CGFloat, weight: CGFloat = bodyWeight) -> NSFont {
-        ctFont(size: size, weight: weight) as NSFont
-    }
-    #endif
 }
 
 struct AIChatView: View {
@@ -305,13 +262,13 @@ struct AIChatView: View {
                     onSubmit: submit
                 )
                 .frame(height: inputHeight)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 10)
                 .padding(.top, 11)
                 .padding(.bottom, 8)
                 #else
                 TextField("问这本书…", text: $inputText, axis: .vertical)
                     .textFieldStyle(.plain)
-                    .font(AIFont.swiftUI(size: messageFontSize))
+                    .font(.system(size: messageFontSize))
                     .lineLimit(1...6)
                     .focused($inputFocused)
                     .frame(maxWidth: .infinity, minHeight: 40, alignment: .topLeading)
@@ -705,7 +662,7 @@ private struct AIUserMessageBubble: View {
                 AIQuoteCard(quote: quote, onTap: { onJumpToQuote(quote) }, onClear: nil)
             }
             Text(message.content)
-                .font(AIFont.swiftUI(size: fontSize))
+                .font(.system(size: fontSize))
                 .lineSpacing(fontSize * 0.3)
                 .textSelection(.enabled)
                 .padding(.horizontal, 12)
@@ -980,14 +937,11 @@ private struct AIMarkdownContent: View {
 
     var body: some View {
         StructuredText(markdown: markdown)
-            .font(AIFont.swiftUI(size: fontSize))
-            .textual.inlineStyle(
-                InlineStyle.default.strong(.font(AIFont.swiftUI(size: fontSize, weight: AIFont.boldWeight)))
-            )
-            .textual.headingStyle(AIHeadingStyle(fontSize: fontSize))
+            .font(.system(size: fontSize))
+            .textual.headingStyle(AIHeadingStyle())
             .textual.paragraphStyle(AIParagraphStyle())
             .textual.tableStyle(.overflow)
-            .textual.tableCellStyle(AITableCellStyle(fontSize: fontSize))
+            .textual.tableCellStyle(AITableCellStyle())
             .frame(maxWidth: .infinity, alignment: .leading)
             .textual.textSelection(.enabled)
     }
@@ -1002,8 +956,6 @@ private struct AIParagraphStyle: StructuredText.ParagraphStyle {
 }
 
 private struct AIHeadingStyle: StructuredText.HeadingStyle {
-    let fontSize: CGFloat
-
     private static let fontScales: [CGFloat] = [1.32, 1.20, 1.10, 1.04, 1.0, 1.0]
     private static let lineSpacings: [CGFloat] = [0.24, 0.26, 0.28, 0.3, 0.3, 0.3]
     private static let topSpacings: [CGFloat] = [1.1, 1.0, 0.9, 0.8, 0.7, 0.7]
@@ -1013,19 +965,18 @@ private struct AIHeadingStyle: StructuredText.HeadingStyle {
         let index = level - 1
 
         configuration.label
-            .font(AIFont.swiftUI(size: fontSize * Self.fontScales[index], weight: AIFont.boldWeight))
+            .textual.fontScale(Self.fontScales[index])
             .textual.lineSpacing(.fontScaled(Self.lineSpacings[index]))
             .textual.blockSpacing(.fontScaled(top: Self.topSpacings[index], bottom: 0.4))
+            .fontWeight(.semibold)
             .foregroundStyle(level == 6 ? .secondary : .primary)
     }
 }
 
 private struct AITableCellStyle: StructuredText.TableCellStyle {
-    let fontSize: CGFloat
-
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(AIFont.swiftUI(size: fontSize, weight: configuration.row == 0 ? AIFont.boldWeight : AIFont.bodyWeight))
+            .fontWeight(configuration.row == 0 ? .semibold : .regular)
             .textual.lineSpacing(.fontScaled(0.28))
             .textual.padding(.fontScaled(0.45))
     }
