@@ -473,8 +473,8 @@ enum BookRemover {
             return books.count > 1 ? "选中的书籍将被删除。" : "这本书将被删除。"
         }
         return books.count > 1
-            ? "选中书籍的标注、阅读记录和 AI 对话也将被删除。"
-            : "本书的标注、阅读记录和 AI 对话也将被删除。"
+            ? "书籍的高亮、笔记、阅读记录和 AI 对话也将被删除。"
+            : "本书的高亮、笔记、阅读记录和 AI 对话也将被删除。"
     }
 
     static func remove(_ book: Book, from context: ModelContext) throws {
