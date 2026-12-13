@@ -279,6 +279,7 @@ struct ReaderScreen: View {
             .padding(.horizontal, 8)
             .padding(.top, 4)
             .presentationDetents([.medium, .large])
+            .presentationContentInteraction(.scrolls)
             .presentationDragIndicator(.visible)
         case .annotations:
             AnnotationSheet(
@@ -305,6 +306,7 @@ struct ReaderScreen: View {
             .padding(.horizontal, 8)
             .padding(.top, 4)
             .presentationDetents([.medium, .large])
+            .presentationContentInteraction(.scrolls)
             .presentationDragIndicator(.visible)
         case .ai:
             AISheet(
@@ -319,6 +321,7 @@ struct ReaderScreen: View {
                 }
             )
             .presentationDetents([.medium, .large], selection: $aiDetent)
+            .presentationContentInteraction(.scrolls)
             .presentationDragIndicator(.visible)
         case .note(let id):
             if let annotation = session.annotation(id: id) {

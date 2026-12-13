@@ -150,16 +150,6 @@ struct AIChatView: View {
             }
         }
         #else
-        .onAppear {
-            if hasConfiguredProvider, ai.messages.isEmpty || ai.pendingQuote != nil {
-                inputFocused = true
-            }
-        }
-        .onChange(of: ai.pendingQuote != nil) { _, hasQuote in
-            if hasQuote {
-                inputFocused = true
-            }
-        }
         .onChange(of: ai.currentConversation?.id) {
             if !ai.messages.isEmpty {
                 dismissInputFocus()
