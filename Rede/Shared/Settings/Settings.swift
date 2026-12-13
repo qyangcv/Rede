@@ -131,6 +131,8 @@ final class Settings {
     var brightness: Double { didSet { save() } }
 
     var showsStatus: Bool { didSet { save() } }
+
+    var tapLeftToTurnNext: Bool { didSet { save() } }
     #endif
 
     var libraryLayout: LibraryLayout { didSet { save() } }
@@ -279,6 +281,7 @@ final class Settings {
         #if os(iOS)
         var brightness: Double?
         var showsStatus: Bool?
+        var tapLeftToTurnNext: Bool?
         #endif
         var libraryLayout: LibraryLayout?
         var librarySort: LibrarySort?
@@ -321,6 +324,7 @@ final class Settings {
         #if os(iOS)
         brightness = snapshot?.brightness ?? 1
         showsStatus = snapshot?.showsStatus ?? true
+        tapLeftToTurnNext = snapshot?.tapLeftToTurnNext ?? false
         #endif
         libraryLayout = snapshot?.libraryLayout ?? .grid
         librarySorting = LibrarySorting(key: snapshot?.librarySort ?? .imported, order: snapshot?.libraryOrder)
@@ -385,6 +389,7 @@ final class Settings {
             #if os(iOS)
             snapshot.brightness = brightness
             snapshot.showsStatus = showsStatus
+            snapshot.tapLeftToTurnNext = tapLeftToTurnNext
             #endif
             try encoder.encode(snapshot)
                 .write(to: AppPaths.settings, options: .atomic)

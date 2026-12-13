@@ -15,6 +15,11 @@ struct SettingsView: View {
             List {
                 Section {
                     NavigationLink {
+                        PersonalizationPane().navigationTitle("个性化")
+                    } label: {
+                        Label("个性化", systemImage: "hand.tap")
+                    }
+                    NavigationLink {
                         FontsPane().navigationTitle("字体")
                     } label: {
                         Label("字体", systemImage: "f.cursive")

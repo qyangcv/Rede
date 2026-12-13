@@ -51,6 +51,10 @@ private struct ReaderWindowContent: View {
     @State private var noteTarget: NoteTarget?
     @State private var editingMarginNoteID: String?
     @State private var hoveredMarginNoteID: String?
+    @State private var hoveredEdge: PageDirection?
+    @State private var hoveredTurnButton: PageDirection?
+    @State private var marginNoteRects: [CGRect] = []
+    @State private var surfaceSize: CGSize = .zero
     @State private var pendingMarginAnchor: PendingMarginAnchor?
     @State private var drawer: Drawer?
     @State private var showAIPanel: Bool
@@ -201,6 +205,11 @@ private struct ReaderWindowContent: View {
                         },
                         onFinishEditing: {
                             reader.focus()
+                        },
+                        onOccupiedRectsChange: { rects in
+                            if marginNoteRects != rects {
+                                marginNoteRects = rects
+                            }
                         }
                     )
                     .ignoresSafeArea(edges: .top)
@@ -216,6 +225,7 @@ private struct ReaderWindowContent: View {
 
     private var readerSurface: some View {
         ReaderView(reader: reader, pages: turner.pages)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { surfaceSize = $0 }
             .background {
                 settings.readerStyle.background.swatch(for: colorScheme)
                     .ignoresSafeArea()
@@ -287,6 +297,49 @@ private struct ReaderWindowContent: View {
                         .padding(.bottom, ReaderLayout.pageNumberBottom - 6)
                 }
             }
+            .overlay {
+                EdgeHoverTracker(
+                    leadingWidth: turnTriggerWidth(.prev),
+                    trailingWidth: turnTriggerWidth(.next)
+                ) { edge in
+                    if hoveredEdge != edge {
+                        hoveredEdge = edge
+                    }
+                }
+                .ignoresSafeArea(edges: .top)
+            }
+            .overlay(alignment: .leading) {
+                if showTurnButton(.prev) {
+                    PageTurnButton(direction: .prev) {
+                        turnFromButton(.prev)
+                    } onHoverChange: { hovering in
+                        if hovering {
+                            hoveredTurnButton = .prev
+                        } else if hoveredTurnButton == .prev {
+                            hoveredTurnButton = nil
+                        }
+                    }
+                    .padding(.leading, turnButtonInset(.prev))
+                    .transition(.opacity)
+                }
+            }
+            .overlay(alignment: .trailing) {
+                if showTurnButton(.next) {
+                    PageTurnButton(direction: .next) {
+                        turnFromButton(.next)
+                    } onHoverChange: { hovering in
+                        if hovering {
+                            hoveredTurnButton = .next
+                        } else if hoveredTurnButton == .next {
+                            hoveredTurnButton = nil
+                        }
+                    }
+                    .padding(.trailing, turnButtonInset(.next))
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.16), value: showTurnButton(.prev))
+            .animation(.easeOut(duration: 0.16), value: showTurnButton(.next))
             .overlay(alignment: .top) {
                 Color.clear
                     .frame(height: 28)
@@ -400,16 +453,70 @@ private struct ReaderWindowContent: View {
         editingMarginNoteID = nil
         hoveredMarginNoteID = nil
         pendingMarginAnchor = nil
+        marginNoteRects = []
+    }
+
+    private var canTurnBack: Bool {
+        guard let position = reader.position, let page = session.page else { return false }
+        return position.chapter > 0 || page.page > 0
+    }
+
+    private var canTurnForward: Bool {
+        guard let position = reader.position, let page = session.page else { return false }
+        return position.chapter + 1 < reader.book.model.spine.count || page.page + 1 < page.pageCount
+    }
+
+    private func blankMarginWidth(_ direction: PageDirection) -> CGFloat {
+        guard let viewport = session.pageViewport else { return 0 }
+        return direction == .prev
+            ? CGFloat(viewport.contentLeft)
+            : CGFloat(viewport.width - viewport.contentRight)
+    }
+
+    private func turnButtonInset(_ direction: PageDirection) -> CGFloat {
+        let margin = blankMarginWidth(direction)
+        guard margin > 0 else { return 14 }
+        return max(margin / 2 - PageTurnButton.hitWidth / 2, 4)
+    }
+
+    private func turnTriggerWidth(_ direction: PageDirection) -> CGFloat {
+        guard let viewport = session.pageViewport else { return 72 }
+        let margin: CGFloat = direction == .prev
+            ? CGFloat(viewport.contentLeft)
+            : CGFloat(viewport.width - viewport.contentRight)
+        return max(margin, 64)
+    }
+
+    private func isTurnButtonBlockedByMarginNotes(_ direction: PageDirection) -> Bool {
+        guard !marginNoteRects.isEmpty, surfaceSize.width > 0, surfaceSize.height > 0 else { return false }
+        let inset = turnButtonInset(direction)
+        let x: CGFloat = direction == .prev
+            ? inset
+            : surfaceSize.width - inset - PageTurnButton.hitWidth
+        let y = (surfaceSize.height - PageTurnButton.hitHeight) / 2
+        let buttonRect = CGRect(x: x, y: y, width: PageTurnButton.hitWidth, height: PageTurnButton.hitHeight)
+            .insetBy(dx: -8, dy: -8)
+        return marginNoteRects.contains { $0.intersects(buttonRect) }
+    }
+
+    private func showTurnButton(_ direction: PageDirection) -> Bool {
+        guard drawer == nil,
+              noteTarget == nil,
+              editingMarginNoteID == nil,
+              hoveredMarginNoteID == nil,
+              !reader.selecting,
+              (turner as? SwipePageTurner)?.slide == nil,
+              !isTurnButtonBlockedByMarginNotes(direction) else { return false }
+        let canTurn = direction == .prev ? canTurnBack : canTurnForward
+        return canTurn && (hoveredEdge == direction || hoveredTurnButton == direction)
+    }
+
+    private func turnFromButton(_ direction: PageDirection) {
+        turn(direction)
+        reader.focus()
     }
 
     private var menuContext: ReaderMenuContext {
-        var canTurnBack = false
-        var canTurnForward = false
-        if let position = reader.position, let page = session.page {
-            canTurnBack = position.chapter > 0 || page.page > 0
-            canTurnForward = position.chapter + 1 < reader.book.model.spine.count || page.page + 1 < page.pageCount
-        }
-
         return ReaderMenuContext(
             canTurnBack: canTurnBack,
             canTurnForward: canTurnForward,
@@ -792,6 +899,143 @@ private struct FullScreenToolbarBehavior: NSViewRepresentable {
             -> NSApplication.PresentationOptions {
             let base = target?.window?(window, willUseFullScreenPresentationOptions: proposedOptions) ?? proposedOptions
             return base.union([.fullScreen, .autoHideMenuBar, .autoHideToolbar])
+        }
+    }
+}
+
+private struct PageTurnButton: View {
+    static let hitWidth: CGFloat = 36
+    static let hitHeight: CGFloat = 64
+
+    let direction: PageDirection
+    let action: () -> Void
+    let onHoverChange: (Bool) -> Void
+
+    @State private var hovering = false
+
+    private var title: String {
+        direction == .prev ? "上一页" : "下一页"
+    }
+
+    private var systemImage: String {
+        direction == .prev ? "chevron.left" : "chevron.right"
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(.primary.opacity(hovering ? 0.9 : 0.5))
+                .offset(x: hovering ? (direction == .prev ? -2 : 2) : 0)
+                .frame(width: Self.hitWidth, height: Self.hitHeight)
+                .contentShape(.rect)
+        }
+        .buttonStyle(PageTurnButtonStyle(hovering: hovering))
+        .help(title)
+        .accessibilityLabel(title)
+        .onHover { inside in
+            hovering = inside
+            onHoverChange(inside)
+        }
+        .onDisappear {
+            if hovering {
+                hovering = false
+                onHoverChange(false)
+            }
+        }
+        .animation(.easeOut(duration: 0.16), value: hovering)
+    }
+}
+
+private struct PageTurnButtonStyle: ButtonStyle {
+    let hovering: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.9 : (hovering ? 1.08 : 1))
+            .opacity(configuration.isPressed ? 0.55 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+private struct EdgeHoverTracker: NSViewRepresentable {
+    let leadingWidth: CGFloat
+    let trailingWidth: CGFloat
+    let onEdgeChange: (PageDirection?) -> Void
+
+    func makeNSView(context: Context) -> TrackerView {
+        let view = TrackerView()
+        view.leadingWidth = leadingWidth
+        view.trailingWidth = trailingWidth
+        view.onEdgeChange = onEdgeChange
+        return view
+    }
+
+    func updateNSView(_ nsView: TrackerView, context: Context) {
+        nsView.leadingWidth = leadingWidth
+        nsView.trailingWidth = trailingWidth
+        nsView.onEdgeChange = onEdgeChange
+    }
+
+    final class TrackerView: NSView {
+        var leadingWidth: CGFloat = 72
+        var trailingWidth: CGFloat = 72
+        var onEdgeChange: ((PageDirection?) -> Void)?
+        private var trackingArea: NSTrackingArea?
+        private var currentEdge: PageDirection?
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let trackingArea {
+                removeTrackingArea(trackingArea)
+            }
+            let area = NSTrackingArea(
+                rect: .zero,
+                options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect],
+                owner: self,
+                userInfo: nil
+            )
+            addTrackingArea(area)
+            trackingArea = area
+        }
+
+        override func mouseEntered(with event: NSEvent) {
+            update(with: event)
+        }
+
+        override func mouseMoved(with event: NSEvent) {
+            update(with: event)
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            setEdge(nil)
+        }
+
+        private func update(with event: NSEvent) {
+            let point = convert(event.locationInWindow, from: nil)
+            guard bounds.contains(point),
+                  point.y >= 56,
+                  point.y <= bounds.height - 60 else {
+                setEdge(nil)
+                return
+            }
+            if point.x <= leadingWidth {
+                setEdge(.prev)
+            } else if point.x >= bounds.width - trailingWidth {
+                setEdge(.next)
+            } else {
+                setEdge(nil)
+            }
+        }
+
+        private func setEdge(_ edge: PageDirection?) {
+            guard currentEdge != edge else { return }
+            currentEdge = edge
+            onEdgeChange?(edge)
         }
     }
 }

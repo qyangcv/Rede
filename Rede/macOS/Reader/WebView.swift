@@ -7,6 +7,15 @@ final class ReaderWebView: WKWebView {
     weak var swipeTurner: SwipePageTurner?
 
     private var trackingSwipe = false
+    private var lastWheelTurnTime: TimeInterval = 0
+    private var lastWheelEventTime: TimeInterval = 0
+    private var lastWheelDirection: PageDirection?
+    private var wheelDeltaAccumulator: CGFloat = 0
+
+    private static let discreteWheelCooldown: TimeInterval = 0.16
+    private static let smoothWheelCooldown: TimeInterval = 0.28
+    private static let smoothWheelResetInterval: TimeInterval = 0.15
+    private static let smoothWheelThreshold: CGFloat = 28
 
     private static let copyMenuItemIdentifier = "WKMenuItemIdentifierCopy"
 
@@ -51,27 +60,71 @@ final class ReaderWebView: WKWebView {
 
     override func scrollWheel(with event: NSEvent) {
         if trackingSwipe { return }
-        guard event.phase == .began, event.hasPreciseScrollingDeltas,
-              abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY),
-              NSEvent.isSwipeTrackingFromScrollEventsEnabled else {
-            super.scrollWheel(with: event)
+        if event.phase != [] || event.momentumPhase != [] {
+            guard event.phase == .began, event.hasPreciseScrollingDeltas,
+                  abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY),
+                  NSEvent.isSwipeTrackingFromScrollEventsEnabled else {
+                super.scrollWheel(with: event)
+                return
+            }
+            let direction: PageDirection = event.scrollingDeltaX < 0 ? .next : .prev
+            guard let swipeTurner, swipeTurner.beginSwipe(direction) else {
+                super.scrollWheel(with: event)
+                return
+            }
+
+            trackingSwipe = true
+            event.trackSwipeEvent(options: [.lockDirection, .clampGestureAmount],
+                                  dampenAmountThresholdMin: -1, max: 1) { [weak self, weak swipeTurner] amount, _, complete, stop in
+                guard let self else {
+                    stop.pointee = true
+                    return
+                }
+                if complete { self.trackingSwipe = false }
+                swipeTurner?.updateSwipe(abs(amount), complete: complete)
+            }
             return
         }
-        let direction: PageDirection = event.scrollingDeltaX < 0 ? .next : .prev
-        guard let swipeTurner, swipeTurner.beginSwipe(direction) else {
+
+        guard let swipeTurner,
+              event.modifierFlags.isDisjoint(with: [.command, .option, .control]),
+              NSEvent.pressedMouseButtons == 0,
+              abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX),
+              event.scrollingDeltaY != 0 else {
             super.scrollWheel(with: event)
             return
         }
 
-        trackingSwipe = true
-        event.trackSwipeEvent(options: [.lockDirection, .clampGestureAmount],
-                              dampenAmountThresholdMin: -1, max: 1) { [weak self, weak swipeTurner] amount, _, complete, stop in
-            guard let self else {
-                stop.pointee = true
-                return
+        let now = event.timestamp
+        let direction: PageDirection = event.scrollingDeltaY < 0 ? .next : .prev
+
+        if !event.hasPreciseScrollingDeltas {
+            if lastWheelDirection != direction {
+                lastWheelTurnTime = 0
             }
-            if complete { self.trackingSwipe = false }
-            swipeTurner?.updateSwipe(abs(amount), complete: complete)
+            if now - lastWheelTurnTime >= Self.discreteWheelCooldown {
+                lastWheelTurnTime = now
+                lastWheelDirection = direction
+                swipeTurner.turnIfIdle(direction)
+            }
+            return
+        }
+
+        if now - lastWheelEventTime > Self.smoothWheelResetInterval || lastWheelDirection != direction {
+            wheelDeltaAccumulator = 0
+            if lastWheelDirection != direction {
+                lastWheelTurnTime = 0
+            }
+        }
+        lastWheelEventTime = now
+        lastWheelDirection = direction
+
+        guard now - lastWheelTurnTime >= Self.smoothWheelCooldown else { return }
+        wheelDeltaAccumulator += event.scrollingDeltaY
+        if abs(wheelDeltaAccumulator) >= Self.smoothWheelThreshold {
+            wheelDeltaAccumulator = 0
+            lastWheelTurnTime = now
+            swipeTurner.turnIfIdle(direction)
         }
     }
 }

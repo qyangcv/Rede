@@ -126,13 +126,38 @@ struct MarginNotesOverlay: View {
     let onChangeColor: (String, HighlightColor) -> Void
     let onDelete: (String) -> Void
     let onFinishEditing: () -> Void
+    var onOccupiedRectsChange: (([CGRect]) -> Void)? = nil
 
     @State private var heights: [String: CGFloat] = [:]
 
+    private var occupiedRects: [CGRect] {
+        guard !items.isEmpty else { return [] }
+        let columns = layout.split(items)
+        var rects: [CGRect] = []
+        if layout.hasLeading, !columns.leading.isEmpty {
+            rects.append(contentsOf: columnRects(items: columns.leading, x: layout.leadingX, width: layout.leadingWidth))
+        }
+        if !columns.trailing.isEmpty {
+            rects.append(contentsOf: columnRects(items: columns.trailing, x: layout.trailingX, width: layout.trailingWidth))
+        }
+        return rects
+    }
+
+    private func columnRects(items: [MarginNoteItem], x: CGFloat, width: CGFloat) -> [CGRect] {
+        let measured = items.map { heights[$0.id] ?? ($0.id == editingID ? 116 : 36) }
+        let placement = layout.place(anchors: items.map(\.anchorMidY), heights: measured)
+        if placement.contentHeight > layout.height + 1 {
+            return [CGRect(x: x, y: layout.top, width: width, height: layout.height)]
+        }
+        return zip(placement.offsets, measured).map { offset, height in
+            CGRect(x: x, y: layout.top + offset, width: width, height: height)
+        }
+    }
+
     var body: some View {
-        if !items.isEmpty {
-            let columns = layout.split(items)
-            ZStack {
+        ZStack {
+            if !items.isEmpty {
+                let columns = layout.split(items)
                 if layout.hasLeading, !columns.leading.isEmpty {
                     column(items: columns.leading, side: .leading, x: layout.leadingX, width: layout.leadingWidth)
                 }
@@ -140,11 +165,17 @@ struct MarginNotesOverlay: View {
                     column(items: columns.trailing, side: .trailing, x: layout.trailingX, width: layout.trailingWidth)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .onChange(of: items.map(\.id)) { _, ids in
-                let valid = Set(ids)
-                heights = heights.filter { valid.contains($0.key) }
-            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: items.map(\.id)) { _, ids in
+            let valid = Set(ids)
+            heights = heights.filter { valid.contains($0.key) }
+        }
+        .onChange(of: occupiedRects, initial: true) { _, rects in
+            onOccupiedRectsChange?(rects)
+        }
+        .onDisappear {
+            onOccupiedRectsChange?([])
         }
     }
 

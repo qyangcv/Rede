@@ -68,6 +68,13 @@ final class SwipePageTurner: PageTurner {
         navigate()
     }
 
+    func turnIfIdle(_ direction: PageDirection) {
+        guard navigation == nil else { return }
+        slide = nil
+        queuedTurns.append(direction)
+        navigate()
+    }
+
     func detach() {
         navigation?.cancel()
         navigation = nil

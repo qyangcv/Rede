@@ -422,7 +422,7 @@ struct ReaderScreen: View {
         case .tap(let x):
             if highlightMenu != nil { highlightMenu = nil }
             else if chromeVisible { chromeVisible = false; showsJumpBar = false; showsReturnToAI = false }
-            else if x < Self.edge { session.turner?.turn(.prev) }
+            else if x < Self.edge { session.turner?.turn(settings.tapLeftToTurnNext ? .next : .prev) }
             else if x > 1 - Self.edge { session.turner?.turn(.next) }
             else if panel != nil { panel = nil; chromeVisible = true; showsJumpBar = false; showsReturnToAI = false }
             else { chromeVisible = true; showsJumpBar = false }
