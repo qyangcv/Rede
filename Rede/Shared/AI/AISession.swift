@@ -11,21 +11,18 @@ final class AISession {
         var id = UUID().uuidString
         var reasoning = ""
         var content = ""
-        var toolStatus: String?
         var isStreaming = false
 
         func begin() {
             id = UUID().uuidString
             reasoning = ""
             content = ""
-            toolStatus = nil
             isStreaming = true
         }
 
         func reset() {
             reasoning = ""
             content = ""
-            toolStatus = nil
             isStreaming = false
         }
     }
@@ -338,10 +335,6 @@ final class AISession {
                 }
                 guard !roundToolCalls.isEmpty else { break }
 
-                if let first = roundToolCalls.first {
-                    draft.toolStatus = AIBookToolbox.statusLabel(for: first.name, arguments: first.arguments)
-                }
-
                 workingItems.append(.assistantToolTurn(
                     content: roundContent,
                     reasoning: roundReasoning,
@@ -366,7 +359,6 @@ final class AISession {
                 for (_, callID, output) in results {
                     workingItems.append(.functionCallOutput(callID: callID, output: output))
                 }
-                draft.toolStatus = nil
             }
         } catch is CancellationError {
             finalStatus = .incomplete

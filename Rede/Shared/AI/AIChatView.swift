@@ -749,11 +749,6 @@ private struct AIAssistantMessageBubble: View {
         return false
     }
 
-    private var toolStatus: String? {
-        if case .streaming(let draft) = entry { return draft.toolStatus }
-        return nil
-    }
-
     private var reasoning: String? {
         switch entry {
         case .persisted(let message):
@@ -784,65 +779,50 @@ private struct AIAssistantMessageBubble: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let status = toolStatus {
-                HStack(spacing: 6) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text(status)
-                        .font(.system(size: reasoningFontSize))
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            if let reasoning {
-                if isStreaming {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("思考中…")
-                            .font(.system(size: reasoningFontSize, weight: .medium))
-                            .foregroundStyle(.secondary)
+            if isStreaming, reasoning != nil || content.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    AIThinkingLabel(fontSize: reasoningFontSize)
+                    if let reasoning {
                         AIReasoningWindow(
                             text: reasoning,
                             fontSize: reasoningFontSize,
                             autoFollow: true
                         )
                     }
-                } else {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Button {
-                            withAnimation(.easeOut(duration: 0.18)) {
-                                showReasoning.toggle()
-                            }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: reasoningFontSize * 0.78, weight: .semibold))
-                                    .rotationEffect(.degrees(showReasoning ? 90 : 0))
-                                Text("思考过程")
-                                    .font(.system(size: reasoningFontSize, weight: .medium))
-                            }
-                            .foregroundStyle(hoveringReasoning ? .primary : .secondary)
-                            .contentShape(.rect)
+                }
+            } else if let reasoning {
+                VStack(alignment: .leading, spacing: 6) {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            showReasoning.toggle()
                         }
-                        .buttonStyle(.plain)
-                        .onHover { hoveringReasoning = $0 }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: reasoningFontSize * 0.78, weight: .semibold))
+                                .rotationEffect(.degrees(showReasoning ? 90 : 0))
+                            Text("思考过程")
+                                .font(.system(size: reasoningFontSize, weight: .medium))
+                        }
+                        .foregroundStyle(hoveringReasoning ? .primary : .secondary)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hoveringReasoning = $0 }
 
-                        if showReasoning {
-                            AIReasoningWindow(
-                                text: reasoning,
-                                fontSize: reasoningFontSize,
-                                autoFollow: false
-                            )
-                            .transition(.opacity)
-                        }
+                    if showReasoning {
+                        AIReasoningWindow(
+                            text: reasoning,
+                            fontSize: reasoningFontSize,
+                            autoFollow: false
+                        )
+                        .transition(.opacity)
                     }
                 }
             }
 
             if !content.isEmpty {
                 AIMarkdownContent(markdown: content, fontSize: fontSize)
-            } else if isStreaming, reasoning == nil, toolStatus == nil {
-                ProgressView()
-                    .controlSize(.small)
             }
 
             if isIncomplete {
@@ -852,6 +832,34 @@ private struct AIAssistantMessageBubble: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct AIThinkingLabel: View {
+    let fontSize: CGFloat
+
+    @State private var startDate = Date.now
+
+    var body: some View {
+        TimelineView(.periodic(from: startDate, by: 0.4)) { context in
+            let elapsed = max(0, context.date.timeIntervalSince(startDate))
+            let dotCount = (Int((elapsed / 0.4).rounded()) + 1) % 4
+            HStack(spacing: 4) {
+                Image(systemName: AIIcon.systemImage)
+                    .font(.system(size: fontSize * 0.85, weight: .medium))
+                    .symbolEffect(.pulse, isActive: true)
+                HStack(spacing: 0) {
+                    Text("思考中")
+                    ForEach(0..<3, id: \.self) { index in
+                        Text(".")
+                            .opacity(index < dotCount ? 1 : 0)
+                    }
+                }
+                .font(.system(size: fontSize, weight: .medium))
+                .animation(.easeInOut(duration: 0.2), value: dotCount)
+            }
+            .foregroundStyle(.secondary)
+        }
     }
 }
 

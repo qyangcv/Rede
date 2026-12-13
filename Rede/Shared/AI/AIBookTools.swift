@@ -246,28 +246,6 @@ actor AIBookToolbox {
         ),
     ]
 
-    static func statusLabel(for name: String, arguments: String) -> String {
-        let args = parseJSON(arguments)
-        switch name {
-        case "get_toc":
-            return "正在查看目录…"
-        case "read_chapter":
-            if let index = args["chapterIndex"] as? Int {
-                return "正在翻阅第 \(index + 1) 章…"
-            }
-            return "正在翻阅正文…"
-        case "search_book":
-            if let query = args["query"] as? String, !query.isEmpty {
-                return "正在全文检索「\(query)」…"
-            }
-            return "正在全文检索…"
-        case "get_annotations":
-            return "正在查看笔记与标注…"
-        default:
-            return "正在查阅书籍…"
-        }
-    }
-
     func execute(name: String, arguments: String) async -> String {
         let args = Self.parseJSON(arguments)
         do {
