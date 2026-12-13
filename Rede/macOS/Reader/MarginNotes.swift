@@ -381,12 +381,14 @@ private struct MarginNoteTextView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSScrollView()
+        scrollView.focusRingType = .none
         scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
 
         let textView = EditorTextView()
+        textView.focusRingType = .none
         textView.delegate = context.coordinator
         textView.drawsBackground = false
         textView.isRichText = false

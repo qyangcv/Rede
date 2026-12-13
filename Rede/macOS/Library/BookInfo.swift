@@ -24,7 +24,9 @@ struct BookInfoEditor: View {
         VStack(spacing: 16) {
             Form {
                 TextField("书名", text: $name)
+                    .focusEffectDisabled()
                 TextField("作者", text: $author)
+                    .focusEffectDisabled()
             }
             HStack {
                 Spacer()

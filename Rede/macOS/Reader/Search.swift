@@ -269,6 +269,7 @@ private struct BookSearchField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Field {
         let field = Field()
+        field.focusRingType = .none
         field.placeholderString = "在本书中搜索"
         field.setAccessibilityLabel("在本书中搜索")
         field.delegate = context.coordinator

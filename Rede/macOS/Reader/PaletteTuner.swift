@@ -26,7 +26,9 @@ struct PaletteTunerPanel: View {
         Form {
             TextField("背景", text: $tuner.background,
                       prompt: Text(Settings.shared.readerStyle.background.color(for: colorScheme)))
+                .focusEffectDisabled()
             TextField("文字", text: $tuner.text, prompt: Text(TextColor.color(for: colorScheme)))
+                .focusEffectDisabled()
         }
         .formStyle(.grouped)
         .monospaced()

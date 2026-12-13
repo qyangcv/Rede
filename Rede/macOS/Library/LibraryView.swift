@@ -449,6 +449,7 @@ private struct CategoryEditor: View {
             Text(category == nil ? "新建分类" : "重命名分类")
                 .font(.headline)
             TextField("分类名称", text: $name)
+                .focusEffectDisabled()
                 .focused($isFocused)
             if let error {
                 Text(error)

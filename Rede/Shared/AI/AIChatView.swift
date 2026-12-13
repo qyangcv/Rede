@@ -485,6 +485,7 @@ struct AIChatView: View {
         return VStack(alignment: .leading, spacing: 6) {
             if totalVisibleModels > 10 {
                 TextField("搜索模型…", text: $modelSearch)
+                    .focusEffectDisabled()
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.small)
                     .padding(.horizontal, 2)

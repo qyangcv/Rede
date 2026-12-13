@@ -41,6 +41,7 @@ struct NoteEditor: View {
                     Capsule().fill(color.accent).frame(width: 3)
                 }
             TextEditor(text: $text)
+                .focusEffectDisabled()
                 .font(.body)
                 .focused($focused)
                 .scrollContentBackground(.hidden)

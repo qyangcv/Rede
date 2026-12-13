@@ -18,6 +18,7 @@ struct AIComposerTextView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSScrollView()
+        scrollView.focusRingType = .none
         scrollView.drawsBackground = false
         scrollView.borderType = .noBorder
         scrollView.hasVerticalScroller = true
@@ -26,6 +27,7 @@ struct AIComposerTextView: NSViewRepresentable {
         scrollView.scrollerStyle = .overlay
 
         let textView = ComposerNSTextView()
+        textView.focusRingType = .none
         textView.delegate = context.coordinator
         textView.placeholderText = placeholder
         textView.isRichText = false

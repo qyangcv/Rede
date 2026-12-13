@@ -182,6 +182,7 @@ struct AIPresetProviderDetailView: View {
                     #endif
                     .focused($keyFieldFocused)
                     #if os(macOS)
+                    .focusEffectDisabled()
                     .frame(maxWidth: 160)
                     #endif
                     .onSubmit {
@@ -200,7 +201,7 @@ struct AIPresetProviderDetailView: View {
                             apiKeyInput = clipboardKey
                             saveKey()
                         }
-                        .buttonStyle(.bordered)
+                        .aiActionStyle()
                         .controlSize(.small)
                     }
                     #endif
@@ -236,14 +237,14 @@ struct AIPresetProviderDetailView: View {
             if showKeyEditor {
                 if !savedKey.isEmpty {
                     Button("移除密钥", role: .destructive, action: removeKey)
-                        .buttonStyle(.bordered)
+                        .aiActionStyle()
                         .controlSize(.small)
                         #if os(iOS)
                         .font(.footnote)
                         #endif
 
                     Button("取消", action: cancelEditing)
-                        .buttonStyle(.bordered)
+                        .aiActionStyle()
                         .controlSize(.small)
                         #if os(iOS)
                         .font(.footnote)
@@ -251,7 +252,7 @@ struct AIPresetProviderDetailView: View {
                 }
 
                 Button("保存", action: saveKey)
-                    .buttonStyle(.borderedProminent)
+                    .aiActionStyle(prominent: true)
                     .disabled(!hasUnsavedChanges || trimmedInput.isEmpty)
                     .controlSize(.small)
                     #if os(iOS)
@@ -259,7 +260,7 @@ struct AIPresetProviderDetailView: View {
                     #endif
             } else {
                 Button("测试连接", action: runConnectionTest)
-                    .buttonStyle(.bordered)
+                    .aiActionStyle()
                     .disabled(connectionState == .testing)
                     .controlSize(.small)
                     #if os(iOS)
@@ -267,7 +268,7 @@ struct AIPresetProviderDetailView: View {
                     #endif
 
                 Button("修改", action: beginEditing)
-                    .buttonStyle(.bordered)
+                    .aiActionStyle()
                     .controlSize(.small)
                     #if os(iOS)
                     .font(.footnote)
@@ -730,6 +731,7 @@ struct AICustomProviderDetailView: View {
                 }
                 #else
                 TextField("名称", text: nameBinding, prompt: Text("自定义名称"))
+                    .focusEffectDisabled()
                 #endif
 
                 Picker("协议", selection: protocolBinding) {
@@ -749,6 +751,7 @@ struct AICustomProviderDetailView: View {
                 }
                 #else
                 TextField("Base URL", text: baseURLBinding, prompt: Text("接口地址"))
+                    .focusEffectDisabled()
                     .autocorrectionDisabled()
                 #endif
 
@@ -846,6 +849,7 @@ struct AICustomProviderDetailView: View {
                     #endif
                     .focused($keyFieldFocused)
                     #if os(macOS)
+                    .focusEffectDisabled()
                     .frame(maxWidth: 180)
                     #endif
                     .onSubmit {
@@ -889,21 +893,21 @@ struct AICustomProviderDetailView: View {
             if showKeyEditor {
                 if !savedKey.isEmpty {
                     Button("移除密钥", role: .destructive, action: removeKey)
-                        .buttonStyle(.bordered)
+                        .aiActionStyle()
                         .controlSize(.small)
                         #if os(iOS)
                         .font(.footnote)
                         #endif
 
                     Button("取消", action: cancelEditing)
-                        .buttonStyle(.bordered)
+                        .aiActionStyle()
                         .controlSize(.small)
                         #if os(iOS)
                         .font(.footnote)
                         #endif
 
                     Button("保存", action: saveKey)
-                        .buttonStyle(.borderedProminent)
+                        .aiActionStyle(prominent: true)
                         .disabled(!hasUnsavedChanges || trimmedInput.isEmpty)
                         .controlSize(.small)
                         #if os(iOS)
@@ -911,14 +915,14 @@ struct AICustomProviderDetailView: View {
                         #endif
                 } else if !trimmedInput.isEmpty {
                     Button("保存", action: saveKey)
-                        .buttonStyle(.borderedProminent)
+                        .aiActionStyle(prominent: true)
                         .controlSize(.small)
                         #if os(iOS)
                         .font(.footnote)
                         #endif
                 } else {
                     Button("测试连接", action: runConnectionTest)
-                        .buttonStyle(.bordered)
+                        .aiActionStyle()
                         .disabled(!hasValidBaseURL || connectionState == .testing)
                         .controlSize(.small)
                         #if os(iOS)
@@ -927,7 +931,7 @@ struct AICustomProviderDetailView: View {
                 }
             } else {
                 Button("测试连接", action: runConnectionTest)
-                    .buttonStyle(.bordered)
+                    .aiActionStyle()
                     .disabled(!hasValidBaseURL || connectionState == .testing)
                     .controlSize(.small)
                     #if os(iOS)
@@ -935,7 +939,7 @@ struct AICustomProviderDetailView: View {
                     #endif
 
                 Button("修改", action: beginEditing)
-                    .buttonStyle(.bordered)
+                    .aiActionStyle()
                     .controlSize(.small)
                     #if os(iOS)
                     .font(.footnote)
@@ -1039,8 +1043,7 @@ struct AICustomProviderDetailView: View {
             #else
             TextField("", text: $newModelID, prompt: Text("输入模型 ID"))
                 .labelsHidden()
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.small)
+                .modifier(AIModelFieldStyle())
                 .autocorrectionDisabled()
                 .onSubmit(addManualModel)
 
@@ -1066,7 +1069,7 @@ struct AICustomProviderDetailView: View {
             .help("标记该模型支持思考强度调节")
 
             Button("添加", action: addManualModel)
-                .buttonStyle(.bordered)
+                .aiActionStyle()
                 .controlSize(.small)
                 .disabled(trimmedNewModelID.isEmpty)
             #endif
@@ -1355,6 +1358,55 @@ struct AICustomProviderDetailView: View {
     }
 }
 
+private extension View {
+    @ViewBuilder
+    func aiActionStyle(prominent: Bool = false) -> some View {
+        #if os(macOS)
+        buttonStyle(AIActionButtonStyle(prominent: prominent))
+        #else
+        if prominent {
+            buttonStyle(.borderedProminent)
+        } else {
+            buttonStyle(.bordered)
+        }
+        #endif
+    }
+}
+
+#if os(macOS)
+private struct AIModelFieldStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .textFieldStyle(.plain)
+            .controlSize(.regular)
+            .focusEffectDisabled()
+            .padding(.horizontal, 7)
+            .frame(height: AISettingsTypography.inlineControlHeight)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+private struct AIActionButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    let prominent: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let foreground: Color = configuration.role == .destructive ? .red : (prominent ? .white : .primary)
+        configuration.label
+            .font(AISettingsTypography.meta)
+            .foregroundStyle(foreground)
+            .padding(.horizontal, 9)
+            .frame(height: AISettingsTypography.inlineControlHeight)
+            .background(
+                prominent ? Color.accentColor : Color.primary.opacity(0.06),
+                in: RoundedRectangle(cornerRadius: 6)
+            )
+            .contentShape(.rect)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.65 : 1) : 0.4)
+    }
+}
+#endif
+
 private struct AIModelFilterField: View {
     @Binding var text: String
 
@@ -1389,8 +1441,7 @@ private struct AIModelFilterField: View {
         #else
         TextField("", text: $text, prompt: Text("筛选模型…"))
             .labelsHidden()
-            .textFieldStyle(.roundedBorder)
-            .controlSize(.small)
+            .modifier(AIModelFieldStyle())
         #endif
     }
 }
