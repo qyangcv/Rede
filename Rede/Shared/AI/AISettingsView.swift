@@ -369,8 +369,7 @@ struct AIPresetProviderDetailView: View {
                     isVisible: !catalog.isModelHidden(model.id, for: provider, endpoint: endpoint),
                     onToggle: { visible in
                         catalog.setModelHidden(!visible, modelID: model.id, for: provider, endpoint: endpoint)
-                    },
-                    onDelete: nil
+                    }
                 )
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             }
@@ -426,8 +425,7 @@ struct AIPresetProviderDetailView: View {
                             isVisible: !catalog.isModelHidden(model.id, for: provider, endpoint: endpoint),
                             onToggle: { visible in
                                 catalog.setModelHidden(!visible, modelID: model.id, for: provider, endpoint: endpoint)
-                            },
-                            onDelete: nil
+                            }
                         )
                     }
                 }
@@ -590,8 +588,6 @@ struct AICustomProviderDetailView: View {
     @State private var hoveringReveal = false
     @State private var hoveringRefresh = false
     @State private var justSaved = false
-    @State private var newModelID = ""
-    @State private var newModelReasoning = false
     @State private var modelFilter = ""
     @State private var loadedStorageKey = ""
     @State private var connectionState: AIConnectionState = .idle
@@ -670,10 +666,6 @@ struct AICustomProviderDetailView: View {
 
     private var effectiveKey: String {
         showKeyEditor ? trimmedInput : savedKey
-    }
-
-    private var trimmedNewModelID: String {
-        newModelID.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var nameBinding: Binding<String> {
@@ -992,96 +984,11 @@ struct AICustomProviderDetailView: View {
         }
     }
 
-    private var manualModelInputBar: some View {
-        HStack(spacing: 6) {
-            #if os(iOS)
-            TextField("", text: $newModelID, prompt: Text("输入模型 ID"))
-                .labelsHidden()
-                .font(AISettingsTypography.item)
-                .textFieldStyle(.plain)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .padding(.horizontal, 12)
-                .frame(height: AISettingsTypography.inlineControlHeight)
-                .background(Color.primary.opacity(0.05), in: Capsule())
-                .onSubmit(addManualModel)
-
-            Button {
-                newModelReasoning.toggle()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "brain")
-                        .font(AISettingsTypography.meta)
-                    Text("思考")
-                        .font(AISettingsTypography.metaMedium)
-                }
-                .foregroundStyle(newModelReasoning ? Color.accentColor : .secondary)
-                .padding(.horizontal, 11)
-                .frame(height: AISettingsTypography.inlineControlHeight)
-                .background(
-                    newModelReasoning ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.06),
-                    in: Capsule()
-                )
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-
-            Button(action: addManualModel) {
-                Text("添加")
-                    .font(AISettingsTypography.metaMedium)
-                    .foregroundStyle(trimmedNewModelID.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Color.accentColor))
-                    .padding(.horizontal, 13)
-                    .frame(height: AISettingsTypography.inlineControlHeight)
-                    .background(
-                        trimmedNewModelID.isEmpty ? Color.primary.opacity(0.06) : Color.accentColor.opacity(0.14),
-                        in: Capsule()
-                    )
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .disabled(trimmedNewModelID.isEmpty)
-            #else
-            TextField("", text: $newModelID, prompt: Text("输入模型 ID"))
-                .labelsHidden()
-                .modifier(AIModelFieldStyle())
-                .autocorrectionDisabled()
-                .onSubmit(addManualModel)
-
-            Button {
-                newModelReasoning.toggle()
-            } label: {
-                HStack(spacing: 3) {
-                    Image(systemName: "brain")
-                        .font(AISettingsTypography.badgeIcon)
-                    Text("思考")
-                        .font(AISettingsTypography.badge)
-                }
-                .foregroundStyle(newModelReasoning ? Color.accentColor : .secondary)
-                .padding(.horizontal, 7)
-                .frame(height: AISettingsTypography.inlineControlHeight)
-                .background(
-                    newModelReasoning ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.06),
-                    in: RoundedRectangle(cornerRadius: 6)
-                )
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .help("标记该模型支持思考强度调节")
-
-            Button("添加", action: addManualModel)
-                .aiActionStyle()
-                .controlSize(.small)
-                .disabled(trimmedNewModelID.isEmpty)
-            #endif
-        }
-    }
-
     #if os(iOS)
     @ViewBuilder
     private var modelsSectionRows: some View {
         VStack(alignment: .leading, spacing: 10) {
             modelsHeaderBar
-            manualModelInputBar
 
             if allModels.count > 8 {
                 AIModelFilterField(text: $modelFilter)
@@ -1100,7 +1007,7 @@ struct AICustomProviderDetailView: View {
                             .foregroundStyle(.secondary)
                     }
                 } else {
-                    Text("点击「刷新」自动拉取，或手动添加模型 ID")
+                    Text("点击「刷新」获取模型列表")
                         .font(AISettingsTypography.meta)
                         .foregroundStyle(.secondary)
                 }
@@ -1118,10 +1025,7 @@ struct AICustomProviderDetailView: View {
                     isVisible: !catalog.isModelHidden(model.id, for: provider, endpoint: endpoint),
                     onToggle: { visible in
                         catalog.setModelHidden(!visible, modelID: model.id, for: provider, endpoint: endpoint)
-                    },
-                    onDelete: model.isCustom ? {
-                        removeManualModel(id: model.id)
-                    } : nil
+                    }
                 )
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             }
@@ -1137,7 +1041,6 @@ struct AICustomProviderDetailView: View {
     private var modelsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             modelsHeaderBar
-            manualModelInputBar
 
             if allModels.count > 8 {
                 AIModelFilterField(text: $modelFilter)
@@ -1154,7 +1057,7 @@ struct AICustomProviderDetailView: View {
                     }
                     .padding(.vertical, 2)
                 } else {
-                    Text("点击「刷新」自动拉取，或手动添加模型 ID")
+                    Text("点击「刷新」获取模型列表")
                         .font(AISettingsTypography.meta)
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 2)
@@ -1178,10 +1081,7 @@ struct AICustomProviderDetailView: View {
                             isVisible: !catalog.isModelHidden(model.id, for: provider, endpoint: endpoint),
                             onToggle: { visible in
                                 catalog.setModelHidden(!visible, modelID: model.id, for: provider, endpoint: endpoint)
-                            },
-                            onDelete: model.isCustom ? {
-                                removeManualModel(id: model.id)
-                            } : nil
+                            }
                         )
                     }
                 }
@@ -1300,27 +1200,6 @@ struct AICustomProviderDetailView: View {
         justSaved = false
     }
 
-    private func addManualModel() {
-        let id = trimmedNewModelID
-        guard !id.isEmpty else { return }
-        ensureMaterialized()
-        mutateConfig(materializeIfNeeded: true) { item in
-            if !item.models.contains(where: { $0.id == id }) {
-                item.models.append(AICustomModelConfig(id: id, supportsReasoning: newModelReasoning))
-            }
-        }
-        catalog.setModelHidden(false, modelID: id, for: provider, endpoint: endpoint)
-        newModelID = ""
-        newModelReasoning = false
-    }
-
-    private func removeManualModel(id: String) {
-        mutateConfig(materializeIfNeeded: false) { item in
-            item.models.removeAll { $0.id == id }
-        }
-        catalog.reconcileActiveSelectionIfNeeded()
-    }
-
     private func runConnectionTest() {
         guard hasValidBaseURL else { return }
         testTask?.cancel()
@@ -1374,18 +1253,6 @@ private extension View {
 }
 
 #if os(macOS)
-private struct AIModelFieldStyle: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .textFieldStyle(.plain)
-            .controlSize(.regular)
-            .focusEffectDisabled()
-            .padding(.horizontal, 7)
-            .frame(height: AISettingsTypography.inlineControlHeight)
-            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
-    }
-}
-
 private struct AIActionButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     let prominent: Bool
@@ -1441,7 +1308,12 @@ private struct AIModelFilterField: View {
         #else
         TextField("", text: $text, prompt: Text("筛选模型…"))
             .labelsHidden()
-            .modifier(AIModelFieldStyle())
+            .textFieldStyle(.plain)
+            .controlSize(.regular)
+            .focusEffectDisabled()
+            .padding(.horizontal, 7)
+            .frame(height: AISettingsTypography.inlineControlHeight)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
         #endif
     }
 }
@@ -1637,7 +1509,6 @@ private struct AIModelToggleRow: View {
     let model: AIModelOption
     let isVisible: Bool
     let onToggle: (Bool) -> Void
-    let onDelete: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 8) {
@@ -1683,18 +1554,6 @@ private struct AIModelToggleRow: View {
                         .padding(.vertical, 2)
                         .background(Color.primary.opacity(0.055), in: Capsule())
                 }
-
-                if let onDelete {
-                    Button(role: .destructive, action: onDelete) {
-                        Image(systemName: "trash")
-                            .font(AISettingsTypography.meta)
-                            .foregroundStyle(.secondary)
-                            .frame(width: AISettingsTypography.deleteButtonSize, height: AISettingsTypography.deleteButtonSize)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .help("删除模型")
-                }
             }
         }
         .frame(minHeight: AISettingsTypography.modelRowMinHeight)
@@ -1714,7 +1573,6 @@ private enum AISettingsTypography {
     static let modelRowMinHeight: CGFloat = 28
     static let iconButtonSize: CGFloat = 30
     static let inlineControlHeight: CGFloat = 34
-    static let deleteButtonSize: CGFloat = 30
     #else
     static let item: Font = .system(size: 13)
     static let itemMono: Font = .system(size: 12.5, design: .monospaced)
@@ -1727,7 +1585,6 @@ private enum AISettingsTypography {
     static let modelRowMinHeight: CGFloat = 28
     static let iconButtonSize: CGFloat = 24
     static let inlineControlHeight: CGFloat = 22
-    static let deleteButtonSize: CGFloat = 22
     #endif
 }
 
