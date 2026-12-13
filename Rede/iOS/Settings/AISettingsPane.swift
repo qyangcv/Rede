@@ -9,7 +9,7 @@ struct AISettingsPane: View {
         Form {
             Section {
                 Toggle(isOn: $settings.aiEnabled) {
-                    Text("启用 AI 功能")
+                    Text("AI 功能")
                     Text("在划词菜单与工具栏中使用 AI")
                 }
             }
