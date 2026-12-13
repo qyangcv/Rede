@@ -5,7 +5,7 @@ struct ReaderScreen: View {
     private static let edge = 0.3
 
     private enum Panel: Identifiable, Hashable {
-        case toc, annotations, ai, style
+        case toc, annotations, ai, style, settings
         case note(String)
         var id: Self { self }
     }
@@ -211,12 +211,31 @@ struct ReaderScreen: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .trailing) {
+                settingsButton
+            }
 
             Spacer()
 
             bottomBar
         }
         .padding(.horizontal, 20)
+    }
+
+    private var settingsButton: some View {
+        Button {
+            chromeVisible = false
+            panel = .settings
+        } label: {
+            Label("设置", systemImage: "gearshape")
+                .labelStyle(.iconOnly)
+                .fontWeight(.semibold)
+                .foregroundStyle(.secondary)
+                .frame(width: 36, height: CGFloat(ReaderLayout.marginTop))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     private var historyControls: some View {
@@ -381,6 +400,8 @@ struct ReaderScreen: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height - $0.safeAreaInsets.bottom } action: { styleHeight = $0 }
                 .presentationDetents([styleHeight.map { .height($0) } ?? .medium])
                 .presentationBackgroundInteraction(.enabled)
+        case .settings:
+            SettingsView()
         }
     }
 
