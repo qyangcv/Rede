@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 struct AIPanel: View {
@@ -8,7 +7,6 @@ struct AIPanel: View {
 
     @Environment(\.openSettings) private var openSettings
     @Bindable private var settings = Settings.shared
-    @State private var showConversations = false
     @State private var hoveringMore = false
 
     private var isFreshConversation: Bool {
@@ -33,19 +31,30 @@ struct AIPanel: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            AIPopoverTrigger(
+            AIMenuTrigger(
                 title: currentTitle,
-                isPresented: showConversations,
-                openDirection: .bottom,
+                chevron: "chevron.down",
                 font: .system(size: 13, weight: .semibold),
                 height: 28,
                 horizontalPadding: 7,
                 emphasized: true
             ) {
-                showConversations.toggle()
-            }
-            .popover(isPresented: $showConversations, arrowEdge: .top) {
-                conversationPopover
+                if ai.conversations.isEmpty {
+                    Button("暂无历史会话") {}
+                        .disabled(true)
+                } else {
+                    ForEach(ai.conversations, id: \.id) { conversation in
+                        let label = conversation.title.isEmpty ? "新对话" : conversation.title
+                        let isSelected = ai.currentConversation?.id == conversation.id
+                        Toggle(isOn: Binding(
+                            get: { isSelected },
+                            set: { _ in ai.selectConversation(conversation) }
+                        )) {
+                            Text(label)
+                            Text(conversation.updatedAt.formatted(.relative(presentation: .named)))
+                        }
+                    }
+                }
             }
 
             Spacer(minLength: 8)
@@ -55,7 +64,6 @@ struct AIPanel: View {
                 help: "新建对话",
                 disabled: isFreshConversation
             ) {
-                showConversations = false
                 ai.startNewConversation()
             }
 
@@ -66,6 +74,17 @@ struct AIPanel: View {
                     }
                 }
                 .pickerStyle(.inline)
+
+                Divider()
+
+                Button(role: .destructive) {
+                    if let conversation = ai.currentConversation {
+                        ai.deleteConversation(conversation)
+                    }
+                } label: {
+                    Label("删除当前对话", systemImage: "trash")
+                }
+                .disabled(ai.currentConversation == nil)
 
                 Divider()
 
@@ -95,47 +114,6 @@ struct AIPanel: View {
         .padding(.horizontal, 7)
         .padding(.top, 4)
         .padding(.bottom, 7)
-        .contentShape(.rect)
-        .simultaneousGesture(
-            TapGesture().onEnded {
-                NSApp.keyWindow?.makeFirstResponder(nil)
-            }
-        )
-    }
-
-    private var conversationPopover: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if ai.conversations.isEmpty {
-                Text("暂无历史会话")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.vertical, 16)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(ai.conversations, id: \.id) { conversation in
-                            let label = conversation.title.isEmpty ? "新对话" : conversation.title
-                            AIPopoverOptionRow(
-                                title: label,
-                                subtitle: conversation.updatedAt.formatted(.relative(presentation: .named)),
-                                selected: ai.currentConversation?.id == conversation.id,
-                                onSelect: {
-                                    ai.selectConversation(conversation)
-                                    showConversations = false
-                                },
-                                onDelete: {
-                                    ai.deleteConversation(conversation)
-                                }
-                            )
-                        }
-                    }
-                }
-                .frame(maxHeight: 280)
-            }
-        }
-        .padding(6)
-        .frame(width: 260)
     }
 
     private var currentTitle: String {
