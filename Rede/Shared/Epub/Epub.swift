@@ -197,7 +197,7 @@ nonisolated private func normalizeTitle(_ title: String) -> String {
     title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
 }
 
-nonisolated private func resolveHref(_ href: String, relativeTo documentPath: String) -> (path: String, fragment: String?) {
+nonisolated func resolveHref(_ href: String, relativeTo documentPath: String) -> (path: String, fragment: String?) {
     let parts = href.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
     let rawPath = parts.first.map(String.init) ?? ""
     let fragment = parts.count > 1 ? String(parts[1]) : nil
@@ -229,6 +229,10 @@ nonisolated private func normalizePath(_ path: String) -> String {
 
 nonisolated struct EpubFetcher {
     let archive: Archive
+
+    func contains(_ path: String) -> Bool {
+        archive[path] != nil
+    }
 
     func data(at path: String) throws -> Data {
         guard let entry = archive[path] else {

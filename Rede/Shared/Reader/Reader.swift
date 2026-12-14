@@ -13,6 +13,7 @@ final class EpubSchemeHandler: NSObject, WKURLSchemeHandler {
 
     let book: EpubBook
     private let mediaTypes: [String: String]
+    private var sanitizedStylesheets: [String: Data] = [:]
 
     init(book: EpubBook) {
         self.book = book
@@ -30,9 +31,22 @@ final class EpubSchemeHandler: NSObject, WKURLSchemeHandler {
         let path = String(url.path(percentEncoded: false).dropFirst())
 
         do {
-            let data = try book.fetcher.data(at: path)
+            let mime = mimeType(for: path)
+            let data: Data
+            if mime == "text/css" {
+                if let cached = sanitizedStylesheets[path] {
+                    data = cached
+                } else {
+                    let raw = try book.fetcher.data(at: path)
+                    let cleaned = EpubStylesheet.sanitize(raw, at: path, hasEntry: book.fetcher.contains)
+                    sanitizedStylesheets[path] = cleaned
+                    data = cleaned
+                }
+            } else {
+                data = try book.fetcher.data(at: path)
+            }
             let response = URLResponse(url: url,
-                                       mimeType: mimeType(for: path),
+                                       mimeType: mime,
                                        expectedContentLength: data.count,
                                        textEncodingName: nil)
             urlSchemeTask.didReceive(response)
