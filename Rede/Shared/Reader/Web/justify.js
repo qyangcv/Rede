@@ -12,8 +12,8 @@ const VJ_MIN_MEDIA_TEXT_LINES = 5;
 let vjActive = null;
 
 function clearJustification(targetDoc = doc) {
-  if (!vjActive || (targetDoc && vjActive.doc !== targetDoc)) return false;
-  const { adjustments, hadHighlights } = vjActive;
+  if (!vjActive || (targetDoc && vjActive.doc !== targetDoc)) return;
+  const { adjustments } = vjActive;
   vjActive = null;
 
   const parents = new Set();
@@ -38,7 +38,6 @@ function clearJustification(targetDoc = doc) {
     }
   }
   for (const parent of parents) parent.normalize();
-  return hadHighlights;
 }
 
 function vjIsVisibleColor(color) {
@@ -462,30 +461,9 @@ function applyJustification(chapterDoc = doc) {
     }
   }
 
-  const hadHighlights = Boolean(activeSearchHit)
-    || highlights.some((h) => h.end > pageStart && h.start < pageEnd);
-
-  vjActive = { doc: chapterDoc, adjustments, hadHighlights };
+  vjActive = { doc: chapterDoc, adjustments };
 
   if (layoutChanged) {
     clearJustification(chapterDoc);
-    if (hadHighlights) rebindMarksAfterJustification(chapterDoc);
-    return;
-  }
-
-  if (hadHighlights) rebindMarksAfterJustification(chapterDoc);
-}
-
-function rebindMarksAfterJustification(chapterDoc) {
-  if (highlights.length > 0) paintHighlights();
-  if (activeSearchHit) {
-    const layer = chapterDoc.defaultView?.CSS.highlights.get(SEARCH_LAYER);
-    if (layer) {
-      layer.clear();
-      const dStart = toDisplay(activeSearchHit.start, "start");
-      const dEnd = Math.max(dStart, toDisplay(activeSearchHit.end, "end"));
-      const [r] = rangesOf(chapterDoc, [{ start: dStart, end: dEnd }]);
-      layer.add(r);
-    }
   }
 }

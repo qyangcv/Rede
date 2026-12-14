@@ -48,7 +48,6 @@ let pad = null;  // 当前章节的补白列，见 measure()
 let offsetMap = createOffsetMap();
 let canonicalEntries = null;
 let selectionBounds = null;  // 当前屏的 DOM Range，有选区时才计算
-let highlights = [];  // 本章已绘制的高亮 [{id, start, end, canonicalStart, canonicalEnd, color, range}]，供点击命中检测
 let hadSelectionOnMouseDown = false;  // 按下鼠标前是否已有选区，用于区分取消选区和直接点击/右键高亮
 
 const CONVERSION_BLOCKS = "p,div,li,h1,h2,h3,h4,h5,h6,td,th,blockquote,section,article,pre,figcaption";
@@ -91,7 +90,7 @@ const reader = {
     if (state.chapterId < 0) return Promise.resolve(false);
     const ratio = state.spreadCount > 1 ? state.spread / (state.spreadCount - 1) : 0;
     const target = state.offset >= 0 ? { offset: state.offset, ratio } : state.spread;
-    return goto(state.chapterId, target, activeSearchHit, false, true);
+    return goto(state.chapterId, target, marks.getSearchHit(), false, true);
   },
 
   // 本书标注变化：重绘本章高亮，并重新上报本页信息（书签角标、仿真翻页据此重截当前页）；
@@ -99,7 +98,7 @@ const reader = {
   setAnnotations(list) {
     state.annotations = list;
     if (!doc || frame.classList.contains("loading")) return;
-    paintHighlights();
+    marks.sync();
     report();
   },
 
@@ -121,7 +120,7 @@ const reader = {
     const rect = shellRect(lastRect);
     return {
       chapter: state.chapterId, start, end, text: canonicalExcerpt(start, end - start), rect, anchors: state.anchors,
-      merge: crossPageMerge(dispStart, dispEnd, start, end),
+      merge: marks.crossPageMerge(dispStart, dispEnd, start, end),
     };
   },
 
@@ -154,20 +153,11 @@ const reader = {
   },
 
   clearSearchHit() {
-    activeSearchHit = null;
-    doc?.defaultView?.CSS.highlights.get(SEARCH_LAYER)?.clear();
+    marks.setSearchHit(null);
   },
 
   setActiveHighlight(id) {
-    activeHighlightId = id || null;
-    const layer = doc?.defaultView?.CSS.highlights.get(FOCUS_LAYER);
-    if (!layer) return;
-    layer.clear();
-    if (!activeHighlightId) return;
-    const hit = highlights.find((h) => h.id === activeHighlightId);
-    if (!hit) return;
-    doc.documentElement.style.setProperty("--reader-focus", `var(--reader-highlight-${hit.color})`);
-    layer.add(hit.range);
+    marks.setActive(id);
   },
 
   setStyle(vars) {
@@ -191,8 +181,7 @@ async function turn(delta, silent = false) {
 async function goto(chapter, at, searchHit = null, silent = false, forceReload = false) {
   const path = state.spinePaths[chapter];
   if (path === undefined) return false;
-  reader.clearSearchHit();
-  activeSearchHit = searchHit;
+  marks.setSearchHit(searchHit, false);
   invalidateNote();
   const token = ++state.navId;
 
@@ -200,6 +189,7 @@ async function goto(chapter, at, searchHit = null, silent = false, forceReload =
       || forceReload || frame.classList.contains("loading")) {
     frame.classList.add("loading");
     clearJustification();
+    marks.clear();
     const loaded = await load(new URL(path.split("/").map(encodeURIComponent).join("/"), ROOT));
     if (token !== state.navId) return false;
 
@@ -209,19 +199,13 @@ async function goto(chapter, at, searchHit = null, silent = false, forceReload =
     if (token !== state.navId) return false;
     state.loadedConversion = state.conversion;
     state.total = contentLength(doc);
-    paintHighlights();
+    marks.sync(false);
   }
 
-  const prevHadHighlights = clearJustification(doc);
+  clearJustification(doc);
   measure();
   // 从保存的位置恢复时沿用原锚点，不重新测量，避免多次恢复逐页回退
-  if (activeSearchHit) {
-    const dStart = toDisplay(activeSearchHit.start, "start");
-    const dEnd = Math.max(dStart, toDisplay(activeSearchHit.end, "end"));
-    const [range] = rangesOf(doc, [{ start: dStart, end: dEnd }]);
-    doc.defaultView.CSS.highlights.get(SEARCH_LAYER).add(range);
-  }
-  settle(locate(at), isPosition(at) ? at.offset : null, silent, prevHadHighlights);
+  settle(locate(at), isPosition(at) ? at.offset : null, silent);
   frame.classList.remove("loading");
   return true;
 }
@@ -344,15 +328,10 @@ async function prepare(doc, token) {
     ...(unstyled ? [stylesheet(doc, "ReadiumCSS-default.css")] : []),
     stylesheet(doc, "ReadiumCSS-after.css"),
   ];
-  const marks = doc.createElementNS(XHTML_NS, "style");
-  const colorRules = HIGHLIGHT_COLORS.map((color) =>
-    `${colorLayers(color).map((name) => `::highlight(${name})`).join(", ")} { background-color: var(--reader-highlight-${color}); }
-    ::highlight(${noteLayer(color)}) { text-decoration: underline dashed 1.5px var(--reader-note-${color}); }`
-  ).join("\n    ");
-  marks.textContent = `${colorRules}
-    ::highlight(${FOCUS_LAYER}) { background-color: var(--reader-focus, var(--reader-highlight-yellow)); }
-    ::highlight(${SEARCH_LAYER}) { background-color: #ffd457; color: #241b00; }
+  const marksStyle = doc.createElementNS(XHTML_NS, "style");
+  marksStyle.textContent = `
     :root.over-highlight { cursor: default; }
+    :root[style*="--reader-selection-fill"] ::selection { background: transparent !important; }
     body { widows: 1; orphans: 1; }
     a { -webkit-tap-highlight-color: transparent; }
     rede-line { display: inline !important; position: relative !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important; }
@@ -368,10 +347,7 @@ async function prepare(doc, token) {
       }
     }`;
   head.prepend(fonts, before);
-  head.append(...after, marks);
-  for (const name of [...ALL_HIGHLIGHT_LAYERS, FOCUS_LAYER, ...ALL_NOTE_LAYERS, SEARCH_LAYER]) {
-    doc.defaultView.CSS.highlights.set(name, new doc.defaultView.Highlight());
-  }
+  head.append(...after, marksStyle);
 
   pad = doc.createElementNS(XHTML_NS, "div");
   pad.style.cssText = "break-before: column; height: 1px;";
@@ -498,24 +474,22 @@ function scrollToSpread(page) {
   frame.contentWindow.scrollTo(state.spread * stride(), 0);
 }
 
-// 翻页落位：滚动 + 刷新锚点 + 垂直对齐 + 上报进度
-function settle(page, offset = null, silent = false, clearedHighlights = false) {
+// 翻页落位：滚动 + 刷新锚点 + 垂直对齐 + 绘制标注 + 上报进度
+function settle(page, offset = null, silent = false) {
   const previousSpread = state.spread;
-  const prevHadHighlights = clearJustification(doc) || clearedHighlights;
+  clearJustification(doc);
   scrollToSpread(page);
   updatePageRange();
   applyJustification(doc);
-  if (prevHadHighlights && (!vjActive || !vjActive.hadHighlights)) {
-    rebindMarksAfterJustification(doc);
-  }
   if (state.spread !== previousSpread) {
     invalidateNote();
     clearHoverHighlight();
-    reader.setActiveHighlight(null);
+    marks.setActive(null);
     doc.getSelection().removeAllRanges();
   } else {
     pageSelection();
   }
+  marks.render();
   state.offset = offset ?? (state.range ? toCanonical(state.range.start, "start") : -1);
   if (!silent) report();
 }
@@ -537,201 +511,15 @@ function locate(at) {
   return rect ? spreadOfRect(rect) : 0;
 }
 
-// 重叠加深：同一 Highlight 内的 Range 重叠时只画一层，所以按颜色和重叠深度分层注册，
-// 第 k 层覆盖至少 k+1 条同色高亮重叠的区域，各层同一半透明色叠加，越深越浓；超过层数的深度不再加深
-const HIGHLIGHT_COLORS = ["yellow", "green", "blue", "pink", "purple"];
-const HIGHLIGHT_DEPTH = 2;
-const colorLayers = (color) => Array.from({ length: HIGHLIGHT_DEPTH }, (_, i) => `rede-highlight-${color}-${i + 1}`);
-const noteLayer = (color) => `rede-note-${color}`;
-const ALL_HIGHLIGHT_LAYERS = HIGHLIGHT_COLORS.flatMap(colorLayers);
-const ALL_NOTE_LAYERS = HIGHLIGHT_COLORS.map(noteLayer);
-const FOCUS_LAYER = "rede-focus";
-const SEARCH_LAYER = "rede-search";
-let activeSearchHit = null;
-let activeHighlightId = null;
-
-function highlightColor(value) {
-  return HIGHLIGHT_COLORS.includes(value) ? value : "yellow";
-}
-
-// 本章高亮整体替换。Highlight 对象在 prepare 里按章注册一次，这里只清空再加入：
-// WebKit 在 clear/add 时重绘被移除和新加入的 Range，而整体替换注册表条目只重绘新对象，删掉的高亮会残留到下次重绘。
-// Range 是活的 DOM 对象，换字号、缩放后随重排自动跟随，无需重算
-function paintHighlights() {
-  const spans = state.annotations
-    .filter((a) => a.kind === "highlight" && a.chapter === state.chapterId)
-    .map((a) => {
-      const start = toDisplay(a.start, "start");
-      const end = Math.max(start, toDisplay(a.end, "end"));
-      return {
-        ...a,
-        canonicalStart: a.start,
-        canonicalEnd: a.end,
-        start,
-        end,
-        color: highlightColor(a.color),
-      };
-    });
-  const colorGroups = HIGHLIGHT_COLORS.map((color) => ({
-    color,
-    layers: depthLayers(spans.filter((s) => s.color === color)),
-  }));
-  const allIntervals = colorGroups.flatMap((g) => g.layers.flat());
-  const ranges = rangesOf(doc, [...spans, ...allIntervals]);
-  highlights = spans.map((s, i) => ({
-    id: s.id,
-    start: s.start,
-    end: s.end,
-    canonicalStart: s.canonicalStart,
-    canonicalEnd: s.canonicalEnd,
-    color: s.color,
-    range: ranges[i],
-  }));
-  let next = spans.length;
-  for (const { color, layers } of colorGroups) {
-    const names = colorLayers(color);
-    layers.forEach((intervals, k) => {
-      const highlight = doc.defaultView.CSS.highlights.get(names[k]);
-      highlight.clear();
-      for (let i = 0; i < intervals.length; i++) highlight.add(ranges[next++]);
-    });
-    doc.defaultView.CSS.highlights.get(noteLayer(color)).clear();
-  }
-  spans.forEach((s, i) => {
-    if (s.note) doc.defaultView.CSS.highlights.get(noteLayer(s.color)).add(ranges[i]);
-  });
-  if (activeHighlightId) reader.setActiveHighlight(activeHighlightId);
-  if (highlights.length === 0) clearHoverHighlight();
-}
-
-function refreshHighlights(chapter) {
-  for (const name of [...ALL_HIGHLIGHT_LAYERS, FOCUS_LAYER, ...ALL_NOTE_LAYERS, SEARCH_LAYER]) {
-    const highlight = chapter.defaultView.CSS.highlights.get(name);
-    const ranges = [...highlight];
-    highlight.clear();
-    for (const range of ranges) highlight.add(range);
-  }
-}
-
 // 章节视口矩形 → 外壳页坐标（即 WebView 坐标）
 function shellRect(rect) {
   const origin = frame.getBoundingClientRect();
   return { x: rect.left + origin.left, y: rect.top + origin.top, width: rect.width, height: rect.height };
 }
 
-// 按重叠深度分层：第 k 层是至少 k+1 条高亮重叠的区间，层内互不相交。
-// 扫描端点，同一位置先结束后开始，首尾相接的高亮不算重叠
-function depthLayers(spans) {
-  const events = spans.flatMap((s) => [[s.start, 1], [s.end, -1]])
-    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const layers = Array.from({ length: HIGHLIGHT_DEPTH }, () => []);
-  let depth = 0;
-  for (const [at, delta] of events) {
-    if (delta > 0) {
-      if (depth < layers.length) layers[depth].push({ start: at, end: at });
-      depth++;
-    } else {
-      depth--;
-      if (depth < layers.length) layers[depth].at(-1).end = at;
-    }
-  }
-  return layers.map((intervals) => intervals.filter((s) => s.start < s.end));
-}
-
-const HIGHLIGHT_HIT_SLOP = 1.5;
-
 function columnOfRect(rect) {
   if (state.columns < 2) return 0;
   return rect.left + rect.width / 2 < frame.contentWindow.innerWidth / 2 ? 0 : 1;
-}
-
-// 只收集文本节点子区间的矩形，避免跨段 Range 混入块级容器矩形
-function textRects(range) {
-  if (range.startContainer === range.endContainer && range.startContainer.nodeType === Node.TEXT_NODE) {
-    return [...range.getClientRects()];
-  }
-  const rects = [];
-  const sub = doc.createRange();
-  const root = range.commonAncestorContainer;
-  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  let node = root.nodeType === Node.TEXT_NODE ? root : walker.nextNode();
-  while (node) {
-    if (range.intersectsNode(node)) {
-      const start = node === range.startContainer ? range.startOffset : 0;
-      const end = node === range.endContainer ? range.endOffset : node.length;
-      if (start < end) {
-        sub.setStart(node, start);
-        sub.setEnd(node, end);
-        rects.push(...sub.getClientRects());
-      }
-    }
-    node = walker.nextNode();
-  }
-  return rects;
-}
-
-// 合并同一栏、同一行的碎片矩形，消除跨节点/两端对齐/亚像素导致的命中缝隙
-function lineRects(range) {
-  const merged = [];
-  for (const r of textRects(range)) {
-    if (!hasArea(r)) continue;
-    const col = columnOfRect(r);
-    const line = merged.find((m) => m.col === col && Math.min(m.bottom, r.bottom) > Math.max(m.top, r.top));
-    if (line) {
-      line.left = Math.min(line.left, r.left);
-      line.right = Math.max(line.right, r.right);
-      line.top = Math.min(line.top, r.top);
-      line.bottom = Math.max(line.bottom, r.bottom);
-    } else {
-      merged.push({ col, left: r.left, right: r.right, top: r.top, bottom: r.bottom });
-    }
-  }
-  return merged;
-}
-
-// 章节视口坐标 (x, y) 处的高亮及其被点中的那一行矩形；重叠时取最短的一条（最具体）
-function highlightAt(x, y) {
-  let hit = null;
-  for (const h of highlights) {
-    const rect = lineRects(h.range).find((r) =>
-      x >= r.left - HIGHLIGHT_HIT_SLOP && x <= r.right + HIGHLIGHT_HIT_SLOP
-      && y >= r.top - HIGHLIGHT_HIT_SLOP && y <= r.bottom + HIGHLIGHT_HIT_SLOP);
-    if (rect && (!hit || h.end - h.start < hit.end - hit.start)) {
-      hit = { ...h, rect: { left: rect.left, top: rect.top, width: rect.right - rect.left, height: rect.bottom - rect.top } };
-    }
-  }
-  return hit;
-}
-
-// 第二次标注时，按当前排版检查最近的前后两条高亮；同一屏的两栏不算跨页。
-function crossPageMerge(start, end, canonicalStart, canonicalEnd) {
-  let previous = null;
-  let next = null;
-  for (const mark of highlights) {
-    if (mark.end <= start && (!previous || mark.end > previous.end)) previous = mark;
-    if (mark.start >= end && (!next || mark.start < next.start)) next = mark;
-  }
-
-  for (const [mark, direction] of [[previous, -1], [next, 1]]) {
-    if (!mark) continue;
-    const rects = Array.from(mark.range.getClientRects());
-    const edge = direction < 0 ? rects.findLast(hasArea) : rects.find(hasArea);
-    if (!edge || spreadOfRect(edge) !== state.spread + direction) continue;
-
-    const gapStart = direction < 0 ? mark.end : end;
-    const gapEnd = direction < 0 ? start : mark.start;
-    if (!gapIsCollapsedWhitespace(gapStart, gapEnd)) continue;
-
-    const mergedStart = Math.min(canonicalStart, mark.canonicalStart);
-    const mergedEnd = Math.max(canonicalEnd, mark.canonicalEnd);
-    return {
-      id: mark.id,
-      start: mark.canonicalStart,
-      end: mark.canonicalEnd,
-      text: canonicalExcerpt(mergedStart, mergedEnd - mergedStart),
-    };
-  }
-  return null;
 }
 
 // 只允许跨过排版折叠的 HTML 空白，保留标点、可见空格和媒体形成的间隔。
@@ -810,31 +598,6 @@ function updatePageRange() {
   selectionBounds = null;
 }
 
-function pageHighlights() {
-  if (!doc || !state.range || state.columns !== 1 || highlights.length === 0) return [];
-  const origin = frame.getBoundingClientRect();
-  const result = [];
-  for (const h of highlights) {
-    if (h.end <= state.range.start || h.start >= state.range.end) continue;
-    const rects = lineRects(h.range)
-      .filter((r) => spreadOfRect(r) === state.spread)
-      .sort((a, b) => a.top - b.top);
-    if (rects.length === 0) continue;
-    const line = rects.length % 2 === 1 ? rects[Math.floor(rects.length / 2)] : rects[0];
-    const midX = origin.width > 0 ? ((line.left + line.right) / 2) / origin.width : 0.5;
-    const widthRatio = origin.width > 0 ? (line.right - line.left) / origin.width : 1;
-    result.push({
-      id: h.id,
-      top: line.top + origin.top,
-      bottom: line.bottom + origin.top,
-      midX,
-      widthRatio,
-    });
-  }
-  result.sort((a, b) => a.top - b.top);
-  return result;
-}
-
 function progress(includeLayout = true) {
   const canonicalStart = state.range ? toCanonical(state.range.start, "start") : null;
   const base = {
@@ -861,7 +624,7 @@ function progress(includeLayout = true) {
       contentBottom: rect.bottom,
       width: window.innerWidth,
     },
-    highlights: pageHighlights(),
+    highlights: marks.pageAnchors(),
   };
 }
 
@@ -900,21 +663,19 @@ function reflow() {
     const end = offsetAt(doc, r.endContainer, r.endOffset);
     if (start < end) savedSelection = { start, end };
   }
-  const prevHadHighlights = clearJustification(doc);
+  clearJustification(doc);
   measure();
   const spread = spreadAt(toDisplay(state.offset, "start"));
   scrollToSpread(spread >= 0 ? spread : state.spread);
   updatePageRange();
   applyJustification(doc);
-  if (prevHadHighlights && (!vjActive || !vjActive.hadHighlights)) {
-    rebindMarksAfterJustification(doc);
-  }
   if (savedSelection) {
     const [restored] = rangesOf(doc, [savedSelection]);
     sel.removeAllRanges();
     sel.addRange(restored);
   }
   pageSelection();
+  marks.render();
   report();
 }
 
@@ -1171,7 +932,6 @@ function watchGestures(target) {
   target.addEventListener("selectionchange", () => {
     if (target !== document && target !== doc) return;
     reportSelection(target);
-    if (target !== document) refreshHighlights(target);
   });
   // 换章后旧文档里的选区随之消失，不会再触发 selectionchange
   reportSelection(target);
@@ -1183,9 +943,9 @@ function clearHoverHighlight() {
 
 function onPointerMove(event) {
   if (event.pointerType === "touch") return;
-  const over = highlights.length > 0 && event.buttons === 0
+  const over = marks.hasVisible() && event.buttons === 0
     && !event.target.closest("a[href]")
-    && Boolean(highlightAt(event.clientX, event.clientY));
+    && Boolean(marks.hitTest(event.clientX, event.clientY));
   doc.documentElement.classList.toggle("over-highlight", over);
 }
 
@@ -1212,6 +972,9 @@ function selectionRect(selection) {
 function reportSelection(target) {
   const selection = target === doc ? pageSelection() : target.getSelection();
   const active = selection != null && !selection.isCollapsed;
+  if (target === doc) {
+    marks.setSelection(active ? selection.getRangeAt(0) : null);
+  }
   const rect = active && target === doc ? selectionRect(selection) : null;
   window.webkit?.messageHandlers?.gesture?.postMessage({
     type: "selection",
@@ -1224,7 +987,7 @@ function reportSelection(target) {
 // 事件派发在菜单交给原生侧之前，两条消息走同一 IPC 通道，菜单打开时原生侧已收到本消息；
 // 右键未选中的高亮时清除 WebKit 自动选中的局部词，原生侧直接拷贝完整高亮文本
 function onContextMenu(event) {
-  const hit = event.view === window ? null : highlightAt(event.clientX, event.clientY);
+  const hit = event.view === window ? null : marks.hitTest(event.clientX, event.clientY);
   const hadSelection = hadSelectionOnMouseDown;
   hadSelectionOnMouseDown = false;
   if (hit && !hadSelection) doc.getSelection().removeAllRanges();
@@ -1245,7 +1008,7 @@ function onTap(event) {
   ++noteRequest;
   const inChapter = event.view !== window;
   const origin = inChapter ? frame.getBoundingClientRect() : { left: 0, top: 0 };
-  const hit = inChapter ? highlightAt(event.clientX, event.clientY) : null;
+  const hit = inChapter ? marks.hitTest(event.clientX, event.clientY) : null;
   if (hit) {
     window.webkit?.messageHandlers?.gesture?.postMessage({ type: "highlight", id: hit.id, rect: shellRect(hit.rect) });
     return;

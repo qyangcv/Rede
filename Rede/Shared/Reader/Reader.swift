@@ -69,7 +69,7 @@ final class EpubSchemeHandler: NSObject, WKURLSchemeHandler {
 final class AppResourceSchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "rede"
     private static let allowed: Set<String> = [
-        "reader.html", "offsets.js", "justify.js", "reader.js", "reader.css",
+        "reader.html", "offsets.js", "justify.js", "marks.js", "reader.js", "reader.css",
         "ReadiumCSS-before.css", "ReadiumCSS-default.css", "ReadiumCSS-after.css",
     ]
 

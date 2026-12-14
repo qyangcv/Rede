@@ -183,7 +183,13 @@ struct ReaderStyle: Equatable {
             "--USER__linkColor": forced ? LinkColor.dark : "",
             "--USER__visitedColor": forced ? LinkColor.dark : "",
             "--reader-bg": background.color(for: scheme),
+            "--reader-highlight-blend": forced ? "screen" : "multiply",
+            "--reader-search-fill": forced ? "rgba(255, 212, 87, 0.42)" : "rgba(255, 212, 87, 0.72)",
+            "--reader-search-stroke": forced ? "#FFD457" : "#D99B00",
         ]
+        #if os(macOS)
+        vars["--reader-selection-fill"] = forced ? "rgba(88, 166, 255, 0.34)" : "rgba(0, 122, 255, 0.24)"
+        #endif
         for color in HighlightColor.allCases {
             vars["--reader-highlight-\(color.rawValue)"] = color.color(for: scheme)
             vars["--reader-note-\(color.rawValue)"] = color.note(for: scheme)
