@@ -272,21 +272,22 @@ async function applyConversion(doc, token) {
     current.nodes.push({ node: unit.node, localStart, localEnd: current.text.length });
   }
 
-  if (blocks.length === 0) return;
+  const activeBlocks = blocks.filter((b) => /\S/.test(b.text));
+  if (activeBlocks.length === 0) return;
   const reply = await window.webkit.messageHandlers.chinese_convert.postMessage({
     mode: state.conversion,
-    texts: blocks.map((b) => b.text),
+    texts: activeBlocks.map((b) => b.text),
   });
   if (token !== state.navId || !reply) return;
 
   const convertedTexts = reply.texts;
   const blockSpansList = reply.spans;
-  if (!Array.isArray(convertedTexts) || convertedTexts.length !== blocks.length) return;
+  if (!Array.isArray(convertedTexts) || convertedTexts.length !== activeBlocks.length) return;
 
   const globalSpans = [];
   let delta = 0;
-  for (let i = 0; i < blocks.length; i++) {
-    const block = blocks[i];
+  for (let i = 0; i < activeBlocks.length; i++) {
+    const block = activeBlocks[i];
     const converted = convertedTexts[i];
     const localSpans = Array.isArray(blockSpansList?.[i]) ? blockSpansList[i] : [];
     const blockCanonStart = block.start;
@@ -333,8 +334,7 @@ async function prepare(doc, token) {
 
   state.canonicalTotal = contentLength(doc);
   state.anchors = anchorOffsets(doc, state.tocAnchors[state.chapterId] ?? []);
-  await applyConversion(doc, token);
-  if (token !== state.navId) return;
+  const conversionTask = applyConversion(doc, token);
 
   const head = doc.head ?? root.insertBefore(doc.createElementNS(XHTML_NS, "head"), root.firstChild);
   const unstyled = !doc.querySelector('link[rel~="stylesheet"], style');
@@ -382,7 +382,8 @@ async function prepare(doc, token) {
   watchGestures(doc);
   doc.addEventListener("load", reflow, true);
   doc.fonts.addEventListener("loadingdone", reflow);
-  await waitAssets(doc, [fonts, before, ...after]);
+  await Promise.all([conversionTask, waitAssets(doc, [fonts, before, ...after])]);
+  if (token !== state.navId) return;
   liftBodyBackground(doc);
 }
 

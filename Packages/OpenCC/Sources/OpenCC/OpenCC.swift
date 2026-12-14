@@ -142,31 +142,40 @@ private struct ConfigFile: Decodable {
     }
 
     indirect enum DictSpec: Decodable {
-        case ocd2(file: String)
-        case txt(file: String)
-        case group(matchPolicy: String?, dicts: [DictSpec])
+        case ocd2(file: String, mayOutputTofu: Bool)
+        case txt(file: String, mayOutputTofu: Bool)
+        case group(matchPolicy: String?, dicts: [DictSpec], mayOutputTofu: Bool)
+
+        var mayOutputTofu: Bool {
+            switch self {
+            case .ocd2(_, let tofu), .txt(_, let tofu), .group(_, _, let tofu):
+                tofu
+            }
+        }
 
         private enum CodingKeys: String, CodingKey {
             case type
             case file
             case matchPolicy = "match_policy"
             case dicts
+            case mayOutputTofu = "may_output_tofu"
         }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             let type = try container.decode(String.self, forKey: .type)
+            let mayOutputTofu = try container.decodeIfPresent(Bool.self, forKey: .mayOutputTofu) ?? false
             switch type {
             case "ocd2":
                 let file = try container.decode(String.self, forKey: .file)
-                self = .ocd2(file: file)
+                self = .ocd2(file: file, mayOutputTofu: mayOutputTofu)
             case "txt":
                 let file = try container.decode(String.self, forKey: .file)
-                self = .txt(file: file)
+                self = .txt(file: file, mayOutputTofu: mayOutputTofu)
             case "group":
                 let policy = try container.decodeIfPresent(String.self, forKey: .matchPolicy)
                 let dicts = try container.decode([DictSpec].self, forKey: .dicts)
-                self = .group(matchPolicy: policy, dicts: dicts)
+                self = .group(matchPolicy: policy, dicts: dicts, mayOutputTofu: mayOutputTofu)
             default:
                 throw OpenCCError.invalidConfig("Unsupported dict type: \(type)")
             }
@@ -214,7 +223,7 @@ public final class ChineseConverter: @unchecked Sendable {
 
     private let pipeline: opencc_pipeline_t
 
-    public init(config: OpenCCConfig, extraTextDicts: [String] = []) throws {
+    public init(config: OpenCCConfig, extraTextDicts: [String] = [], allowTofu: Bool = false) throws {
         guard let resourcesURL = Bundle.module.url(forResource: "Resources", withExtension: nil) else {
             throw OpenCCError.resourceNotFound("Resources")
         }
@@ -232,26 +241,33 @@ public final class ChineseConverter: @unchecked Sendable {
             }
         }
 
-        func loadDict(_ spec: ConfigFile.DictSpec) throws -> opencc_dict_t {
+        func loadDict(_ spec: ConfigFile.DictSpec) throws -> opencc_dict_t? {
+            if !allowTofu && spec.mayOutputTofu {
+                return nil
+            }
             switch spec {
-            case .ocd2(let file):
+            case .ocd2(let file, _):
                 let url = resourcesURL.appendingPathComponent(file)
                 guard let handle = url.path.withCString({ opencc_dict_load_ocd2($0) }) else {
                     throw OpenCCError.dictionaryLoadFailed(file)
                 }
                 loadedHandles.append(handle)
                 return handle
-            case .txt(let file):
+            case .txt(let file, _):
                 let url = resourcesURL.appendingPathComponent(file)
                 guard let handle = url.path.withCString({ opencc_dict_load_txt($0) }) else {
                     throw OpenCCError.dictionaryLoadFailed(file)
                 }
                 loadedHandles.append(handle)
                 return handle
-            case .group(let policy, let specs):
-                let children: [opencc_dict_t?] = try specs.map { try loadDict($0) }
+            case .group(let policy, let specs, _):
+                let children: [opencc_dict_t] = try specs.compactMap { try loadDict($0) }
+                guard !children.isEmpty else {
+                    return nil
+                }
+                let handles: [opencc_dict_t?] = children.map(Optional.some)
                 let isUnion: Int32 = policy == "union" ? 1 : 0
-                guard let handle = children.withUnsafeBufferPointer({ buffer in
+                guard let handle = handles.withUnsafeBufferPointer({ buffer in
                     opencc_dict_create_group(buffer.baseAddress, buffer.count, isUnion)
                 }) else {
                     throw OpenCCError.invalidConfig("Empty dictionary group")
@@ -261,7 +277,7 @@ public final class ChineseConverter: @unchecked Sendable {
             }
         }
 
-        let normHandles: [opencc_dict_t?] = try (parsed.normalization ?? []).map { try loadDict($0.dict) }
+        let normHandles: [opencc_dict_t?] = try (parsed.normalization ?? []).compactMap { try loadDict($0.dict) }.map(Optional.some)
         let segHandle: opencc_dict_t?
         if let seg = parsed.segmentation {
             guard seg.type == "mmseg" else {
@@ -271,9 +287,11 @@ public final class ChineseConverter: @unchecked Sendable {
         } else {
             segHandle = nil
         }
-        var chainHandles: [opencc_dict_t?] = try parsed.conversionChain.map { try loadDict($0.dict) }
+        var chainHandles: [opencc_dict_t?] = try parsed.conversionChain.compactMap { try loadDict($0.dict) }.map(Optional.some)
         for file in extraTextDicts {
-            chainHandles.append(try loadDict(.txt(file: file)))
+            if let handle = try loadDict(.txt(file: file, mayOutputTofu: false)) {
+                chainHandles.append(handle)
+            }
         }
 
         guard let created = normHandles.withUnsafeBufferPointer({ normBuf in
