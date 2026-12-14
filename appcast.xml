@@ -3,12 +3,12 @@
     <channel>
         <title>Rede</title>
         <item>
-            <title>2.8.1</title>
-            <pubDate>Sun, 13 Dec 2026 22:30:09 +0800</pubDate>
-            <sparkle:version>202612132225</sparkle:version>
-            <sparkle:shortVersionString>2.8.1</sparkle:shortVersionString>
+            <title>2.8.2</title>
+            <pubDate>Tue, 15 Dec 2026 00:36:21 +0800</pubDate>
+            <sparkle:version>202612150032</sparkle:version>
+            <sparkle:shortVersionString>2.8.2</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/qyangcv/Rede/releases/download/v2.8.1/Rede-2.8.1.dmg" length="18857366" type="application/octet-stream" sparkle:edSignature="CWAjnp/ipugYL3MSs9cdH/rgUsXLXE6Q1vC/KAA3HjJLqr5mikP0sppO/2izVUIhk+gBORG68w4/qL1KzNKfAg==" />
+            <enclosure url="https://github.com/qyangcv/Rede/releases/download/v2.8.2/Rede-2.8.2.dmg" length="23721494" type="application/octet-stream" sparkle:edSignature="j6RbuMd5T2qXsO3aBxTn4f0C+c0O75BrUsahpnDSLImq+9gX38ILGP7KA2Yydlt8VHU9AWHZzIxEXQghguIlDA==" />
         </item>
     </channel>
 </rss>
