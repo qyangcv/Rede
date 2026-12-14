@@ -42,3 +42,65 @@ html {
 #chapter.loading ~ #mark-strokes {
   visibility: hidden;
 }
+
+#paper {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.grain, .grain::after, .sheet::after {
+  position: absolute;
+  inset: 0;
+}
+
+.grain {
+  opacity: var(--grain-opacity);
+  background: url("rede://app/paper-fibers.png") repeat;
+  background-size: 768px 768px;
+}
+
+.grain::after {
+  content: "";
+  background: url("rede://app/paper-pulp.png") var(--pulp-position) repeat;
+  background-size: 541px 541px;
+  opacity: 0.34;
+}
+
+/* 按两张纹理的平均灰度 161 反推底色，保持混合后的纸色。 */
+#paper[data-mode="light"] { --grain-opacity: .09; }
+#paper[data-mode="dark"] { --grain-opacity: .032; }
+
+.sheet {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  --gray: calc(161 * var(--grain-opacity));
+  --base: calc(1 - var(--grain-opacity));
+  background: rgb(from var(--reader-bg)
+    calc((r - var(--gray)) / var(--base))
+    calc((g - var(--gray)) / var(--base))
+    calc((b - var(--gray)) / var(--base)));
+}
+
+.sheet canvas {
+  position: absolute;
+  filter: grayscale(1) blur(1.15px);
+  mix-blend-mode: multiply;
+  opacity: .039;
+}
+
+#paper[data-mode="light"] .sheet::after {
+  content: "";
+  background: linear-gradient(90deg, #38250f03, transparent 6%, transparent 94%, #38250f03);
+}
+
+#paper[data-mode="light"] .sheet:first-child:not(:only-child)::after {
+  background: linear-gradient(to left, #38250f0e, #38250f04 10px, transparent 38px);
+}
+
+#paper[data-mode="light"] .sheet + .sheet::after {
+  background: linear-gradient(to right, #38250f0e, #38250f04 10px, transparent 38px);
+}

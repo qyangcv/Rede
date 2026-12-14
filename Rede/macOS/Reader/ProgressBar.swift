@@ -460,7 +460,7 @@ struct ReaderProgressBar: View {
         Text("\(page.page + 1) / \(page.pageCount)")
             .font(.callout)
             .monospacedDigit()
-            .foregroundStyle(.secondary)
+            .foregroundStyle(settings.readerStyle.pageLabel(.footer, for: colorScheme))
             .padding(.bottom, ReaderLayout.pageNumberBottom)
     }
 

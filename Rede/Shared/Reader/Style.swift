@@ -29,6 +29,25 @@ enum Spacing: String, CaseIterable, Identifiable, Codable {
     var paraSpacing: Double { metrics.paraSpacing }
 }
 
+nonisolated private struct PaperPalette {
+    let surface: UInt32
+    let ink: UInt32
+    let transmission: Double
+
+    var inkHex: String { String(format: "#%06X", ink) }
+
+    var cssInk: String {
+        guard transmission > 0 else { return inkHex }
+        let opacity = 1 - transmission
+        func channel(_ shift: Int) -> Int {
+            let target = Double((ink >> shift) & 255)
+            let substrate = Double((surface >> shift) & 255)
+            return Int(((target - substrate * transmission) / opacity).rounded())
+        }
+        return "rgba(\(channel(16)), \(channel(8)), \(channel(0)), \(opacity))"
+    }
+}
+
 nonisolated enum BackgroundColor: String, CaseIterable, Identifiable, Codable {
     case neutral, warm, sage, gray
 
@@ -43,21 +62,25 @@ nonisolated enum BackgroundColor: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    func color(for scheme: ColorScheme) -> String {
+    fileprivate func palette(for scheme: ColorScheme) -> PaperPalette {
         switch (self, scheme) {
-        case (.neutral, .dark): "#1A1A1A"
-        case (.neutral, _): "#F8F8F8"
-        case (.warm, .dark): "#1B1916"
-        case (.warm, _): "#F5F0E6"
-        case (.sage, .dark): "#161B18"
-        case (.sage, _): "#DFE5D9"
-        case (.gray, .dark): "#121212"
-        case (.gray, _): "#DEDEDE"
+        case (.neutral, .dark): PaperPalette(surface: 0x1A1A1A, ink: 0xD1D1D3, transmission: 0)
+        case (.neutral, _): PaperPalette(surface: 0xF8F8F8, ink: 0x303033, transmission: 0.10)
+        case (.warm, .dark): PaperPalette(surface: 0x1B1916, ink: 0xD8D1C5, transmission: 0)
+        case (.warm, _): PaperPalette(surface: 0xF5F0E6, ink: 0x332F29, transmission: 0.16)
+        case (.sage, .dark): PaperPalette(surface: 0x161B18, ink: 0xCBD4CD, transmission: 0)
+        case (.sage, _): PaperPalette(surface: 0xDFE5D9, ink: 0x2D312E, transmission: 0.13)
+        case (.gray, .dark): PaperPalette(surface: 0x121212, ink: 0xCCCCCC, transmission: 0)
+        case (.gray, _): PaperPalette(surface: 0xDEDEDE, ink: 0x2C2D2E, transmission: 0.14)
         }
     }
 
+    func color(for scheme: ColorScheme) -> String {
+        String(format: "#%06X", palette(for: scheme).surface)
+    }
+
     func swatch(for scheme: ColorScheme) -> Color {
-        Color(hex: color(for: scheme))
+        Color(rgb: palette(for: scheme).surface)
     }
 
     @MainActor func floatingCardSwatch(for scheme: ColorScheme) -> Color {
@@ -182,7 +205,10 @@ enum HighlightColor: String, CaseIterable, Identifiable, Codable {
 
 private extension Color {
     nonisolated init(hex: String) {
-        let value = UInt32(hex.dropFirst(), radix: 16) ?? 0
+        self.init(rgb: UInt32(hex.dropFirst(), radix: 16) ?? 0)
+    }
+
+    nonisolated init(rgb value: UInt32) {
         self.init(red: Double((value >> 16) & 0xFF) / 255,
                   green: Double((value >> 8) & 0xFF) / 255,
                   blue: Double(value & 0xFF) / 255)
@@ -196,6 +222,7 @@ struct ReaderStyle: Equatable {
     var lineSpacing: Spacing
     var paraSpacing: Spacing
     var background: BackgroundColor
+    var paper = true
 
     static let fontScaleRange = 80...300
     static let fontScaleStep = 5
@@ -208,8 +235,22 @@ struct ReaderStyle: Equatable {
         set { fontWeights[font] = newValue }
     }
 
+    func textColor(for scheme: ColorScheme) -> String {
+        paper ? background.palette(for: scheme).inkHex : TextColor.color(for: scheme)
+    }
+
+    enum PageLabel {
+        case header, footer
+    }
+
+    func pageLabel(_ label: PageLabel, for scheme: ColorScheme) -> AnyShapeStyle {
+        guard paper else { return AnyShapeStyle(.secondary) }
+        let ink = Color(rgb: background.palette(for: scheme).ink)
+        return AnyShapeStyle(ink.opacity(label == .header ? 0.60 : 0.55))
+    }
+
     func cssVariables(for scheme: ColorScheme) -> [String: String] {
-        let text = TextColor.color(for: scheme)
+        let text = paper ? background.palette(for: scheme).cssInk : TextColor.color(for: scheme)
         let forced = scheme == .dark
         var vars: [String: String] = [
             "--USER__fontSize": "\(fontScale)%",
@@ -221,6 +262,7 @@ struct ReaderStyle: Equatable {
             "--USER__textColor": forced ? text : "",
             "--USER__linkColor": forced ? LinkColor.dark : "",
             "--USER__visitedColor": forced ? LinkColor.dark : "",
+            "--reader-paper": paper ? (forced ? "dark" : "light") : "off",
             "--reader-bg": background.color(for: scheme),
             "--reader-highlight-blend": forced ? "screen" : "multiply",
             "--reader-search-fill": forced ? "rgba(255, 212, 87, 0.42)" : "rgba(255, 212, 87, 0.72)",
@@ -239,7 +281,7 @@ struct ReaderStyle: Equatable {
 
 extension ReaderStyle: Codable {
     private enum CodingKeys: String, CodingKey {
-        case fontScale, font, fontWeights, lineSpacing, paraSpacing, background
+        case fontScale, font, fontWeights, lineSpacing, paraSpacing, background, paper
     }
 
     init(from decoder: Decoder) throws {
@@ -251,6 +293,7 @@ extension ReaderStyle: Codable {
         lineSpacing = try container.decodeIfPresent(Spacing.self, forKey: .lineSpacing) ?? fallback.lineSpacing
         paraSpacing = try container.decodeIfPresent(Spacing.self, forKey: .paraSpacing) ?? fallback.paraSpacing
         background = try container.decodeIfPresent(BackgroundColor.self, forKey: .background) ?? fallback.background
+        paper = try container.decodeIfPresent(Bool.self, forKey: .paper) ?? fallback.paper
     }
 
 }

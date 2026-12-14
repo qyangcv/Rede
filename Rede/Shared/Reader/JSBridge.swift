@@ -26,10 +26,10 @@ extension Decodable {
 }
 
 extension JSBridge {
-    func open(paths: [String], language: String, style: [String: String], start: ReadingPosition?,
+    func open(paths: [String], title: String, language: String, style: [String: String], start: ReadingPosition?,
               tocAnchors: [[String]], annotations: [AnnotationMark], conversion: ChineseConversion? = nil) async {
-        await call("reader.open(paths, language, style, start, tocAnchors, annotations, conversion)",
-                   ["paths": paths, "language": language, "style": style,
+        await call("reader.open(paths, language, style, start, tocAnchors, annotations, conversion, title)",
+                   ["paths": paths, "title": title, "language": language, "style": style,
                     "start": start?.jsObject ?? NSNull(), "tocAnchors": tocAnchors,
                     "annotations": annotations.map(\.jsObject),
                     "conversion": conversion?.rawValue ?? NSNull()])

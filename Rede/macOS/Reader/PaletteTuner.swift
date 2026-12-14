@@ -50,7 +50,8 @@ struct PaletteTunerPanel: View {
                 GridRow {
                     Text("文字")
                         .foregroundStyle(.secondary)
-                    TextField("", text: $tuner.text, prompt: Text(TextColor.color(for: colorScheme)))
+                    TextField("", text: $tuner.text,
+                              prompt: Text(Settings.shared.readerStyle.textColor(for: colorScheme)))
                         .textFieldStyle(.roundedBorder)
                         .focusEffectDisabled()
                 }

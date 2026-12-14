@@ -69,6 +69,7 @@ final class EpubSchemeHandler: NSObject, WKURLSchemeHandler {
 final class AppResourceSchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "rede"
     private static let allowed: Set<String> = [
+        "paper.js", "paper-fibers.png", "paper-pulp.png",
         "reader.html", "offsets.js", "justify.js", "marks.js", "reader.js", "reader.css",
         "ReadiumCSS-before.css", "ReadiumCSS-default.css", "ReadiumCSS-after.css",
     ]
@@ -240,6 +241,7 @@ final class Reader: NSObject,  WKNavigationDelegate {
         ready = true
         let paths = book.model.spine.map(\.path)
         let language = book.model.metadata.language
+        let title = book.model.metadata.title
         let style = style
         let annotations = annotations
         let conversion = conversion
@@ -251,7 +253,7 @@ final class Reader: NSObject,  WKNavigationDelegate {
         }
         let tocAnchors = paths.map { anchorsByPath[$0] ?? [] }
         Task {
-            await bridge.open(paths: paths, language: language, style: style, start: position,
+            await bridge.open(paths: paths, title: title, language: language, style: style, start: position,
                               tocAnchors: tocAnchors, annotations: annotations, conversion: conversion)
         }
     }
@@ -333,7 +335,7 @@ final class Reader: NSObject,  WKNavigationDelegate {
     }
 
     private func painted() async {
-        await bridge.call("await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        await bridge.call("await paper.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     }
 
     func snapshot() async -> PlatformImage? {

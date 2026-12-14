@@ -97,6 +97,11 @@ struct StyleSheet: View {
             }
 
             GridRow {
+                label("材质")
+                PaperPicker(paper: $style.paper)
+            }
+
+            GridRow {
                 label("翻页")
                 Picker("翻页", selection: $transition) {
                     ForEach(PageTransition.allCases) { item in

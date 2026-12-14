@@ -19,6 +19,19 @@ struct FontWeightSlider: View {
     }
 }
 
+struct PaperPicker: View {
+    @Binding var paper: Bool
+
+    var body: some View {
+        Picker("材质", selection: $paper) {
+            Text("纯色").tag(false)
+            Text("纸张").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+    }
+}
+
 struct ColorSwatches: View {
     @Binding var selection: BackgroundColor
 

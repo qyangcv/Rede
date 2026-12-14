@@ -90,6 +90,9 @@ struct StylePanel: View {
                         field("背景") {
                             ColorSwatches(selection: $style.background)
                         }
+                        field("材质") {
+                            PaperPicker(paper: $style.paper)
+                        }
                     }
                 }
                 .padding(20)

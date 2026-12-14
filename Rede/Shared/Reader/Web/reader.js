@@ -12,6 +12,8 @@ const MIN_COLUMN_EM = 20
 const COLUMN_GAP_RATIO = 0.05;
 const COLUMN_GAP_MIN_EM = 3;
 
+const PAINT_VARS = new Set(["--reader-paper", "--reader-bg", "--RS__textColor", "--USER__textColor"]);
+
 // 版面相关的 ReadiumCSS 变量（页边距随 style 从 Swift 传入）：
 // - 背景色设为 transparent：ReadiumCSS 以 !important 强制章节根元素的背景色，设为透明才能透出外壳页绘制的背景；
 //   书内其他元素（含 body）的背景不受影响
@@ -69,9 +71,10 @@ function canonicalExcerpt(start, length) {
 
 const reader = {
   // 入口：保存 paths、绑定事件、恢复到 start（null 则从头开始）
-  open(paths, language, style = {}, start = null, tocAnchors = [], annotations = [], conversion = null) {
+  open(paths, language, style = {}, start = null, tocAnchors = [], annotations = [], conversion = null, title = "") {
     state.annotations = annotations;
     state.spinePaths = paths;
+    paper.open(title);
     state.tocAnchors = tocAnchors;
     state.language = language;
     state.conversion = conversion || null;
@@ -134,6 +137,7 @@ const reader = {
   async peek(position, delta) {
     const moved = await goto(position.chapter, position, null, true) && await turn(delta, true);
     if (!moved) return null;
+    paper.render();
     return progress(false);
   },
 
@@ -159,7 +163,20 @@ const reader = {
   },
 
   setStyle(vars) {
+    const changed = Object.keys(vars).filter(key => vars[key] !== state.style[key]);
     Object.assign(state.style, vars);
+    if (changed.every(key => PAINT_VARS.has(key))) {
+      paper.configure(state.style["--reader-paper"]);
+      for (const key of changed) {
+        document.documentElement.style.setProperty(key, vars[key]);
+        doc?.documentElement.style.setProperty(key, vars[key]);
+      }
+      if (doc && !frame.classList.contains("loading")) {
+        if (changed.includes("--reader-paper")) paper.render();
+        report();
+      }
+      return;
+    }
     reflow();
   },
 };
@@ -432,6 +449,7 @@ function mediaLimits() {
 // 章节只认 --USER__* / --RS__* / --rede-media-* / --reader-highlight / --reader-note，外壳页只认 --reader-bg，互不干扰
 function applyStyle() {
   chapterFontSize = null;
+  paper.configure(state.style["--reader-paper"]);
   for (const [name, value] of Object.entries(state.style)) {
     document.documentElement.style.setProperty(name, value);
   }
@@ -489,7 +507,10 @@ function settle(page, offset = null, silent = false) {
   }
   marks.render();
   state.offset = offset ?? (state.range ? toCanonical(state.range.start, "start") : -1);
-  if (!silent) report();
+  if (!silent) {
+    paper.render();
+    report();
+  }
 }
 
 function isPosition(at) {
@@ -517,7 +538,10 @@ function shellRect(rect) {
 
 function columnOfRect(rect) {
   if (state.columns < 2) return 0;
-  return rect.left + rect.width / 2 < frame.contentWindow.innerWidth / 2 ? 0 : 1;
+  const center = rect.left + rect.width / 2;
+  const width = frame.contentWindow.innerWidth;
+  if (center >= 0 && center < width) return center < width / 2 ? 0 : 1;
+  return (center + frame.contentWindow.scrollX) % stride() < width / 2 ? 0 : 1;
 }
 
 // 只允许跨过排版折叠的 HTML 空白，保留标点、可见空格和媒体形成的间隔。
@@ -584,10 +608,10 @@ function spreadStart(spread) {
 }
 
 // 当前页的坐标区间 [start, end)；页上没有任何可见单位时为 null
-function pageRange() {
-  const start = spreadStart(state.spread);
-  if (start < 0 || spreadAt(start) !== state.spread) return null;
-  const next = state.spread + 1 < state.spreadCount ? spreadStart(state.spread + 1) : -1;
+function pageRange(spread = state.spread) {
+  const start = spreadStart(spread);
+  if (start < 0 || spreadAt(start) !== spread) return null;
+  const next = spread + 1 < state.spreadCount ? spreadStart(spread + 1) : -1;
   return { start, end: next < 0 ? state.total : next };
 }
 
@@ -666,6 +690,7 @@ function reflow() {
   scrollToSpread(spread >= 0 ? spread : state.spread);
   updatePageRange();
   applyJustification(doc);
+  paper.render();
   if (savedSelection) {
     const [restored] = rangesOf(doc, [savedSelection]);
     sel.removeAllRanges();

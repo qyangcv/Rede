@@ -55,10 +55,11 @@ final class PageCurl: NSObject, PageTurner, UIPageViewControllerDataSource, UIPa
     func turn(_ direction: PageDirection) {
         guard let controller, let anchor = renderer.anchor,
               let page = renderer.neighbor(of: anchor, direction) else { return }
+        let back = direction == .next ? anchor : page
         renderer.move(to: page)
         begin()
         follow(page)
-        controller.setViewControllers([PageController(page), PageController(page, isBack: true)],
+        controller.setViewControllers([PageController(page), PageController(back, isBack: true)],
                                       direction: direction == .next ? .forward : .reverse,
                                       animated: true) { [weak self] _ in
             self?.end()
@@ -175,6 +176,8 @@ private struct PageBookmark: View {
 }
 
 struct PageDecor: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     let chapter: TOCItem?
     let page: PageInfo?
     var bookmarkHidden = false
@@ -187,7 +190,7 @@ struct PageDecor: View {
             if let chapter {
                 Text(chapter.path.map(\.title).joined(separator: " › "))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Settings.shared.readerStyle.pageLabel(.header, for: colorScheme))
                     .lineLimit(1)
                     .truncationMode(.head)
                     .padding(.horizontal, CGFloat(ReaderLayout.gutter))
@@ -208,7 +211,7 @@ struct PageDecor: View {
             }
             .font(.caption)
             .monospacedDigit()
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Settings.shared.readerStyle.pageLabel(.footer, for: colorScheme))
             .padding(.horizontal, CGFloat(ReaderLayout.gutter))
             .padding(.bottom, ReaderLayout.pageNumberBottom)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -232,9 +235,15 @@ private struct PageView: View {
             if isBack {
                 PageBookmark(page: page.page)
                     .scaleEffect(x: -1, y: 1)
-                Settings.shared.readerStyle.background.swatch(for: colorScheme)
-                    .opacity(0.85)
-                    .ignoresSafeArea()
+                let style = Settings.shared.readerStyle
+                let base = style.background.swatch(for: colorScheme)
+                if style.paper {
+                    base.mix(with: colorScheme == .dark ? .white : .black, by: 0.09)
+                        .blendMode(colorScheme == .dark ? .darken : .lighten)
+                        .ignoresSafeArea()
+                } else {
+                    base.opacity(0.85).ignoresSafeArea()
+                }
             } else {
                 PageDecor(chapter: page.chapter, page: page.page)
             }
