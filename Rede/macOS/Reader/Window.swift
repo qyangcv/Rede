@@ -218,6 +218,14 @@ private struct ReaderWindowContent: View {
             }
             .animation(.easeInOut(duration: 0.16), value: marginLayout != nil)
             .overlay {
+                if let note = session.publicationNote {
+                    PublicationNoteOverlay(note: note)
+                        .id(note.id)
+                        .ignoresSafeArea(edges: .top)
+                }
+            }
+            .onExitCommand(perform: session.publicationNote == nil ? nil : { session.publicationNote = nil })
+            .overlay {
                 navigationDrawer
                     .animation(.snappy(duration: 0.22), value: drawer)
             }
@@ -395,6 +403,10 @@ private struct ReaderWindowContent: View {
 
     private func attachReaderCallbacks() {
         reader.onGesture = { gesture in
+            if session.publicationNote != nil {
+                session.publicationNote = nil
+                guard case .turn = gesture else { return }
+            }
             switch gesture {
             case .turn(let direction):
                 turn(direction)
@@ -502,6 +514,7 @@ private struct ReaderWindowContent: View {
     private func showTurnButton(_ direction: PageDirection) -> Bool {
         guard drawer == nil,
               noteTarget == nil,
+              session.publicationNote == nil,
               editingMarginNoteID == nil,
               hoveredMarginNoteID == nil,
               !reader.selecting,

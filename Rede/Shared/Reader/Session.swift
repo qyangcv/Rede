@@ -18,6 +18,7 @@ final class ReaderSession {
     private(set) var progressRevision = 0
     private(set) var isTraditionalBook = false
     private(set) var chineseConversion: ChineseConversion?
+    var publicationNote: PublicationNote?
     let history = JumpHistory()
     private(set) var jumpCount = 0
     private var store: ProgressStore?
@@ -95,6 +96,9 @@ final class ReaderSession {
                 self?.pageHighlights = highlights
             }
         }
+        reader.onPublicationNote = { [weak self] note in
+            self?.publicationNote = note
+        }
         reader.onLink = { [weak self] chapter, anchor in
             self?.jump(chapter: chapter, anchor: anchor)
         }
@@ -150,6 +154,7 @@ final class ReaderSession {
         store = nil
         annotationStore = nil
         annotations = []
+        publicationNote = nil
         reader = nil
         turner = nil
         book = nil
@@ -408,6 +413,12 @@ final class ReaderSession {
             conversion: chineseConversion,
             annotations: annotationItems
         )
+    }
+
+    func openPublicationNote(_ note: PublicationNote) {
+        guard let chapter = note.chapter else { return }
+        publicationNote = nil
+        jump(chapter: chapter, anchor: note.anchor)
     }
 
     func jump(chapter: Int, anchor: String?) {

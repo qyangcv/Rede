@@ -193,6 +193,7 @@ async function goto(chapter, at, searchHit = null, silent = false, forceReload =
   if (path === undefined) return false;
   reader.clearSearchHit();
   activeSearchHit = searchHit;
+  invalidateNote();
   const token = ++state.navId;
 
   if (chapter !== state.chapterId || state.loadedConversion !== state.conversion
@@ -353,11 +354,14 @@ async function prepare(doc, token) {
     ::highlight(${SEARCH_LAYER}) { background-color: #ffd457; color: #241b00; }
     :root.over-highlight { cursor: default; }
     body { widows: 1; orphans: 1; }
+    a { -webkit-tap-highlight-color: transparent; }
     rede-line { display: inline !important; position: relative !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important; }
     @layer rede {
       body {
         text-align: justify;
       }
+      a:link:active { color: LinkText; }
+      a:visited:active { color: VisitedText; }
       img, svg, video, object, embed, iframe, canvas, input[type="image"] {
         max-width: min(100%, var(--rede-media-width)) !important;
         max-height: var(--rede-media-height) !important;
@@ -452,6 +456,7 @@ function mediaLimits() {
 // 把用户设置和版面变量写到外壳页和章节文档的 :root；
 // 章节只认 --USER__* / --RS__* / --rede-media-* / --reader-highlight / --reader-note，外壳页只认 --reader-bg，互不干扰
 function applyStyle() {
+  chapterFontSize = null;
   for (const [name, value] of Object.entries(state.style)) {
     document.documentElement.style.setProperty(name, value);
   }
@@ -503,6 +508,7 @@ function settle(page, offset = null, silent = false, clearedHighlights = false) 
     rebindMarksAfterJustification(doc);
   }
   if (state.spread !== previousSpread) {
+    invalidateNote();
     clearHoverHighlight();
     reader.setActiveHighlight(null);
     doc.getSelection().removeAllRanges();
@@ -882,6 +888,7 @@ function report() {
 
 // 窗口缩放、改设置、图片加载后重新测量，回到锚点所在页并上报新页码；锚点本身不重算，所以反复缩放不会累积漂移
 function reflow() {
+  invalidateNote();
   applyStyle();
   if (!doc || frame.classList.contains("loading")) return;
   let savedSelection = null;
@@ -910,10 +917,158 @@ function reflow() {
   report();
 }
 
-// 拦截章节内的链接，站内链接上报 Swift 做跳转；站外链接放行，交给原生导航策略
-function onClick(event) {
+let noteRequest = 0;
+let noteActive = false;
+let noteDocument = null;
+let chapterFontSize = null;
+
+function mainTextFontSize() {
+  if (chapterFontSize !== null) return chapterFontSize;
+
+  const counts = new Map();
+  for (const { node, text } of units(doc)) {
+    if (!text) continue;
+    const length = node.data.replace(/\s+/gu, "").length;
+    if (!length) continue;
+    const element = node.parentElement;
+    if (element.closest("sup, sub, rt, rp") ||
+        !element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    if (ancestor(element, el => noteGroup(el) || noteEntry(el) || hasMeaning(el, "noteref", "biblioref"))) continue;
+    const size = parseFloat(doc.defaultView.getComputedStyle(element).fontSize);
+    if (size > 0) counts.set(size, (counts.get(size) ?? 0) + length);
+  }
+
+  let dominant = parseFloat(doc.defaultView.getComputedStyle(doc.body).fontSize);
+  let maxCount = 0;
+  for (const [size, count] of counts) {
+    if (count > maxCount) {
+      dominant = size;
+      maxCount = count;
+    }
+  }
+  chapterFontSize = dominant * fontScale();
+  return chapterFontSize;
+}
+
+function invalidateNote() {
+  ++noteRequest;
+  if (noteActive) {
+    noteActive = false;
+    window.webkit.messageHandlers.gesture.postMessage({ type: "dismissPublicationNote" });
+  }
+}
+
+function hasMeaning(element, ...names) {
+  const types = element.getAttributeNS("http://www.idpf.org/2007/ops", "type") || element.getAttribute("epub:type");
+  const tokens = ((types || "") + " " + (element.getAttribute("role") || "")).split(/\s+/);
+  return names.some(name => tokens.includes(name) || tokens.includes("doc-" + name));
+}
+
+function noteGroup(element) {
+  return hasMeaning(element, "footnotes", "endnotes", "bibliography");
+}
+
+function noteEntry(element) {
+  return hasMeaning(element, "footnote", "endnote", "biblioentry");
+}
+
+function ancestor(element, matches) {
+  for (let node = element; node; node = node.parentElement) {
+    if (matches(node)) return node;
+  }
+  return null;
+}
+
+async function documentForNote(path) {
+  if (path === state.spinePaths[state.chapterId]) return doc;
+  if (noteDocument?.path === path) return noteDocument.document;
+  const resource = await window.webkit.messageHandlers.publicationDocument.postMessage(path);
+  if (!resource) return null;
+  const document = new DOMParser().parseFromString(resource.source, resource.type);
+  if (document.querySelector("parsererror")) return null;
+  noteDocument = { path, document };
+  return document;
+}
+
+function noteRuns(root) {
+  const runs = [];
+  let lineBreak = false;
+  function visit(node, bold, italic, link) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      let text = node.data.replace(/[\t\r\n ]+/g, " ");
+      if (lineBreak || !runs.length) text = text.trimStart();
+      if (!text) return;
+      if (lineBreak && runs.length) text = "\n" + text;
+      runs.push({ text, bold, italic, link });
+      lineBreak = false;
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE || node.matches("script,style,template")) return;
+    const block = node.matches("p,div,li,blockquote,br");
+    if (block) lineBreak = true;
+    if (node.matches("a[href]") && /^(https?:|mailto:)/i.test(node.getAttribute("href"))) {
+      link = node.getAttribute("href");
+    }
+    for (const child of node.childNodes) {
+      visit(child, bold || node.matches("b,strong"), italic || node.matches("em,i"), link);
+    }
+    if (block) lineBreak = true;
+  }
+  visit(root, false, false, null);
+  return runs;
+}
+
+function linksBackToSource(root, url, link) {
+  const sourcePath = new URL(doc.URL).pathname;
+  for (const a of root.querySelectorAll("a[href]")) {
+    const back = URL.parse(a.getAttribute("href"), url);
+    if (!back?.hash || back.protocol !== ROOT.protocol || back.host !== ROOT.host ||
+        back.pathname !== sourcePath) continue;
+    let source;
+    try { source = findAnchor(doc, decodeURIComponent(back.hash.slice(1))); }
+    catch { continue; }
+    if (source && (source.contains(link) || link.contains(source))) return true;
+  }
+  return false;
+}
+
+function resolveNote(link, target, url, chapter, explicit, marker) {
+  const entry = ancestor(target, noteEntry);
+  const group = ancestor(target, noteGroup);
+  const root = entry || (group && target.closest("li")) || target.closest("li,aside,p,dd,div");
+  if (!root || root === group || noteGroup(root) || root.matches("body,section") ||
+      root.querySelector("table,math,svg,img,video,audio,figure,h1,h2,h3,h4,h5,h6,li")) return null;
+  if (!entry && root.matches("div") && (root !== target || !explicit || root.querySelectorAll("p").length > 1)) return null;
+  if (!entry && root.matches("aside") && root.querySelectorAll("p[id]").length > 1) return null;
+  if (!explicit && !entry && !group) {
+    if (!marker || target.closest("sup") || target.querySelector("sup")) return null;
+    if (chapter >= 0 && chapter < state.chapterId) return null;
+    if (chapter === state.chapterId && !(link.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING)) return null;
+    if (!linksBackToSource(root, url, link)) return null;
+  }
+  const runs = noteRuns(root);
+  if (!runs.length) return null;
+  const bibliography = hasMeaning(link, "biblioref") || hasMeaning(root, "biblioentry") ||
+    (group && hasMeaning(group, "bibliography"));
+  return { runs, title: bibliography ? "参考文献" : null };
+}
+
+function noteMarkerRects(link, image) {
+  if (image) return [...image.getClientRects()].filter(hasArea);
+  const range = doc.createRange();
+  range.selectNodeContents(link);
+  return lineRects(range).map(({ left, top, right, bottom }) =>
+    new DOMRect(left, top, right - left, bottom - top));
+}
+
+async function onClick(event) {
   const link = event.target.closest("a[href]");
   if (!link) return;
+  if (hadSelectionOnMouseDown || !doc.getSelection().isCollapsed) {
+    event.preventDefault();
+    return;
+  }
+  invalidateNote();
 
   let url, path, anchor;
   try {
@@ -928,8 +1083,45 @@ function onClick(event) {
 
   event.preventDefault();
   const chapter = state.spinePaths.indexOf(path);
+  const explicit = hasMeaning(link, "noteref", "biblioref");
+  const label = link.textContent.trim();
+  const image = link.querySelector("img");
+  const marker = (!label && image) || link.closest("sup") || link.querySelector("sup") ||
+    /^(?:[①-⑳㉑-㉟㊱-㊿]|[\[【〔（(]?(?:注|註)?[0-9一二三四五六七八九十百]+[\]】〕）)]?|[*†‡]+)$/u.test(label);
+  const candidate = anchor && !hasMeaning(link, "backlink") && !link.closest("nav") &&
+    !ancestor(link, noteGroup) && !ancestor(link, noteEntry) &&
+    (explicit || marker || /^(?:fn|note|endnote|footnote)[-_\d]/i.test(anchor));
+  if (candidate) {
+    const id = noteRequest;
+    const targetDoc = await documentForNote(path);
+    if (id !== noteRequest) return;
+    const target = targetDoc && findAnchor(targetDoc, anchor);
+    const note = target ? resolveNote(link, target, url, chapter, explicit, marker) : null;
+    const rects = noteMarkerRects(link, image);
+    const rect = rects.find(r => r.left <= event.clientX && r.right >= event.clientX &&
+      r.top <= event.clientY && r.bottom >= event.clientY) || rects[0];
+    if (!target && rect && (explicit || targetDoc)) {
+      noteActive = true;
+      window.webkit.messageHandlers.gesture.postMessage({
+        type: "publicationNote", id, rect: shellRect(rect), anchor, title: "无法定位引用",
+        textFontSize: mainTextFontSize(),
+        runs: [{ text: "书中未找到对应的内容。", bold: false, italic: false }], converted: true,
+      });
+      return;
+    }
+    if (note && rect) {
+      noteActive = true;
+      window.webkit.messageHandlers.gesture.postMessage({
+        type: "publicationNote", id, ...note, rect: shellRect(rect), anchor,
+        textFontSize: mainTextFontSize(),
+        chapter: chapter >= 0 && (targetDoc !== doc || target.getClientRects().length) ? chapter : null,
+        converted: targetDoc === doc && !!state.loadedConversion,
+      });
+      return;
+    }
+  }
   if (chapter >= 0) {
-    window.webkit?.messageHandlers?.gesture?.postMessage({ type: "link", chapter, anchor });
+    window.webkit.messageHandlers.gesture.postMessage({ type: "link", chapter, anchor });
   }
 }
 
@@ -1049,6 +1241,7 @@ function onTap(event) {
   const hadSelection = hadSelectionOnMouseDown;
   hadSelectionOnMouseDown = false;
   if (event.detail > 1 || hadSelection || event.target.closest("a[href]") || !event.view.getSelection().isCollapsed) return;
+  ++noteRequest;
   const inChapter = event.view !== window;
   const origin = inChapter ? frame.getBoundingClientRect() : { left: 0, top: 0 };
   const hit = inChapter ? highlightAt(event.clientX, event.clientY) : null;

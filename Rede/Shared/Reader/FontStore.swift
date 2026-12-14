@@ -1,4 +1,5 @@
 import Foundation
+import CoreText
 import CryptoKit
 import ZIPFoundation
 import os
@@ -14,6 +15,45 @@ final class FontStore {
     private(set) var received: [ReaderFont: Int] = [:]
     private(set) var failed: Set<ReaderFont> = []
     @ObservationIgnored private var tasks: [ReaderFont: Task<Void, Never>] = [:]
+
+    enum FaceState {
+        case loading(Task<Void, Never>)
+        case ready(CTFontDescriptor)
+        case failed
+    }
+
+    private(set) var faces: [URL: FaceState] = [:]
+
+    func prepareFace(at url: URL) {
+        guard faces[url] == nil else { return }
+        faces[url] = .loading(Task {
+            do {
+                let descriptor = try await Self.readDescriptor(at: url)
+                guard !Task.isCancelled else { return }
+                faces[url] = .ready(descriptor)
+            } catch {
+                guard !Task.isCancelled else { return }
+                Self.log.error("加载字体 \(url.lastPathComponent) 失败：\(error)")
+                faces[url] = .failed
+            }
+        })
+    }
+
+    @concurrent nonisolated
+    private static func readDescriptor(at url: URL) async throws -> CTFontDescriptor {
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        guard let descriptor = CTFontManagerCreateFontDescriptorFromData(data as CFData) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return descriptor
+    }
+
+    private func invalidateFaces(for font: ReaderFont) {
+        for face in font.package?.faces ?? [] {
+            let url = font.directory.appending(component: face.file)
+            if case .loading(let task) = faces.removeValue(forKey: url) { task.cancel() }
+        }
+    }
 
     private init() {
         let installed = ReaderFont.allCases.filter {
@@ -31,6 +71,7 @@ final class FontStore {
         tasks[font] = Task {
             do {
                 try await install(font, from: package)
+                invalidateFaces(for: font)
                 downloaded.insert(font)
                 outdated.remove(font)
             } catch where Task.isCancelled {
@@ -54,6 +95,7 @@ final class FontStore {
             Self.log.error("删除 \(font.rawValue) 失败：\(error)")
             return
         }
+        invalidateFaces(for: font)
         downloaded.remove(font)
         outdated.remove(font)
         if Settings.shared.readerStyle.font == font {

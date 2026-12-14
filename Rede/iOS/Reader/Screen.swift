@@ -40,7 +40,10 @@ struct ReaderScreen: View {
         if let reader = session.reader, let turner = session.turner {
             ReaderView(reader: reader, pages: turner.pages)
                 .gesture(dismissal.gesture(for: reader.webView,
-                                           shouldBegin: { panel == nil && highlightMenu == nil && selectionRect == nil && !reader.selecting },
+                                           shouldBegin: {
+                                               session.publicationNote == nil && panel == nil &&
+                                               highlightMenu == nil && selectionRect == nil && !reader.selecting
+                                           },
                                            onClose: session.close))
                 .overlay {
                     PageDecor(chapter: (chromeVisible || jumpBarVisible || returnToAIVisible) ? nil : session.chapter, page: session.page)
@@ -131,6 +134,13 @@ struct ReaderScreen: View {
                             } : nil
                         )
                         .transition(.opacity)
+                    }
+                }
+                .overlay {
+                    if let note = session.publicationNote {
+                        PublicationNoteOverlay(note: note, insets: reader.webView.safeAreaInsets)
+                            .id(note.id)
+                            .ignoresSafeArea()
                     }
                 }
                 .overlay { dimmer }

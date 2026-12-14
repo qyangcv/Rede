@@ -143,6 +143,7 @@ final class Reader: NSObject,  WKNavigationDelegate {
 
     var onProgress: ((ReadingPosition, PageInfo, TOCItem?) -> Void)?
     var onPageLayout: ((PageViewport?, [PageHighlightAnchor]) -> Void)?
+    var onPublicationNote: ((PublicationNote?) -> Void)?
     var onLink: ((Int, String?) -> Void)?
     var onGesture: ((ReaderGesture) -> Void)?
     var onTurn: (() -> Void)?
@@ -176,6 +177,8 @@ final class Reader: NSObject,  WKNavigationDelegate {
         config.setURLSchemeHandler(EpubSchemeHandler(book: book), forURLScheme: EpubSchemeHandler.scheme)
         config.setURLSchemeHandler(AppResourceSchemeHandler(), forURLScheme: AppResourceSchemeHandler.scheme)
 
+        config.userContentController.addScriptMessageHandler(PublicationDocumentRelay(book: book),
+                                                             contentWorld: .page, name: "publicationDocument")
         let relay = MessageRelay()
         config.userContentController.add(relay, name: Self.progressChannel)
         config.userContentController.add(relay, name: Self.gestureChannel)
@@ -465,6 +468,10 @@ private final class MessageRelay: NSObject, WKScriptMessageHandler {
             reader.selecting = active
             let rect = active ? body["rect"].flatMap { WebRect(jsValue: $0)?.cgRect } : nil
             reader.onSelectionRect?(rect)
+        case "publicationNote":
+            if let note = PublicationNote(jsValue: body) { reader.onPublicationNote?(note) }
+        case "dismissPublicationNote":
+            reader.onPublicationNote?(nil)
         case "link":
             if let chapter = body["chapter"] as? Int {
                 let anchor = (body["anchor"] as? String).flatMap { $0.isEmpty ? nil : $0 }

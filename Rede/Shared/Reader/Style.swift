@@ -65,6 +65,10 @@ enum TextColor {
     static func color(for scheme: ColorScheme) -> String {
         scheme == .dark ? "#D1D1D1" : "#303030"
     }
+
+    static func swatch(for scheme: ColorScheme) -> Color {
+        Color(hex: color(for: scheme))
+    }
 }
 
 enum LinkColor {

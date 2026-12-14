@@ -1,4 +1,5 @@
-import Foundation
+import CoreText
+import SwiftUI
 
 struct FontPackage {
     struct Asset {
@@ -158,6 +159,36 @@ enum ReaderFont: String, CaseIterable, Identifiable, Codable, CodingKeyRepresent
     }
 
     var isBuiltin: Bool { package == nil }
+
+    enum NativeFont {
+        case ready(Font)
+        case loading
+        case failed
+    }
+
+    func nativeFace(weight: Int?) -> (url: URL, variableWeight: Int?)? {
+        guard let weight, let face = package?.faces.first(where: { $0.weights.contains(weight) }) else { return nil }
+        let variable = face.weights.lowerBound != face.weights.upperBound
+        return (directory.appending(component: face.file), variable ? weight : nil)
+    }
+
+    func nativeFont(size: CGFloat, weight: Int?) -> NativeFont {
+        if isBuiltin {
+            guard self != .system, let family else { return .ready(.system(size: size)) }
+            let name = family.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+            return .ready(.custom(name, size: size))
+        }
+        guard let face = nativeFace(weight: weight) else { return .failed }
+        switch FontStore.shared.faces[face.url] {
+        case .ready(let base):
+            let descriptor = face.variableWeight.map {
+                CTFontDescriptorCreateCopyWithVariation(base, NSNumber(value: 0x7767_6874), CGFloat($0))
+            } ?? base
+            return .ready(Font(CTFontCreateWithFontDescriptor(descriptor, size, nil)))
+        case .loading, nil: return .loading
+        case .failed: return .failed
+        }
+    }
 
     #if os(macOS)
     private static let preinstalled: Set<ReaderFont> = [.original, .system, .pingfang, .songti, .hiragino]
