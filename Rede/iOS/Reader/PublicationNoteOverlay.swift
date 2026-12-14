@@ -2,7 +2,6 @@ import SwiftUI
 
 struct PublicationNoteOverlay: View {
     @Environment(ReaderSession.self) private var session
-    @Environment(\.colorScheme) private var scheme
     let note: PublicationNote
     let insets: UIEdgeInsets
 
@@ -26,12 +25,7 @@ struct PublicationNoteOverlay: View {
                         .padding(.vertical, 14)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .background(
-                    Settings.shared.readerStyle.background.swatch(for: scheme)
-                        .mix(with: TextColor.swatch(for: scheme), by: 0.07)
-                )
-                .clipShape(.rect(cornerRadius: 10))
-                .shadow(color: .black.opacity(0.06), radius: 5, y: 2)
+                .readerFloatingCard()
                 .accessibilityAction(.escape) { session.publicationNote = nil }
             }
         }

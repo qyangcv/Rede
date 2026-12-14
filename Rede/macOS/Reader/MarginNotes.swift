@@ -208,6 +208,7 @@ struct MarginNotesOverlay: View {
                 MarginNoteCard(
                     item: item,
                     side: side,
+                    availableWidth: width,
                     isEditing: editingID == item.id,
                     draft: $editingDraft,
                     isHovered: hoveredID == item.id,
@@ -246,6 +247,7 @@ struct MarginNotesOverlay: View {
 private struct MarginNoteCard: View {
     let item: MarginNoteItem
     let side: MarginSide
+    let availableWidth: CGFloat
     let isEditing: Bool
     @Binding var draft: String
     let isHovered: Bool
@@ -262,6 +264,7 @@ private struct MarginNoteCard: View {
                 color: item.color,
                 hasSavedNote: !item.note.isEmpty,
                 surface: .margin(side),
+                availableWidth: availableWidth,
                 onChangeColor: onChangeColor,
                 onDelete: onDelete,
                 onCommit: onCommit
@@ -279,11 +282,12 @@ private struct MarginNoteCard: View {
     }
 
     private var previewText: some View {
-        Text(item.note)
-            .font(.system(size: 12.5))
-            .lineSpacing(3)
+        let metrics = NoteEditorMetrics.current
+        return Text(item.note)
+            .font(.system(size: metrics.fontSize))
+            .lineSpacing(metrics.lineSpacing)
             .foregroundStyle(.primary.opacity(isHovered ? 0.92 : 0.72))
-            .lineLimit(8)
+            .lineLimit(6)
             .multilineTextAlignment(side == .leading ? .trailing : .leading)
             .frame(maxWidth: .infinity, alignment: side == .leading ? .trailing : .leading)
     }

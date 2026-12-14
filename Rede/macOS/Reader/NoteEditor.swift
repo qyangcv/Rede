@@ -12,17 +12,56 @@ enum NoteEditorSurface {
     case floating
 }
 
+struct NoteEditorMetrics {
+    let textScale: CGFloat
+    let controlScale: CGFloat
+
+    static var current: Self {
+        Self(fontScale: Settings.shared.readerStyle.fontScale)
+    }
+
+    init(fontScale: Int, availableWidth: CGFloat? = nil) {
+        let raw = CGFloat(fontScale) / 100
+        self.textScale = min(max(1 + (raw - 1) * 0.6, 0.92), 1.6)
+        let control = min(max(1 + (raw - 1) * 0.25, 0.95), 1.2)
+        if let availableWidth {
+            self.controlScale = min(control, max(0.85, availableWidth / 170))
+        } else {
+            self.controlScale = control
+        }
+    }
+
+    var fontSize: CGFloat { 12.5 * textScale }
+    var lineSpacing: CGFloat { 3 * textScale }
+    var editorHeight: CGFloat {
+        let font = NSFont.systemFont(ofSize: fontSize)
+        let lineHeight = ceil(font.ascender - font.descender + font.leading) + lineSpacing
+        return lineHeight * 6 + 2
+    }
+    var dotSize: CGFloat { 12 * controlScale }
+    var dotSpacing: CGFloat { 6 * controlScale }
+    var iconSize: CGFloat { 12 * controlScale }
+    var floatingWidth: CGFloat { 260 * textScale }
+    var marginPadding: CGFloat { 8 * controlScale }
+    var floatingPadding: CGFloat { 10 * textScale }
+}
+
 struct NoteEditor: View {
     @Environment(\.colorScheme) private var scheme
     @Binding var draft: String
     let color: HighlightColor
     let hasSavedNote: Bool
     let surface: NoteEditorSurface
+    var availableWidth: CGFloat? = nil
     let onChangeColor: (HighlightColor) -> Void
     let onDelete: () -> Void
     let onCommit: () -> Void
 
     @State private var hasInput = false
+
+    private var metrics: NoteEditorMetrics {
+        NoteEditorMetrics(fontScale: Settings.shared.readerStyle.fontScale, availableWidth: availableWidth)
+    }
 
     private var accentAlignment: Alignment {
         if case .margin(.leading) = surface {
@@ -38,11 +77,12 @@ struct NoteEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let metrics = self.metrics
+        VStack(alignment: .leading, spacing: 6 * metrics.controlScale) {
             ZStack(alignment: .topLeading) {
                 if !hasInput {
                     Text("添加笔记…")
-                        .font(.system(size: 12.5))
+                        .font(.system(size: metrics.fontSize))
                         .foregroundStyle(.tertiary)
                         .padding(.top, 1)
                         .allowsHitTesting(false)
@@ -50,51 +90,52 @@ struct NoteEditor: View {
                 NoteEditorTextView(
                     text: $draft,
                     hasInput: $hasInput,
+                    fontSize: metrics.fontSize,
+                    lineSpacing: metrics.lineSpacing,
                     onCommit: onCommit
                 )
-                .frame(height: 84)
+                .frame(height: metrics.editorHeight)
             }
-            HStack(spacing: 4) {
-                HighlightColorDots(selection: color, size: 12, spacing: 6, onSelect: onChangeColor)
+            HStack(spacing: 4 * metrics.controlScale) {
+                HighlightColorDots(selection: color, size: metrics.dotSize, spacing: metrics.dotSpacing, onSelect: onChangeColor)
 
                 Spacer(minLength: 4)
 
                 Button(role: .destructive, action: onDelete) {
                     Image(systemName: "trash")
+                        .font(.system(size: metrics.iconSize))
                 }
                 .buttonStyle(.borderless)
-                .controlSize(.small)
                 .help(deleteLabel)
                 .accessibilityLabel(deleteLabel)
 
                 Button(action: onCommit) {
                     Image(systemName: "checkmark")
-                        .fontWeight(.medium)
+                        .font(.system(size: metrics.iconSize, weight: .medium))
                 }
                 .buttonStyle(.borderless)
-                .controlSize(.small)
                 .help("确认")
                 .accessibilityLabel("确认")
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(surfacePadding)
-        .modifier(SurfaceModifier(surface: surface, scheme: scheme))
+        .padding(surfacePadding(metrics))
+        .modifier(SurfaceModifier(surface: surface, scheme: scheme, width: metrics.floatingWidth))
         .overlay(alignment: accentAlignment) {
             Capsule()
                 .fill(color.accent.opacity(0.85))
                 .frame(width: 2)
-                .padding(.vertical, surfacePadding)
+                .padding(.vertical, surfacePadding(metrics))
         }
         .onAppear {
             hasInput = !draft.isEmpty
         }
     }
 
-    private var surfacePadding: CGFloat {
+    private func surfacePadding(_ metrics: NoteEditorMetrics) -> CGFloat {
         switch surface {
-        case .margin: 8
-        case .floating: 10
+        case .margin: metrics.marginPadding
+        case .floating: metrics.floatingPadding
         }
     }
 }
@@ -102,25 +143,21 @@ struct NoteEditor: View {
 private struct SurfaceModifier: ViewModifier {
     let surface: NoteEditorSurface
     let scheme: ColorScheme
+    let width: CGFloat
 
     func body(content: Content) -> some View {
         switch surface {
         case .margin:
             content
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                .background(
+                    Settings.shared.readerStyle.background.embeddedCardSwatch(for: scheme),
+                    in: RoundedRectangle(cornerRadius: 8)
+                )
+                .shadow(color: .black.opacity(scheme == .dark ? 0.18 : 0.05), radius: 1.5, y: 0.5)
         case .floating:
             content
-                .frame(width: 260)
-                .background(
-                    Settings.shared.readerStyle.background.swatch(for: scheme)
-                        .mix(with: TextColor.swatch(for: scheme), by: 0.07)
-                )
-                .clipShape(.rect(cornerRadius: 10))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(TextColor.swatch(for: scheme).opacity(0.10), lineWidth: 1)
-                }
-                .shadow(color: .black.opacity(scheme == .dark ? 0.36 : 0.12), radius: 14, y: 5)
+                .frame(width: width)
+                .readerFloatingCard()
         }
     }
 }
@@ -185,6 +222,8 @@ private struct NoteEditorLayout: Layout {
 struct NoteEditorTextView: NSViewRepresentable {
     @Binding var text: String
     @Binding var hasInput: Bool
+    let fontSize: CGFloat
+    let lineSpacing: CGFloat
     let onCommit: () -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -215,17 +254,7 @@ struct NoteEditorTextView: NSViewRepresentable {
         textView.textContainer?.widthTracksTextView = true
         textView.textContainer?.lineFragmentPadding = 0
 
-        let style = NSMutableParagraphStyle()
-        style.lineSpacing = 3
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 12.5),
-            .foregroundColor: NSColor.labelColor,
-            .paragraphStyle: style,
-        ]
-        textView.typingAttributes = attributes
-        textView.defaultParagraphStyle = style
-        textView.font = NSFont.systemFont(ofSize: 12.5)
-        textView.textColor = .labelColor
+        applyTypography(to: textView)
         textView.string = text
         textView.onMarkedTextChange = { [weak coordinator = context.coordinator] hasMarked in
             coordinator?.updateInputState(hasMarked: hasMarked)
@@ -244,9 +273,28 @@ struct NoteEditorTextView: NSViewRepresentable {
         context.coordinator.parent = self
         guard let textView = scrollView.documentView as? EditorTextView else { return }
         textView.onCancel = onCommit
+        applyTypography(to: textView)
         if !textView.hasMarkedText(), textView.string != text {
             textView.string = text
             hasInput = !text.isEmpty
+        }
+    }
+
+    private func applyTypography(to textView: EditorTextView) {
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = lineSpacing
+        let font = NSFont.systemFont(ofSize: fontSize)
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: NSColor.labelColor,
+            .paragraphStyle: style,
+        ]
+        textView.typingAttributes = attributes
+        textView.defaultParagraphStyle = style
+        textView.font = font
+        textView.textColor = .labelColor
+        if let storage = textView.textStorage, storage.length > 0 {
+            storage.addAttributes(attributes, range: NSRange(location: 0, length: storage.length))
         }
     }
 

@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct PublicationNoteOverlay: View {
-    @Environment(\.colorScheme) private var scheme
     let note: PublicationNote
 
     var body: some View {
@@ -20,12 +19,7 @@ struct PublicationNoteOverlay: View {
                         .padding(.vertical, 12)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .background(
-                    Settings.shared.readerStyle.background.swatch(for: scheme)
-                        .mix(with: TextColor.swatch(for: scheme), by: 0.07)
-                )
-                .clipShape(.rect(cornerRadius: 10))
-                .shadow(color: .black.opacity(0.06), radius: 5, y: 2)
+                .readerFloatingCard()
             }
         }
     }

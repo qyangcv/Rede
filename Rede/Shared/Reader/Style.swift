@@ -59,6 +59,45 @@ nonisolated enum BackgroundColor: String, CaseIterable, Identifiable, Codable {
     func swatch(for scheme: ColorScheme) -> Color {
         Color(hex: color(for: scheme))
     }
+
+    @MainActor func floatingCardSwatch(for scheme: ColorScheme) -> Color {
+        let base = swatch(for: scheme)
+        return scheme == .dark
+            ? base.mix(with: TextColor.swatch(for: scheme), by: 0.08)
+            : base.mix(with: .white, by: 0.45)
+    }
+
+    @MainActor func embeddedCardSwatch(for scheme: ColorScheme) -> Color {
+        let base = swatch(for: scheme)
+        return scheme == .dark
+            ? base.mix(with: TextColor.swatch(for: scheme), by: 0.06)
+            : base.mix(with: .white, by: 0.35)
+    }
+}
+
+private struct ReaderFloatingCardModifier: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .background(Settings.shared.readerStyle.background.floatingCardSwatch(for: scheme))
+            .clipShape(.rect(cornerRadius: cornerRadius))
+            .overlay {
+                if scheme == .dark {
+                    RoundedRectangle(cornerRadius: cornerRadius)
+                        .strokeBorder(.white.opacity(0.08), lineWidth: 0.5)
+                }
+            }
+            .shadow(color: .black.opacity(scheme == .dark ? 0.28 : 0.08), radius: 1.5, y: 0.5)
+            .shadow(color: .black.opacity(scheme == .dark ? 0.42 : 0.14), radius: 16, y: 6)
+    }
+}
+
+extension View {
+    func readerFloatingCard(cornerRadius: CGFloat = 10) -> some View {
+        modifier(ReaderFloatingCardModifier(cornerRadius: cornerRadius))
+    }
 }
 
 enum TextColor {
