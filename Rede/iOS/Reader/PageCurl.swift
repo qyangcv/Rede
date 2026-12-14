@@ -153,12 +153,37 @@ private struct PageCurlView: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIPageViewController, context: Context) {}
 }
 
-struct PageDecor: View {
-    let chapter: TOCItem?
+private struct PageBookmark: View {
     let page: PageInfo?
 
     var body: some View {
+        if let page, !page.bookmarks.isEmpty {
+            Path { path in
+                path.move(to: .zero)
+                path.addLine(to: CGPoint(x: 14, y: 0))
+                path.addLine(to: CGPoint(x: 14, y: 22))
+                path.addLine(to: CGPoint(x: 7, y: 16.72))
+                path.addLine(to: CGPoint(x: 0, y: 22))
+                path.closeSubpath()
+            }
+            .fill(Color(red: 217 / 255, green: 71 / 255, blue: 60 / 255))
+            .frame(width: 14, height: 22)
+            .padding(.trailing, CGFloat(ReaderLayout.gutter))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        }
+    }
+}
+
+struct PageDecor: View {
+    let chapter: TOCItem?
+    let page: PageInfo?
+    var bookmarkHidden = false
+
+    var body: some View {
         ZStack {
+            if !bookmarkHidden {
+                PageBookmark(page: page)
+            }
             if let chapter {
                 Text(chapter.path.map(\.title).joined(separator: " › "))
                     .font(.caption)
@@ -205,6 +230,8 @@ private struct PageView: View {
                 .scaleEffect(x: isBack ? -1 : 1)
                 .ignoresSafeArea()
             if isBack {
+                PageBookmark(page: page.page)
+                    .scaleEffect(x: -1, y: 1)
                 Settings.shared.readerStyle.background.swatch(for: colorScheme)
                     .opacity(0.85)
                     .ignoresSafeArea()

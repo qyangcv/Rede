@@ -134,9 +134,7 @@ const reader = {
   async peek(position, delta) {
     const moved = await goto(position.chapter, position, null, true) && await turn(delta, true);
     if (!moved) return null;
-    const info = progress(false);
-    document.documentElement.classList.toggle("bookmarked", info.bookmarks.length > 0);
-    return info;
+    return progress(false);
   },
 
   jump(chapter, anchor) {
@@ -646,7 +644,6 @@ function pageBookmarks() {
 // 上报进度给 Swift
 function report() {
   const info = progress();
-  document.documentElement.classList.toggle("bookmarked", info.bookmarks.length > 0);
   window.webkit?.messageHandlers?.reading_progress?.postMessage(info);
 }
 

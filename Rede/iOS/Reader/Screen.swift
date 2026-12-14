@@ -36,6 +36,10 @@ struct ReaderScreen: View {
         showsReturnToAI && !chromeVisible && panel == nil && settings.aiEnabled
     }
 
+    private var bookmarkHidden: Bool {
+        chromeVisible || panel == .settings || returnToAIVisible
+    }
+
     var body: some View {
         if let reader = session.reader, let turner = session.turner {
             ReaderView(reader: reader, pages: turner.pages)
@@ -46,7 +50,7 @@ struct ReaderScreen: View {
                                            },
                                            onClose: session.close))
                 .overlay {
-                    PageDecor(chapter: (chromeVisible || jumpBarVisible || returnToAIVisible) ? nil : session.chapter, page: session.page)
+                    PageDecor(chapter: (chromeVisible || jumpBarVisible || returnToAIVisible) ? nil : session.chapter, page: session.page, bookmarkHidden: bookmarkHidden)
                 }
                 .overlay {
                     turner.layer

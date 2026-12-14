@@ -12,11 +12,10 @@ enum ReaderLayout {
     static let gutter = 28
     static let pageNumberBottom: CGFloat = 2
     static let chapterTitleTop: CGFloat = 6
-    static let bookmarkTop = 0
     #endif
 
     static func cssVariables(safeArea: EdgeInsets) -> [String: String] {
-        var vars = [
+        [
             "--safe-top": "\(safeArea.top)px",
             "--safe-bottom": "\(safeArea.bottom)px",
             "--safe-left": "\(safeArea.leading)px",
@@ -25,10 +24,5 @@ enum ReaderLayout {
             "--page-margin-bottom": "\(marginBottom)px",
             "--page-gutter": "\(gutter)px",
         ]
-        #if os(iOS)
-        vars["--bookmark-display"] = "block"
-        vars["--bookmark-top"] = "\(bookmarkTop)px"
-        #endif
-        return vars
     }
 }
