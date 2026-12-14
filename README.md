@@ -96,3 +96,5 @@ Rede 的云同步功能不会收集您的任何信息，包括：
 - [uchardet](https://www.freedesktop.org/wiki/Software/uchardet/)
 - [Legado](https://github.com/LegadoTeam/legado)
 - [OpenCC](https://github.com/BYVoid/OpenCC)
+- [Swift Async Algorithms](https://github.com/apple/swift-async-algorithms)
+- [Textual](https://github.com/gonzalezreal/textual)
