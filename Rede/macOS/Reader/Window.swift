@@ -41,21 +41,15 @@ private struct ReaderWindowContent: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
     @Bindable private var settings = Settings.shared
-    private struct PendingMarginAnchor {
-        let id: String
-        let midY: CGFloat
-        let midX: Double
-        let widthRatio: Double
-    }
-
-    @State private var noteTarget: NoteTarget?
-    @State private var editingMarginNoteID: String?
+    @State private var editingNote: EditingNote?
+    #if DEBUG
+    @State private var showPaletteTuner = false
+    #endif
     @State private var hoveredMarginNoteID: String?
     @State private var hoveredEdge: PageDirection?
     @State private var hoveredTurnButton: PageDirection?
     @State private var marginNoteRects: [CGRect] = []
     @State private var surfaceSize: CGSize = .zero
-    @State private var pendingMarginAnchor: PendingMarginAnchor?
     @State private var drawer: Drawer?
     @State private var showAIPanel: Bool
     @State private var aiPanelMounted: Bool
@@ -129,21 +123,24 @@ private struct ReaderWindowContent: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
         .toolbar { readerToolbar }
         .onAppear(perform: attachReaderCallbacks)
-        .onChange(of: noteTarget == nil) { _, closed in
-            if closed { reader.focus() }
+        .modifier(NoteObservers(
+            editingNote: $editingNote,
+            hoveredMarginNoteID: $hoveredMarginNoteID,
+            marginNoteRects: $marginNoteRects,
+            marginUnavailable: marginLayout == nil,
+            blockedByOverlay: drawer != nil || session.publicationNote != nil,
+            drawerOpen: drawer != nil,
+            aiOpen: showAIPanel,
+            position: session.position,
+            onActiveHighlightChange: { reader.setActiveHighlight($0) },
+            onCommit: commitEditingNote,
+            onRefocus: { reader.focus() }
+        ))
+        #if DEBUG
+        .onChange(of: showPaletteTuner) { _, shown in
+            if !shown { reader.focus() }
         }
-        .onChange(of: editingMarginNoteID) { _, id in
-            if pendingMarginAnchor?.id != id { pendingMarginAnchor = nil }
-        }
-        .onChange(of: editingMarginNoteID ?? hoveredMarginNoteID) { _, id in
-            reader.setActiveHighlight(id)
-        }
-        .onChange(of: marginLayout == nil) { _, unavailable in
-            if unavailable { clearMarginNoteState() }
-        }
-        .onChange(of: session.position) {
-            clearMarginNoteState()
-        }
+        #endif
         .onChange(of: session.chineseConversion) { _, conversion in
             reader.clearSearchHit()
             search.setConversion(conversion, reader: reader)
@@ -169,43 +166,25 @@ private struct ReaderWindowContent: View {
 
     private var readerPane: some View {
         readerSurface
-            .popover(item: $noteTarget, attachmentAnchor: .rect(.rect(noteTarget?.rect ?? .zero)),
-                     arrowEdge: .bottom) { target in
-                if let annotation = session.annotation(id: target.id) {
-                    NoteEditor(quote: session.displayText(annotation.text), note: annotation.note,
-                               color: annotation.highlightColor) {
-                        session.setNote($0, of: annotation)
-                    } onChangeColor: {
-                        session.setColor($0, of: annotation)
-                    } onDelete: {
-                        noteTarget = nil
-                        session.deleteAnnotation(id: annotation.id)
-                    }
-                }
-            }
             .ignoresSafeArea(edges: .top)
             .overlay {
                 if let layout = marginLayout {
                     MarginNotesOverlay(
                         layout: layout,
                         items: marginNotes,
-                        editingID: $editingMarginNoteID,
+                        editingID: editingNote?.id,
+                        editingDraft: editingDraftBinding,
                         hoveredID: $hoveredMarginNoteID,
-                        onSave: { id, text in
-                            guard let annotation = session.annotation(id: id) else { return }
-                            session.setNote(text, of: annotation)
-                        },
+                        onStartEditing: startEditingMarginNote,
                         onChangeColor: { id, color in
                             guard let annotation = session.annotation(id: id) else { return }
                             session.setColor(color, of: annotation)
                         },
                         onDelete: { id in
-                            if pendingMarginAnchor?.id == id { pendingMarginAnchor = nil }
+                            if editingNote?.id == id { editingNote = nil }
                             session.deleteAnnotation(id: id)
                         },
-                        onFinishEditing: {
-                            reader.focus()
-                        },
+                        onCommit: commitEditingNote,
                         onOccupiedRectsChange: { rects in
                             if marginNoteRects != rects {
                                 marginNoteRects = rects
@@ -218,17 +197,50 @@ private struct ReaderWindowContent: View {
             }
             .animation(.easeInOut(duration: 0.16), value: marginLayout != nil)
             .overlay {
+                if marginLayout == nil, drawer == nil,
+                   let editing = editingNote,
+                   let annotation = session.annotation(id: editing.id) {
+                    NoteEditorOverlay(
+                        anchor: liveAnchorRect(for: editing),
+                        draft: editingDraftBinding,
+                        color: annotation.highlightColor,
+                        hasSavedNote: !annotation.note.isEmpty,
+                        onChangeColor: { session.setColor($0, of: annotation) },
+                        onDelete: {
+                            editingNote = nil
+                            session.deleteAnnotation(id: annotation.id)
+                        },
+                        onCommit: commitEditingNote
+                    )
+                    .id(editing.id)
+                    .ignoresSafeArea(edges: .top)
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.14), value: editingNote?.id)
+            .overlay {
                 if let note = session.publicationNote {
                     PublicationNoteOverlay(note: note)
                         .id(note.id)
                         .ignoresSafeArea(edges: .top)
                 }
             }
-            .onExitCommand(perform: session.publicationNote == nil ? nil : { session.publicationNote = nil })
+            .onExitCommand(perform: exitCommandAction)
             .overlay {
                 navigationDrawer
                     .animation(.snappy(duration: 0.22), value: drawer)
             }
+            #if DEBUG
+            .overlay(alignment: .topTrailing) {
+                if showPaletteTuner {
+                    PaletteTunerPanel { showPaletteTuner = false }
+                        .padding(.top, 12)
+                        .padding(.trailing, 16)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.14), value: showPaletteTuner)
+            #endif
     }
 
     private var readerSurface: some View {
@@ -375,7 +387,7 @@ private struct ReaderWindowContent: View {
 
         #if DEBUG
         ToolbarItem(placement: .primaryAction) {
-            PaletteTunerButton(onDismiss: reader.focus)
+            PaletteTunerButton(isPresented: $showPaletteTuner)
         }
         .sharedBackgroundVisibility(.hidden)
         #endif
@@ -413,16 +425,14 @@ private struct ReaderWindowContent: View {
             case .highlight(let hit):
                 openNoteEditor(id: hit.id, rect: hit.rect.cgRect)
             case .tap:
-                if editingMarginNoteID != nil {
-                    editingMarginNoteID = nil
-                    reader.focus()
+                if editingNote != nil {
+                    commitEditingNote()
                 }
             }
         }
         reader.onSelectionChange = { selecting in
             if selecting {
-                noteTarget = nil
-                editingMarginNoteID = nil
+                commitEditingNote()
             }
         }
         reader.onAnnotationAction = { action in
@@ -449,6 +459,7 @@ private struct ReaderWindowContent: View {
     }
 
     private func detachReaderCallbacks() {
+        commitEditingNote()
         search.cancel()
         ai.cancelAll()
         reader.setActiveHighlight(nil)
@@ -459,13 +470,6 @@ private struct ReaderWindowContent: View {
         reader.onAskAISelection = nil
         reader.onAskAIHighlight = nil
         turner.detach()
-    }
-
-    private func clearMarginNoteState() {
-        editingMarginNoteID = nil
-        hoveredMarginNoteID = nil
-        pendingMarginAnchor = nil
-        marginNoteRects = []
     }
 
     private var canTurnBack: Bool {
@@ -513,9 +517,8 @@ private struct ReaderWindowContent: View {
 
     private func showTurnButton(_ direction: PageDirection) -> Bool {
         guard drawer == nil,
-              noteTarget == nil,
+              editingNote == nil,
               session.publicationNote == nil,
-              editingMarginNoteID == nil,
               hoveredMarginNoteID == nil,
               !reader.selecting,
               (turner as? SwipePageTurner)?.slide == nil,
@@ -569,25 +572,57 @@ private struct ReaderWindowContent: View {
         return MarginNotesLayout(viewport: viewport)
     }
 
+    private var exitCommandAction: (() -> Void)? {
+        if editingNote != nil {
+            return commitEditingNote
+        }
+        if session.publicationNote != nil {
+            return { session.publicationNote = nil }
+        }
+        return nil
+    }
+
+    private var editingDraftBinding: Binding<String> {
+        Binding(
+            get: { editingNote?.draft ?? "" },
+            set: { editingNote?.draft = $0 }
+        )
+    }
+
     private func openNoteEditor(id: String, rect: CGRect) {
-        if marginLayout != nil {
-            if !session.pageHighlights.contains(where: { $0.id == id }) {
-                pendingMarginAnchor = makePendingAnchor(id: id, rect: rect)
-            }
-            editingMarginNoteID = id
-        } else {
-            noteTarget = NoteTarget(id: id, rect: rect)
+        if editingNote?.id == id {
+            editingNote?.anchor = rect
+            return
+        }
+        commitEditingNote()
+        guard let annotation = session.annotation(id: id) else { return }
+        editingNote = EditingNote(id: id, anchor: rect, draft: annotation.note)
+    }
+
+    private func startEditingMarginNote(id: String) {
+        let rect = liveAnchorRect(id: id) ?? .zero
+        openNoteEditor(id: id, rect: rect)
+    }
+
+    private func commitEditingNote() {
+        guard let editing = editingNote else { return }
+        editingNote = nil
+        if let annotation = session.annotation(id: editing.id) {
+            session.setNote(editing.draft, of: annotation)
         }
     }
 
-    private func makePendingAnchor(id: String, rect: CGRect) -> PendingMarginAnchor {
-        guard let viewport = session.pageViewport else {
-            return PendingMarginAnchor(id: id, midY: rect.midY, midX: 0.5, widthRatio: 1)
-        }
+    private func liveAnchorRect(id: String) -> CGRect? {
+        guard let anchor = session.pageHighlights.first(where: { $0.id == id }),
+              let viewport = session.pageViewport else { return nil }
         let contentWidth = viewport.contentRight - viewport.contentLeft
-        let midX = contentWidth > 0 ? (Double(rect.midX) - viewport.contentLeft) / contentWidth : 0.5
-        let widthRatio = contentWidth > 0 ? Double(rect.width) / contentWidth : 1
-        return PendingMarginAnchor(id: id, midY: rect.midY, midX: midX, widthRatio: widthRatio)
+        let width = contentWidth * anchor.widthRatio
+        let midX = viewport.contentLeft + contentWidth * anchor.midX
+        return CGRect(x: midX - width / 2, y: anchor.top, width: width, height: anchor.bottom - anchor.top)
+    }
+
+    private func liveAnchorRect(for editing: EditingNote) -> CGRect {
+        liveAnchorRect(id: editing.id) ?? editing.anchor
     }
 
     private var marginNotes: [MarginNoteItem] {
@@ -595,20 +630,24 @@ private struct ReaderWindowContent: View {
         var seen: Set<String> = []
         for anchor in session.pageHighlights {
             guard let annotation = session.annotation(id: anchor.id),
-                  !annotation.note.isEmpty || editingMarginNoteID == anchor.id else { continue }
+                  !annotation.note.isEmpty || editingNote?.id == anchor.id else { continue }
             seen.insert(anchor.id)
             items.append(MarginNoteItem(id: anchor.id, note: annotation.note,
                                         color: annotation.highlightColor,
                                         anchorMidY: CGFloat((anchor.top + anchor.bottom) / 2),
                                         midX: anchor.midX, widthRatio: anchor.widthRatio))
         }
-        if let editingID = editingMarginNoteID, !seen.contains(editingID),
-           let pending = pendingMarginAnchor, pending.id == editingID,
-           let annotation = session.annotation(id: editingID) {
-            items.append(MarginNoteItem(id: editingID, note: annotation.note,
+        if let editing = editingNote, !seen.contains(editing.id),
+           let annotation = session.annotation(id: editing.id) {
+            let contentWidth = (session.pageViewport?.contentRight ?? 0) - (session.pageViewport?.contentLeft ?? 0)
+            let midX = contentWidth > 0
+                ? (Double(editing.anchor.midX) - (session.pageViewport?.contentLeft ?? 0)) / contentWidth
+                : 0.5
+            let widthRatio = contentWidth > 0 ? Double(editing.anchor.width) / contentWidth : 1
+            items.append(MarginNoteItem(id: editing.id, note: annotation.note,
                                         color: annotation.highlightColor,
-                                        anchorMidY: pending.midY,
-                                        midX: pending.midX, widthRatio: pending.widthRatio))
+                                        anchorMidY: editing.anchor.midY,
+                                        midX: midX, widthRatio: widthRatio))
         }
         return items.sorted { $0.anchorMidY < $1.anchorMidY }
     }
@@ -1281,5 +1320,43 @@ private struct SplitResizeHandle: NSViewRepresentable {
                 NSCursor.arrow.set()
             }
         }
+    }
+}
+
+private struct NoteObservers: ViewModifier {
+    @Binding var editingNote: EditingNote?
+    @Binding var hoveredMarginNoteID: String?
+    @Binding var marginNoteRects: [CGRect]
+    let marginUnavailable: Bool
+    let blockedByOverlay: Bool
+    let drawerOpen: Bool
+    let aiOpen: Bool
+    let position: ReadingPosition?
+    let onActiveHighlightChange: (String?) -> Void
+    let onCommit: () -> Void
+    let onRefocus: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: editingNote == nil) { _, closed in
+                if closed, !drawerOpen, !aiOpen { onRefocus() }
+            }
+            .onChange(of: blockedByOverlay) { _, blocked in
+                if blocked { onCommit() }
+            }
+            .onChange(of: editingNote?.id ?? hoveredMarginNoteID) { _, id in
+                onActiveHighlightChange(id)
+            }
+            .onChange(of: marginUnavailable) { _, unavailable in
+                if unavailable {
+                    hoveredMarginNoteID = nil
+                    marginNoteRects = []
+                }
+            }
+            .onChange(of: position) {
+                onCommit()
+                hoveredMarginNoteID = nil
+                marginNoteRects = []
+            }
     }
 }

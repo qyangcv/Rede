@@ -120,12 +120,13 @@ struct MarginNoteItem: Identifiable, Equatable {
 struct MarginNotesOverlay: View {
     let layout: MarginNotesLayout
     let items: [MarginNoteItem]
-    @Binding var editingID: String?
+    let editingID: String?
+    @Binding var editingDraft: String
     @Binding var hoveredID: String?
-    let onSave: (String, String) -> Void
+    let onStartEditing: (String) -> Void
     let onChangeColor: (String, HighlightColor) -> Void
     let onDelete: (String) -> Void
-    let onFinishEditing: () -> Void
+    let onCommit: () -> Void
     var onOccupiedRectsChange: (([CGRect]) -> Void)? = nil
 
     @State private var heights: [String: CGFloat] = [:]
@@ -208,6 +209,7 @@ struct MarginNotesOverlay: View {
                     item: item,
                     side: side,
                     isEditing: editingID == item.id,
+                    draft: $editingDraft,
                     isHovered: hoveredID == item.id,
                     onHover: { hovered in
                         if hovered {
@@ -217,23 +219,16 @@ struct MarginNotesOverlay: View {
                         }
                     },
                     onStartEditing: {
-                        editingID = item.id
-                    },
-                    onSave: { text in
-                        onSave(item.id, text)
+                        onStartEditing(item.id)
                     },
                     onChangeColor: { color in
                         onChangeColor(item.id, color)
                     },
                     onDelete: {
-                        if editingID == item.id { editingID = nil }
                         if hoveredID == item.id { hoveredID = nil }
                         onDelete(item.id)
                     },
-                    onFinishEditing: {
-                        if editingID == item.id { editingID = nil }
-                        onFinishEditing()
-                    }
+                    onCommit: onCommit
                 )
                 .frame(width: width, alignment: .topLeading)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
@@ -252,39 +247,25 @@ private struct MarginNoteCard: View {
     let item: MarginNoteItem
     let side: MarginSide
     let isEditing: Bool
+    @Binding var draft: String
     let isHovered: Bool
     let onHover: (Bool) -> Void
     let onStartEditing: () -> Void
-    let onSave: (String) -> Void
     let onChangeColor: (HighlightColor) -> Void
     let onDelete: () -> Void
-    let onFinishEditing: () -> Void
-
-    @State private var draft: String
-    @State private var hasInput = false
-    @State private var deleted = false
-
-    init(item: MarginNoteItem, side: MarginSide, isEditing: Bool, isHovered: Bool,
-         onHover: @escaping (Bool) -> Void, onStartEditing: @escaping () -> Void,
-         onSave: @escaping (String) -> Void, onChangeColor: @escaping (HighlightColor) -> Void,
-         onDelete: @escaping () -> Void, onFinishEditing: @escaping () -> Void) {
-        self.item = item
-        self.side = side
-        self.isEditing = isEditing
-        self.isHovered = isHovered
-        self.onHover = onHover
-        self.onStartEditing = onStartEditing
-        self.onSave = onSave
-        self.onChangeColor = onChangeColor
-        self.onDelete = onDelete
-        self.onFinishEditing = onFinishEditing
-        _draft = State(initialValue: item.note)
-        _hasInput = State(initialValue: !item.note.isEmpty)
-    }
+    let onCommit: () -> Void
 
     var body: some View {
         if isEditing {
-            editor
+            NoteEditor(
+                draft: $draft,
+                color: item.color,
+                hasSavedNote: !item.note.isEmpty,
+                surface: .margin(side),
+                onChangeColor: onChangeColor,
+                onDelete: onDelete,
+                onCommit: onCommit
+            )
         } else {
             preview
         }
@@ -329,190 +310,6 @@ private struct MarginNoteCard: View {
             HighlightColorMenu(selection: item.color, onSelect: onChangeColor)
             Divider()
             Button("移除高亮与笔记", systemImage: "trash", role: .destructive, action: onDelete)
-        }
-    }
-
-    private var editor: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ZStack(alignment: .topLeading) {
-                if !hasInput {
-                    Text("添加笔记…")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.tertiary)
-                        .padding(.top, 1)
-                        .allowsHitTesting(false)
-                }
-                MarginNoteTextView(
-                    text: $draft,
-                    hasInput: $hasInput,
-                    onCommit: commit
-                )
-                .frame(height: 84)
-            }
-            HStack(spacing: 4) {
-                HighlightColorDots(selection: item.color, size: 12, spacing: 6, onSelect: onChangeColor)
-
-                Spacer(minLength: 4)
-
-                Button(role: .destructive) {
-                    deleted = true
-                    onDelete()
-                } label: {
-                    Image(systemName: "trash")
-                }
-                .buttonStyle(.borderless)
-                .controlSize(.small)
-                .help(item.note.isEmpty ? "移除高亮" : "移除高亮与笔记")
-                .accessibilityLabel(item.note.isEmpty ? "移除高亮" : "移除高亮与笔记")
-
-                Button(action: commit) {
-                    Image(systemName: "checkmark")
-                        .fontWeight(.medium)
-                }
-                .buttonStyle(.borderless)
-                .controlSize(.small)
-                .help("确认")
-                .accessibilityLabel("确认")
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(8)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(alignment: side == .leading ? .trailing : .leading) {
-            Capsule()
-                .fill(item.color.accent.opacity(0.85))
-                .frame(width: 2)
-                .padding(.vertical, 8)
-        }
-        .onAppear {
-            draft = item.note
-            hasInput = !item.note.isEmpty
-            deleted = false
-        }
-        .onDisappear {
-            if !deleted { onSave(draft) }
-        }
-    }
-
-    private func commit() {
-        guard !deleted else { return }
-        onSave(draft)
-        onFinishEditing()
-    }
-}
-
-private struct MarginNoteTextView: NSViewRepresentable {
-    @Binding var text: String
-    @Binding var hasInput: Bool
-    let onCommit: () -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(self)
-    }
-
-    func makeNSView(context: Context) -> NSScrollView {
-        let scrollView = NSScrollView()
-        scrollView.focusRingType = .none
-        scrollView.drawsBackground = false
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.borderType = .noBorder
-
-        let textView = EditorTextView()
-        textView.focusRingType = .none
-        textView.delegate = context.coordinator
-        textView.drawsBackground = false
-        textView.isRichText = false
-        textView.importsGraphics = false
-        textView.allowsUndo = true
-        textView.isAutomaticQuoteSubstitutionEnabled = false
-        textView.isAutomaticDashSubstitutionEnabled = false
-        textView.isVerticallyResizable = true
-        textView.isHorizontallyResizable = false
-        textView.autoresizingMask = [.width]
-        textView.textContainerInset = NSSize(width: 0, height: 1)
-        textView.textContainer?.widthTracksTextView = true
-        textView.textContainer?.lineFragmentPadding = 0
-
-        let style = NSMutableParagraphStyle()
-        style.lineSpacing = 3
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 12.5),
-            .foregroundColor: NSColor.labelColor,
-            .paragraphStyle: style,
-        ]
-        textView.typingAttributes = attributes
-        textView.defaultParagraphStyle = style
-        textView.font = NSFont.systemFont(ofSize: 12.5)
-        textView.textColor = .labelColor
-        textView.string = text
-        textView.onMarkedTextChange = { [weak coordinator = context.coordinator] hasMarked in
-            coordinator?.updateInputState(hasMarked: hasMarked)
-        }
-        textView.onCancel = onCommit
-
-        scrollView.documentView = textView
-        DispatchQueue.main.async {
-            textView.window?.makeFirstResponder(textView)
-            textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
-        }
-        return scrollView
-    }
-
-    func updateNSView(_ scrollView: NSScrollView, context: Context) {
-        context.coordinator.parent = self
-        guard let textView = scrollView.documentView as? EditorTextView else { return }
-        textView.onCancel = onCommit
-        if !textView.hasMarkedText(), textView.string != text {
-            textView.string = text
-            hasInput = !text.isEmpty
-        }
-    }
-
-    final class EditorTextView: NSTextView {
-        var onMarkedTextChange: ((Bool) -> Void)?
-        var onCancel: (() -> Void)?
-
-        override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
-            super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
-            onMarkedTextChange?(hasMarkedText())
-        }
-
-        override func unmarkText() {
-            super.unmarkText()
-            onMarkedTextChange?(hasMarkedText())
-        }
-
-        override func cancelOperation(_ sender: Any?) {
-            onCancel?()
-        }
-    }
-
-    final class Coordinator: NSObject, NSTextViewDelegate {
-        var parent: MarginNoteTextView
-        private var hasMarked = false
-
-        init(_ parent: MarginNoteTextView) {
-            self.parent = parent
-        }
-
-        func textDidChange(_ notification: Notification) {
-            guard let textView = notification.object as? NSTextView else { return }
-            hasMarked = textView.hasMarkedText()
-            parent.text = textView.string
-            parent.hasInput = !textView.string.isEmpty || hasMarked
-        }
-
-        func textDidEndEditing(_ notification: Notification) {
-            parent.onCommit()
-        }
-
-        func updateInputState(hasMarked: Bool) {
-            self.hasMarked = hasMarked
-            let active = !parent.text.isEmpty || hasMarked
-            if parent.hasInput != active {
-                parent.hasInput = active
-            }
         }
     }
 }

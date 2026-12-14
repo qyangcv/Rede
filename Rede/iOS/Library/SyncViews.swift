@@ -53,12 +53,10 @@ struct SyncAlertButton: View {
     var body: some View {
         Button("iCloud 同步出错", systemImage: "exclamationmark.icloud") { isPresented = true }
             .help("iCloud 同步出错")
-            .popover(isPresented: $isPresented) {
+            .alert("iCloud 同步出错", isPresented: $isPresented) {
+                Button("好", role: .cancel) {}
+            } message: {
                 Text(SyncMonitor.shared.summary)
-                    .frame(width: 260, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding()
-                    .presentationCompactAdaptation(.popover)
             }
     }
 }
