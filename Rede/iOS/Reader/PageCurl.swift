@@ -105,8 +105,8 @@ final class PageCurl: NSObject, PageTurner, UIPageViewControllerDataSource, UIPa
         let following = following
         Task {
             await following?.value
-            guard curling == 0, renderer.anchor?.position == page.position else { return }
-            show(page)
+            guard curling == 0, let current = renderer.anchor, current.position == page.position else { return }
+            show(current)
         }
     }
 
@@ -116,8 +116,12 @@ final class PageCurl: NSObject, PageTurner, UIPageViewControllerDataSource, UIPa
     }
 
     private func show(_ page: RenderedPage) {
+        defer { turning = false }
+        if let visible = controller?.viewControllers?.first as? PageController,
+           !visible.isBack, visible.page.position == page.position, visible.page.image === page.image {
+            return
+        }
         controller?.setViewControllers([PageController(page)], direction: .forward, animated: false)
-        turning = false
     }
 
     private func neighbor(of viewController: UIViewController,
