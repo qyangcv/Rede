@@ -94,7 +94,7 @@ const reader = {
     if (state.chapterId < 0) return Promise.resolve(false);
     const ratio = state.spreadCount > 1 ? state.spread / (state.spreadCount - 1) : 0;
     const target = state.offset >= 0 ? { offset: state.offset, ratio } : state.spread;
-    return goto(state.chapterId, target, marks.getSearchHit(), false, true);
+    return goto(state.chapterId, target, { searchHit: marks.getSearchHit(), forceReload: true });
   },
 
   // 本书标注变化：重绘本章高亮，并重新上报本页信息（书签角标、仿真翻页据此重截当前页）；
@@ -136,23 +136,23 @@ const reader = {
   // 相邻页渲染用：先落到 position 所在页，再翻 delta 页，返回落位后的进度；
   // 到书头书尾或被后续导航打断时返回 null
   async peek(position, delta) {
-    const moved = await goto(position.chapter, position, null, true) && await turn(delta, true);
+    const moved = await goto(position.chapter, position, { silent: true }) && await turn(delta, true);
     if (!moved) return null;
     paper.render();
-    return progress(false);
+    return progress(false, "turn");
   },
 
   jump(chapter, anchor) {
-    return goto(chapter, anchor || 0);
+    return goto(chapter, anchor || 0, { source: "jump" });
   },
 
   // 跳到保存的阅读位置：跟随其他设备同步来的进度，或仿真翻页翻完后同步到卷页层停下的那一页
-  restore(position) {
-    return goto(position.chapter, position);
+  restore(position, source) {
+    return goto(position.chapter, position, { source });
   },
 
   showSearchHit(chapter, start, end) {
-    return goto(chapter, { offset: start }, { start, end });
+    return goto(chapter, { offset: start }, { source: "jump", searchHit: { start, end } });
   },
 
   clearSearchHit() {
@@ -190,14 +190,14 @@ async function turn(delta, silent = false) {
   reader.clearSearchHit();
   const spread = state.spread + delta;
   if (spread >= 0 && spread < state.spreadCount) {
-    settle(spread, null, silent);
+    settle(spread, null, { silent, source: "turn" });
     return true;
   }
-  return goto(state.chapterId + delta, delta > 0 ? 0 : -1, null, silent);
+  return goto(state.chapterId + delta, delta > 0 ? 0 : -1, { silent, source: "turn" });
 }
 
 // 导航，at 为数字（页码）、字符串（锚点）或位置对象；返回是否落位（被后续导航打断时为 false）
-async function goto(chapter, at, searchHit = null, silent = false, forceReload = false) {
+async function goto(chapter, at, { searchHit = null, silent = false, forceReload = false, source = "layout" } = {}) {
   const path = state.spinePaths[chapter];
   if (path === undefined) return false;
   marks.setSearchHit(searchHit, false);
@@ -228,7 +228,7 @@ async function goto(chapter, at, searchHit = null, silent = false, forceReload =
   clearJustification(doc);
   measure();
   // 从保存的位置恢复时沿用原锚点，不重新测量，避免多次恢复逐页回退
-  settle(locate(at), isPosition(at) ? at.offset : null, silent);
+  settle(locate(at), isPosition(at) ? at.offset : null, { silent, source });
   frame.classList.remove("loading");
   return true;
 }
@@ -534,7 +534,7 @@ function scrollToSpread(page) {
 }
 
 // 翻页落位：滚动 + 刷新锚点 + 垂直对齐 + 绘制标注 + 上报进度
-function settle(page, offset = null, silent = false) {
+function settle(page, offset, { silent, source }) {
   const previousSpread = state.spread;
   clearJustification(doc);
   scrollToSpread(page);
@@ -552,7 +552,7 @@ function settle(page, offset = null, silent = false) {
   state.offset = offset ?? (state.range ? toCanonical(state.range.start, "start") : -1);
   if (!silent) {
     paper.render();
-    report();
+    report(source);
   }
 }
 
@@ -663,9 +663,10 @@ function updatePageRange() {
   selectionBounds = null;
 }
 
-function progress(includeLayout = true) {
+function progress(includeLayout, source) {
   const canonicalStart = state.range ? toCanonical(state.range.start, "start") : null;
   const base = {
+    source,
     chapter: state.chapterId,
     offset: state.offset,
     total: state.canonicalTotal,
@@ -709,8 +710,8 @@ function pageBookmarks() {
 }
 
 // 上报进度给 Swift
-function report() {
-  const info = progress();
+function report(source = "layout") {
+  const info = progress(true, source);
   window.webkit?.messageHandlers?.reading_progress?.postMessage(info);
 }
 

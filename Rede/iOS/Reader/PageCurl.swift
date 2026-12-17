@@ -9,6 +9,7 @@ final class PageCurl: NSObject, PageTurner, UIPageViewControllerDataSource, UIPa
     @ObservationIgnored private let reader: Reader
     @ObservationIgnored private let renderer: PageRenderer
     @ObservationIgnored private var gestures: [UIGestureRecognizer] = []
+    @ObservationIgnored private var pendingTurns: [PageDirection] = []
     @ObservationIgnored private var curling = 0
     @ObservationIgnored private var following: Task<Void, Never>?
 
@@ -17,6 +18,11 @@ final class PageCurl: NSObject, PageTurner, UIPageViewControllerDataSource, UIPa
         renderer = PageRenderer(main: reader)
         super.init()
         renderer.onCurrent = { [weak self] page in self?.receive(page) }
+        renderer.onReset = { [weak self] in self?.pendingTurns.removeAll() }
+        renderer.onFill = { [weak self] direction in
+            guard let self, pendingTurns.first == direction else { return }
+            drainTurns()
+        }
         reader.onSelectionChange = { [weak self] active in
             self?.gestures.forEach { $0.isEnabled = !active }
         }
@@ -26,6 +32,7 @@ final class PageCurl: NSObject, PageTurner, UIPageViewControllerDataSource, UIPa
     var layer: AnyView { AnyView(PageCurlLayer(curl: self)) }
 
     func detach() {
+        pendingTurns.removeAll()
         gestures.forEach { reader.webView.removeGestureRecognizer($0) }
         gestures = []
         reader.onSelectionChange = nil
@@ -53,8 +60,24 @@ final class PageCurl: NSObject, PageTurner, UIPageViewControllerDataSource, UIPa
     }
 
     func turn(_ direction: PageDirection) {
-        guard let controller, let anchor = renderer.anchor,
-              let page = renderer.neighbor(of: anchor, direction) else { return }
+        pendingTurns.append(direction)
+        drainTurns()
+    }
+
+    private func drainTurns() {
+        while let direction = pendingTurns.first {
+            guard let anchor = renderer.anchor, let page = renderer.neighbor(of: anchor, direction) else {
+                if renderer.isPreparing(direction) { return }
+                pendingTurns.removeFirst()
+                continue
+            }
+            pendingTurns.removeFirst()
+            turn(from: anchor, to: page, direction: direction)
+        }
+    }
+
+    private func turn(from anchor: RenderedPage, to page: RenderedPage, direction: PageDirection) {
+        guard let controller else { return }
         let back = direction == .next ? anchor : page
         renderer.move(to: page)
         begin()
@@ -121,6 +144,7 @@ final class PageCurl: NSObject, PageTurner, UIPageViewControllerDataSource, UIPa
 
     func pageViewController(_ pageViewController: UIPageViewController,
                             willTransitionTo pendingViewControllers: [UIViewController]) {
+        pendingTurns.removeAll()
         begin()
     }
 

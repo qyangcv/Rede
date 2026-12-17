@@ -156,7 +156,7 @@ final class Reader: NSObject,  WKNavigationDelegate {
     private(set) var conversion: ChineseConversion?
     private var anchors: [String: Int] = [:]
 
-    var onProgress: ((ReadingPosition, PageInfo, TOCItem?) -> Void)?
+    var onProgress: ((ProgressReport, TOCItem?) -> Void)?
     var onPageLayout: ((PageViewport?, [PageHighlightAnchor]) -> Void)?
     var onPublicationNote: ((PublicationNote?) -> Void)?
     var onLink: ((Int, String?) -> Void)?
@@ -299,7 +299,7 @@ final class Reader: NSObject,  WKNavigationDelegate {
     func go(to position: ReadingPosition) {
         navigated = true
         Task {
-            await bridge.restore(position)
+            await bridge.restore(position, source: .jump)
             focus()
         }
     }
@@ -329,8 +329,7 @@ final class Reader: NSObject,  WKNavigationDelegate {
 
     func show(_ position: ReadingPosition) async {
         navigated = true
-        // onTurn?()
-        await bridge.restore(position)
+        await bridge.restore(position, source: .turn)
         await painted()
     }
 
@@ -344,15 +343,14 @@ final class Reader: NSObject,  WKNavigationDelegate {
     }
 
     func restore(_ position: ReadingPosition) {
-        Task { await bridge.restore(position) }
+        Task { await bridge.restore(position, source: .jump) }
     }
 
     fileprivate func receive(_ report: ProgressReport) {
         position = report.position
         anchors = report.anchors
         onPageLayout?(report.viewport, report.highlights)
-        onProgress?(report.position, report.page,
-                    tocItem(chapter: report.position.chapter, offset: report.position.offset, anchors: report.anchors))
+        onProgress?(report, tocItem(chapter: report.position.chapter, offset: report.position.offset, anchors: report.anchors))
     }
 
     func peek(from position: ReadingPosition, step: Int) async -> RenderedPage? {

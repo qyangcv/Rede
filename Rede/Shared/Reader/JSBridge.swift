@@ -49,8 +49,8 @@ extension JSBridge {
     func jump(chapter: Int, anchor: String?) async {
         await call("return reader.jump(chapter, anchor)", ["chapter": chapter, "anchor": anchor ?? ""])
     }
-    func restore(_ position: ReadingPosition) async {
-        await call("return reader.restore(position)", ["position": position.jsObject])
+    func restore(_ position: ReadingPosition, source: ProgressReport.Source) async {
+        await call("return reader.restore(position, source)", ["position": position.jsObject, "source": source.rawValue])
     }
     func showSearchHit(chapter: Int, start: Int, end: Int) async {
         await call("return reader.showSearchHit(chapter, start, end)",

@@ -26,7 +26,7 @@ final class SwipePageTurner: PageTurner {
     init(reader: Reader) {
         self.reader = reader
         renderer = PageRenderer(main: reader, followsMain: true)
-        renderer.onInvalidate = { [weak self] in
+        renderer.onReset = { [weak self] in
             guard let self, self.navigation == nil else { return }
             self.slide = nil
         }

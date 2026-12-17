@@ -77,15 +77,16 @@ final class ReaderSession {
         let clock = ReadingClock(bookID: book.id, context: context)
         let reader = Reader(book: epub, start: book.position, conversion: book.chineseConversion)
         let turner = Settings.shared.pageTransition.makeTurner(reader: reader)
-        reader.onProgress = { [weak self, weak reader] position, page, chapter in
+        reader.onProgress = { [weak self, weak reader] report, chapter in
             MainActor.assumeIsolated {
+                let position = report.position
                 if reader?.navigated == true {
                     store.record(position)
                     clock.record(position)
                 }
-                self?.turner?.pages?.prepare(position, page: page, chapter: chapter)
+                self?.turner?.pages?.prepare(position, page: report.page, chapter: chapter, source: report.source)
                 self?.position = position
-                self?.page = page
+                self?.page = report.page
                 self?.chapter = chapter
                 self?.progressRevision += 1
             }
@@ -175,7 +176,7 @@ final class ReaderSession {
         turner?.detach()
         let turner = transition.makeTurner(reader: reader)
         if let position = reader.position, let page {
-            turner.pages?.prepare(position, page: page, chapter: chapter)
+            turner.pages?.prepare(position, page: page, chapter: chapter, source: .layout)
         }
         self.turner = turner
     }

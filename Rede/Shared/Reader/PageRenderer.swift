@@ -19,7 +19,8 @@ final class PageRenderer {
 
     let readers: [PageDirection: Reader]
     var onCurrent: ((RenderedPage) -> Void)?
-    var onInvalidate: (() -> Void)?
+    var onReset: (() -> Void)?
+    var onFill: ((PageDirection) -> Void)?
     private var window: [RenderedPage] = []
     private var center = 0
     private var rendering: Set<PageDirection> = []
@@ -40,7 +41,7 @@ final class PageRenderer {
         })
         for (direction, reader) in readers {
             reader.setAnnotations(main.annotations)
-            reader.onProgress = { [weak self] _, _, _ in
+            reader.onProgress = { [weak self] _, _ in
                 MainActor.assumeIsolated {
                     guard let self, self.ready.insert(direction).inserted else { return }
                     self.fill(direction)
@@ -72,16 +73,18 @@ final class PageRenderer {
         generation += 1
         window = []
         center = 0
-        onInvalidate?()
+        onReset?()
     }
 
-    func prepare(_ position: ReadingPosition, page: PageInfo, chapter: TOCItem?) {
-        if let index = index(of: position) {
-            if !followsMain { return }
-            if window[index].page == page {
-                if index != center { move(to: window[index]) }
-                return
-            }
+    func prepare(_ position: ReadingPosition, page: PageInfo, chapter: TOCItem?, source: ProgressReport.Source) {
+        if !followsMain && source == .turn { return }
+        if let index = index(of: position), window[index].page == page {
+            if source == .jump { onReset?() }
+            guard index != center, followsMain || source == .jump else { return }
+            let current = window[index]
+            move(to: current)
+            onCurrent?(current)
+            return
         }
         invalidate()
         let generation = generation
@@ -92,6 +95,10 @@ final class PageRenderer {
             onCurrent?(current)
             for direction in PageDirection.allCases { fill(direction) }
         }
+    }
+
+    func isPreparing(_ direction: PageDirection) -> Bool {
+        window.isEmpty || !ready.contains(direction) || rendering.contains(direction)
     }
 
     func neighbor(of page: RenderedPage, _ direction: PageDirection) -> RenderedPage? {
@@ -132,6 +139,7 @@ final class PageRenderer {
                     center += 1
                 }
             }
+            if valid { onFill?(direction) }
             if !valid || page != nil { fill(direction) }
         }
     }
