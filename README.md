@@ -21,6 +21,7 @@
 ## 预览
 
 ![Rede 截图](.asserts/promo.png)
+![Rede 截图](.asserts/chat-with-ai.png)
 
 [查看更多预览图片](PREVIEW.md)
 
