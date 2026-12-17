@@ -174,8 +174,6 @@ final class Reader: NSObject,  WKNavigationDelegate {
         didSet { if selecting != oldValue { onSelectionChange?(selecting) } }
     }
 
-    private(set) var navigated = false
-
     private(set) var annotations: [AnnotationMark] = []
     private var ready = false
 
@@ -290,7 +288,6 @@ final class Reader: NSObject,  WKNavigationDelegate {
     }
 
     func jump(chapter: Int, anchor: String?) {
-        navigated = true
         let jump = Task {
             await bridge.jump(chapter: chapter, anchor: anchor)
             focus()
@@ -299,7 +296,6 @@ final class Reader: NSObject,  WKNavigationDelegate {
     }
 
     func go(to position: ReadingPosition) {
-        navigated = true
         let jump = Task {
             await bridge.restore(position, source: .jump)
             focus()
@@ -308,7 +304,6 @@ final class Reader: NSObject,  WKNavigationDelegate {
     }
 
     func showSearchHit(chapter: Int, start: Int, end: Int) {
-        navigated = true
         let jump = Task { await bridge.showSearchHit(chapter: chapter, start: start, end: end) }
         onJump?(jump)
         focus()
@@ -326,13 +321,11 @@ final class Reader: NSObject,  WKNavigationDelegate {
 
     @discardableResult
     func turn(_ step: Int) -> Task<Void, Never> {
-        navigated = true
         onTurn?()
         return Task { await bridge.turn(step) }
     }
 
     func show(_ position: ReadingPosition) async {
-        navigated = true
         await bridge.restore(position, source: .turn)
         await painted()
     }
@@ -347,7 +340,9 @@ final class Reader: NSObject,  WKNavigationDelegate {
     }
 
     func restore(_ position: ReadingPosition) {
-        let jump = Task { await bridge.restore(position, source: .jump) }
+        self.position = position
+        guard ready else { return }
+        let jump = Task { await bridge.restore(position, source: .remote) }
         onJump?(jump)
     }
 

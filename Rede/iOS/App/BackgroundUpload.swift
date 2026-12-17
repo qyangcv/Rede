@@ -8,19 +8,17 @@ final class BackgroundUpload {
     private init() {}
 
     func begin() {
-        guard CloudSync.isActive, task == .invalid else { return }
-        let start = Date.now
+        guard SyncMonitor.shared.needsExport, task == .invalid else { return }
         task = UIApplication.shared.beginBackgroundTask(withName: "iCloud 上传") { [weak self] in
             self?.end()
         }
-        Task {
-            await SyncMonitor.shared.waitForExport(since: start, timeout: .seconds(25))
-            end()
-        }
+        guard task != .invalid else { return }
+        SyncMonitor.shared.waitForExport(timeout: 25) { [weak self] in self?.end() }
     }
 
-    private func end() {
+    func end() {
         guard task != .invalid else { return }
+        SyncMonitor.shared.cancelWait()
         UIApplication.shared.endBackgroundTask(task)
         task = .invalid
     }

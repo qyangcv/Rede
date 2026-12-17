@@ -19,7 +19,15 @@ struct RedeApp: App {
         .modelContainer(.library)
         .environment(session)
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { BackgroundUpload.shared.begin() }
+            switch phase {
+            case .active:
+                BackgroundUpload.shared.end()
+            case .background:
+                session.flush()
+                BackgroundUpload.shared.begin()
+            default:
+                break
+            }
         }
     }
 }

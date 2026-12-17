@@ -41,7 +41,7 @@ struct PageHighlightAnchor: Codable, Equatable, Identifiable {
 
 struct ProgressReport: Decodable {
     enum Source: String, Decodable {
-        case layout, jump, turn
+        case layout, jump, turn, remote
     }
 
     let source: Source
@@ -130,12 +130,16 @@ final class ChapterLengthIndexer {
 
 @MainActor
 final class ProgressStore {
-    private static let delay: Duration = .seconds(2)
+    private static let quietPeriod: Duration = .seconds(1)
+    private static let minimumInterval: Duration = .seconds(3)
+    private static let maximumDelay: Duration = .seconds(5)
     private static let log = Logger(subsystem: "Rede", category: "ReadingProgress")
 
     private let book: Book
     private let context: ModelContext
-    private var pending: ReadingPosition?
+    private(set) var pending: ReadingPosition?
+    private var nextSave: ContinuousClock.Instant?
+    private var deadline: ContinuousClock.Instant?
     private var task: Task<Void, Never>?
 
     init(book: Book, context: ModelContext) {
@@ -143,12 +147,20 @@ final class ProgressStore {
         self.context = context
     }
 
-    func record(_ position: ReadingPosition) {
-        guard position != pending else { return }
+    func record(_ position: ReadingPosition, immediately: Bool) {
+        guard immediately || pending != position || task == nil else { return }
         pending = position
+        if immediately {
+            flush()
+            return
+        }
         task?.cancel()
+        let now = ContinuousClock.now
+        let limit = deadline ?? now + Self.maximumDelay
+        deadline = limit
+        let wake = min(max(now + Self.quietPeriod, nextSave ?? now), limit)
         task = Task { [weak self] in
-            try? await Task.sleep(for: Self.delay)
+            try? await Task.sleep(until: wake, clock: .continuous)
             guard !Task.isCancelled else { return }
             self?.flush()
         }
@@ -157,13 +169,15 @@ final class ProgressStore {
     func flush() {
         task?.cancel()
         task = nil
-        guard let position = pending else { return }
-        pending = nil
-        guard book.modelContext != nil else { return }
-
-        book.position = position
+        deadline = nil
+        guard let position = pending, book.modelContext != nil else { return }
+        if book.position != position { book.position = position }
         do {
-            try context.save()
+            if context.hasChanges {
+                try context.save()
+                nextSave = .now + Self.minimumInterval
+            }
+            pending = nil
         } catch {
             Self.log.error("保存阅读进度失败：\(error.localizedDescription, privacy: .public)")
         }

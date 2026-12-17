@@ -1,9 +1,6 @@
 import Foundation
 import Observation
 import SwiftData
-#if os(iOS)
-import UIKit
-#endif
 
 @Observable
 final class ReaderSession {
@@ -29,7 +26,7 @@ final class ReaderSession {
     private var quoteHighlightTask: Task<Void, Never>?
     private var foreground = false
     private(set) var annotations: [Annotation] = []
-    private var observers: [NSObjectProtocol] = []
+    private var importObserver: NSObjectProtocol?
 
     var bookmarks: [Annotation] { annotations.filter { $0.kind == .bookmark } }
     var highlights: [Annotation] { annotations.filter { $0.kind == .highlight } }
@@ -43,25 +40,21 @@ final class ReaderSession {
     }
 
     init() {
-        let center = NotificationCenter.default
-        #if os(iOS)
-        observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.flush() }
-        })
-        #endif
-        observers.append(center.addObserver(forName: SyncMonitor.didImport, object: nil, queue: .main) { [weak self] _ in
+        importObserver = NotificationCenter.default.addObserver(
+            forName: SyncMonitor.didImport, object: nil, queue: .main
+        ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.followRemoteProgress()
                 self?.followRemoteChineseConversion()
                 self?.pushAnnotations()
             }
-        })
+        }
     }
 
     isolated deinit {
         quoteHighlightTask?.cancel()
-        for observer in observers {
-            NotificationCenter.default.removeObserver(observer)
+        if let importObserver {
+            NotificationCenter.default.removeObserver(importObserver)
         }
     }
 
@@ -79,16 +72,19 @@ final class ReaderSession {
         let turner = Settings.shared.pageTransition.makeTurner(reader: reader)
         reader.onProgress = { [weak self, weak reader] report, chapter in
             MainActor.assumeIsolated {
+                guard let self, let reader, reader === self.reader else { return }
                 let position = report.position
-                if reader?.navigated == true {
-                    store.record(position)
+                if report.source == .turn || report.source == .jump {
+                    self.shownPosition = position
+                    store.record(position, immediately: !self.foreground)
                     clock.record(position)
                 }
-                self?.turner?.pages?.prepare(position, page: report.page, chapter: chapter, source: report.source)
-                self?.position = position
-                self?.page = report.page
-                self?.chapter = chapter
-                self?.progressRevision += 1
+                let source: ProgressReport.Source = report.source == .remote ? .jump : report.source
+                self.turner?.pages?.prepare(position, page: report.page, chapter: chapter, source: source)
+                self.position = position
+                self.page = report.page
+                self.chapter = chapter
+                self.progressRevision += 1
             }
         }
         reader.onPageLayout = { [weak self] viewport, highlights in
@@ -183,11 +179,16 @@ final class ReaderSession {
 
     func setForeground(_ foreground: Bool) {
         self.foreground = foreground
+        if foreground {
+            followRemoteProgress()
+        } else {
+            store?.flush()
+        }
         clock?.setForeground(foreground)
     }
 
     private func followRemoteProgress() {
-        guard let reader, !reader.navigated, let book, book.modelContext != nil,
+        guard let reader, store?.pending == nil, let book, book.modelContext != nil,
               let position = book.position, position != shownPosition else { return }
         shownPosition = position
         reader.restore(position)

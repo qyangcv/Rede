@@ -1,6 +1,7 @@
 import Foundation
 import CloudKit
 import CoreData
+import SwiftData
 import Observation
 import os
 
@@ -22,8 +23,9 @@ final class SyncMonitor {
     private var accountAvailable: Bool?
     private var running: [UUID: NSPersistentCloudKitContainer.EventType] = [:]
     private var failures: [NSPersistentCloudKitContainer.EventType: String] = [:]
-    private var lastExportStarted: Date?
-    private var lastExportFinished: Date?
+    private var pendingSave: Date?
+    @ObservationIgnored private var exportTimer: Timer?
+    @ObservationIgnored private var exportCompletion: (() -> Void)?
 
     private init() {}
 
@@ -33,7 +35,7 @@ final class SyncMonitor {
         guard CloudSync.isActive else { return .off }
         if accountAvailable == false { return .noAccount }
         if let failure = failures.values.first { return .failed(failure) }
-        return running.isEmpty && lastSynced != nil ? .synced : .syncing
+        return pendingSave == nil && running.isEmpty && lastSynced != nil ? .synced : .syncing
     }
 
     var hasProblem: Bool {
@@ -56,6 +58,13 @@ final class SyncMonitor {
     func start() {
         guard CloudSync.isActive else { return }
         let center = NotificationCenter.default
+        center.addObserver(forName: ModelContext.didSave, object: nil, queue: .main) { notification in
+            guard let context = notification.object as? ModelContext else { return }
+            let id = ObjectIdentifier(context)
+            MainActor.assumeIsolated {
+                if id == ObjectIdentifier(ModelContainer.library.mainContext) { self.pendingSave = .now }
+            }
+        }
         center.addObserver(forName: NSPersistentCloudKitContainer.eventChangedNotification,
                            object: nil, queue: .main) { notification in
             guard let event = notification.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
@@ -68,43 +77,60 @@ final class SyncMonitor {
         refreshAccount()
     }
 
-    func waitForExport(since start: Date, timeout: Duration) async {
-        guard CloudSync.isActive else { return }
-        let clock = ContinuousClock()
-        let deadline = clock.now + timeout
-        let grace = clock.now + .seconds(3)
-        while clock.now < deadline {
-            if let finished = lastExportFinished, finished >= start { return }
-            if (lastExportStarted ?? .distantPast) < start, clock.now > grace { return }
-            try? await Task.sleep(for: .milliseconds(200))
+    var needsExport: Bool {
+        accountAvailable != false && (pendingSave != nil || running.values.contains(.export))
+    }
+
+    func waitForExport(timeout: TimeInterval, completion: @escaping () -> Void) {
+        exportTimer?.invalidate()
+        exportCompletion = completion
+        let timer = Timer(timeInterval: timeout, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.finishWaiting() }
         }
+        exportTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    func cancelWait() {
+        exportTimer?.invalidate()
+        exportTimer = nil
+        exportCompletion = nil
+    }
+
+    private func finishWaiting() {
+        let completion = exportCompletion
+        cancelWait()
+        completion?()
     }
 
     private func refreshAccount() {
         Task {
             guard let status = try? await CKContainer(identifier: CloudSync.container).accountStatus() else { return }
             accountAvailable = status == .available
+            if !needsExport { finishWaiting() }
         }
     }
 
     private func receive(_ event: NSPersistentCloudKitContainer.Event) {
         guard let end = event.endDate else {
             running[event.identifier] = event.type
-            if event.type == .export { lastExportStarted = event.startDate }
             return
         }
         running[event.identifier] = nil
-        if event.type == .export { lastExportFinished = event.startDate }
 
         if event.succeeded {
             Self.log.info("\(event.description, privacy: .public)")
             failures[event.type] = nil
+            if event.type == .export, let pendingSave, event.startDate >= pendingSave {
+                self.pendingSave = nil
+            }
             if event.type != .setup { lastSynced = end }
             if event.type == .import { NotificationCenter.default.post(name: Self.didImport, object: nil) }
         } else {
             Self.log.error("\(event.description, privacy: .public) error=\(String(describing: event.error), privacy: .public)")
             failures[event.type] = event.error.map(Self.describe) ?? "同步失败"
         }
+        if event.type == .export, !event.succeeded || !needsExport { finishWaiting() }
     }
 
     nonisolated private static func describe(_ error: Error) -> String {

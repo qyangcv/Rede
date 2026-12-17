@@ -92,13 +92,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let start = Date.now
         readers.saveOpenBooks()
         readers.flushAll()
-        guard CloudSync.isActive else { return .terminateNow }
+        guard SyncMonitor.shared.needsExport else { return .terminateNow }
         for window in sender.windows { window.orderOut(nil) }
-        Task {
-            await SyncMonitor.shared.waitForExport(since: start, timeout: .seconds(10))
+        SyncMonitor.shared.waitForExport(timeout: 10) {
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
