@@ -48,6 +48,13 @@ final class ReaderWebView: WKWebView {
         onContextMenu?(menu)
     }
 
+    nonisolated override func responds(to selector: Selector!) -> Bool {
+        if selector == #selector(getter: NSTextInputClient.unionRectInVisibleSelectedRange) {
+            return false
+        }
+        return super.responds(to: selector)
+    }
+
     override func validRequestor(forSendType sendType: NSPasteboard.PasteboardType?,
                                  returnType: NSPasteboard.PasteboardType?) -> Any? {
         nil
