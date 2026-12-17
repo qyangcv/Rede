@@ -88,6 +88,10 @@ Rede 的云同步功能不会收集您的任何信息，包括：
 - [x] 支持繁体中文转简体中文（2026.12.01），[查看效果图](.asserts/t2s.png)。
 - [x] 支持 AZW3 / MOBI / TXT 格式（2026.11.28）
 
+## 反馈与建议
+
+Rede 在持续开发和完善中，如果您在使用过程中遇到问题，或是有任何想法和建议，欢迎通过 [GitHub Issues](https://github.com/qyangcv/Rede/issues) 反馈。
+
 ## 致谢
 
 - [ReadiumCSS](https://github.com/readium/css)
