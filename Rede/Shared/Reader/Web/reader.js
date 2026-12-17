@@ -588,7 +588,7 @@ function spreadAt(offset) {
     for (let i = Math.max(offset - start, 0); i < length; i++) {
       range.setStart(node, i);
       range.setEnd(node, i + 1);
-      const rect = range.getClientRects()[0];
+      const rect = Array.from(range.getClientRects()).find(hasArea);
       if (rect) return spreadOfRect(rect);
     }
   }
