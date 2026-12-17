@@ -29,6 +29,8 @@ function clearJustification(targetDoc = doc) {
     } else if (item.type === "wbr") {
       if (item.el.parentNode) parents.add(item.el.parentNode);
       item.el.remove();
+    } else if (item.type === "label") {
+      item.el.style.removeProperty("--rede-label-top");
     } else if (item.type === "style") {
       const { el, position, top } = item;
       if (position) el.style.position = position;
@@ -353,6 +355,7 @@ function applyJustification(chapterDoc = doc) {
 
   const textEditsByNode = new Map();
   const elementEdits = [];
+  const labels = new Map();
   const justifiedCols = new Set();
 
   for (let col = 0; col < colCount; col++) {
@@ -383,6 +386,12 @@ function applyJustification(chapterDoc = doc) {
       const deltaY = i * adjustment;
       for (const run of lines[i].runs) {
         if (run.type === "text") {
+          if (fitted.length && run.start === 0) {
+            const label = run.node.parentElement.closest("[data-rede-label]");
+            if (label && !labels.has(label) && label.getClientRects()[0]?.top >= lines[i].top - baseLineHeight / 2) {
+              labels.set(label, deltaY);
+            }
+          }
           let list = textEditsByNode.get(run.node);
           if (!list) {
             list = [];
@@ -401,6 +410,10 @@ function applyJustification(chapterDoc = doc) {
   const beforeScrollWidth = chapterDoc.scrollingElement.scrollWidth;
   const adjustments = [];
   const createdWrappers = [];
+  for (const [el, deltaY] of labels) {
+    el.style.setProperty("--rede-label-top", `${deltaY / scale}px`);
+    adjustments.push({ type: "label", el });
+  }
 
   for (const { el, deltaY, col } of elementEdits) {
     adjustments.push({

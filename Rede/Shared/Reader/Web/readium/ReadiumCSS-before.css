@@ -488,7 +488,7 @@ a, a span, span a, h1, h2, h3, h4, h5, h6{
 }
 
 div{
-  max-width:var(--RS__maxMediaWidth);
+  max-width:-webkit-fill-available;
 }
 
 img, svg|svg, video{

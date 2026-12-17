@@ -9,6 +9,7 @@ const XHTML_NS = "http://www.w3.org/1999/xhtml";
 const READIUM_BASE = "rede://app/";
 const ASSET_TIMEOUT_MS = 5000;
 const MIN_COLUMN_EM = 20
+const MIN_LIST_TEXT_EM = 8;
 const COLUMN_GAP_RATIO = 0.05;
 const COLUMN_GAP_MIN_EM = 3;
 
@@ -361,6 +362,29 @@ async function prepare(doc, token) {
     @layer rede {
       body {
         text-align: justify;
+        overflow-wrap: break-word;
+      }
+      [data-rede-fit-table] {
+        width: 100% !important;
+        table-layout: fixed !important;
+        overflow-wrap: anywhere !important;
+      }
+      [data-rede-fit-table] :is(td, th) { width: auto !important; }
+      [data-rede-indent] { text-indent: var(--rede-indent) !important; }
+      [data-rede-list] { padding-inline-start: var(--rede-inset) !important; }
+      [data-rede-number] { list-style-type: none !important; }
+      [data-rede-label]::before {
+        content: counter(list-item) ".\\00a0";
+        display: inline-block;
+        position: relative;
+        top: var(--rede-label-top, 0px);
+        text-indent: 0;
+        text-align: end;
+        white-space: nowrap;
+      }
+      [data-rede-label="hanging"]::before {
+        width: var(--rede-label-width);
+        margin-inline-start: calc(-1 * var(--rede-label-width));
       }
       a:link:active { color: LinkText; }
       a:visited:active { color: VisitedText; }
@@ -385,6 +409,8 @@ async function prepare(doc, token) {
     if (event.target.localName === "link" || doc.body.contains(event.target)) reflow();
   }, true);
   liftBodyBackground(doc);
+  fitTargets = doc.querySelectorAll("ol, table, :is(p, div) > img:first-child");
+  fitChapter();
 }
 
 // 按 CSS 规范，根元素没有背景时 body 背景提升到画布、按根元素盒子（即一屏）定位，body 自身不再绘制。
@@ -491,6 +517,7 @@ function mediaLimits() {
 // 把用户设置和版面变量写到外壳页和章节文档的 :root；
 // 章节只认 --USER__* / --RS__* / --rede-media-* / --reader-highlight / --reader-note，外壳页只认 --reader-bg，互不干扰
 function applyStyle() {
+  clearFit();
   chapterFontSize = null;
   paper.configure(state.style["--reader-paper"]);
   for (const [name, value] of Object.entries(state.style)) {
@@ -507,6 +534,87 @@ function applyStyle() {
   for (const root of [document.documentElement, doc?.documentElement]) {
     if (!root) continue;
     for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
+  }
+}
+
+let fitted = [];
+let fitTargets = [];
+
+function clearFit() {
+  for (const [el, name, variable] of fitted) {
+    el.removeAttribute(name);
+    if (variable) el.style.removeProperty(variable);
+  }
+  fitted = [];
+}
+
+function fitChapter() {
+  if (!fitTargets.length) return;
+  const scale = fontScale();
+  const view = doc.defaultView;
+  const width = (stride() / state.columns - columnGapPx(state.columns)) / scale;
+  const changes = [];
+  const fit = (el, key, value = "", variable, px) => {
+    changes.push([el, "data-rede-" + key, variable, value, px]);
+  };
+  for (const el of fitTargets) {
+    if (el.localName === "ol") {
+      fitList(el, width, fit);
+    } else if (el.localName === "table") {
+      if (el.offsetWidth > width + 0.5) fit(el, "fit-table");
+    } else {
+      const p = el.parentElement;
+      if (el.previousSibling?.textContent.trim()) continue;
+      const space = Math.max(0, p.clientWidth - el.offsetWidth);
+      if (parseFloat(view.getComputedStyle(p).textIndent) > space + 0.5) {
+        fit(p, "indent", "", "--rede-indent", space);
+      }
+    }
+  }
+  for (const [el, name, variable, value, px] of changes) {
+    fitted.push([el, name, variable]);
+    el.setAttribute(name, value);
+    if (variable) el.style.setProperty(variable, px + "px");
+  }
+}
+
+function fitList(list, width, fit) {
+  const style = el => doc.defaultView.getComputedStyle(el);
+  const items = Array.from(list.children).filter(el => el.localName === "li");
+  if (!items.length || style(list).direction !== "ltr") return;
+  const step = list.reversed ? -1 : 1;
+  let number = list.reversed && !list.hasAttribute("start") ? items.length : list.start;
+  const inset = parseFloat(style(list).paddingLeft);
+  const labels = [];
+  let needed = 0;
+  let context;
+  for (const item of items) {
+    if (item.hasAttribute("value")) number = item.value;
+    const cs = style(item);
+    const first = item.firstElementChild;
+    const block = first && (item.firstChild === first || !item.firstChild.textContent.trim()) && style(first).display === "block";
+    const host = block ? first : item;
+    const extra = block ? parseFloat(style(first).marginLeft) : 0;
+    const indent = parseFloat(style(host).textIndent);
+    if (cs.listStyleType === "none" && indent < -inset - extra) {
+      fit(host, "indent", "", "--rede-indent", -inset - extra);
+    }
+    if (cs.listStyleType === "decimal" && cs.listStylePosition === "outside" && cs.listStyleImage === "none") {
+      context ??= doc.createElementNS(XHTML_NS, "canvas").getContext("2d");
+      const font = style(host);
+      context.font = font.fontWeight + " " + font.fontSize + " " + font.fontFamily;
+      needed = Math.max(needed, context.measureText(number + ". ").width);
+      labels.push([item, host, extra]);
+    }
+    number += step;
+  }
+  if (needed <= inset || !labels.length) return;
+  const compact = width - needed < MIN_LIST_TEXT_EM * parseFloat(style(list).fontSize);
+  const padding = compact ? 0 : labels.reduce((pad, [, , extra]) => Math.max(pad, needed - extra), inset);
+  fit(list, "list", "", "--rede-inset", padding);
+  for (const [item, host] of labels) {
+    fit(item, "number");
+    fit(host, "label", compact ? "inline" : "hanging", "--rede-label-width", needed);
   }
 }
 
@@ -744,6 +852,7 @@ function layoutAtAnchor(savedSelection) {
     pendingReflow = task;
     return task;
   }
+  fitChapter();
   measure();
   const spread = spreadAt(toDisplay(state.offset, "start"));
   scrollToSpread(spread >= 0 ? spread : state.spread);
