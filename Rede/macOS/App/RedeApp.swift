@@ -75,6 +75,11 @@ struct RedeApp: App {
             CommandGroup(before: .windowList) {
                 OpenLibraryCommand()
             }
+            CommandGroup(replacing: .help) {
+                Button("提交反馈") {
+                    NSWorkspace.shared.open(URL(string: "https://github.com/qyangcv/Rede/issues")!)
+                }
+            }
         }
 
         WindowGroup("阅读", id: Self.readerWindowID, for: UUID.self) { $windowID in

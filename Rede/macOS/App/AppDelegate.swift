@@ -2,8 +2,17 @@ import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     let readers = ReaderWindowStore()
+    private let searchMenu = NSMenu()
+    private var helpMenuObservation: NSKeyValueObservation?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        helpMenuObservation = NSApp.observe(\.helpMenu, options: [.initial]) { [weak self] app, _ in
+            MainActor.assumeIsolated {
+                guard let self, app.helpMenu !== self.searchMenu else { return }
+                app.helpMenu = self.searchMenu
+            }
+        }
+
         guard let menu = NSApp.mainMenu else { return }
 
         updateMenuTitles(in: menu)
