@@ -96,6 +96,11 @@ private struct AnnotationRow: View {
                             Text(progress.formatted(.percent.precision(.fractionLength(0))))
                         }
                         Text(annotation.created.formatted(date: .abbreviated, time: .omitted))
+                        Text(annotation.created, format: .verbatim(
+                            "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)",
+                            timeZone: .autoupdatingCurrent,
+                            calendar: .autoupdatingCurrent
+                        ))
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
