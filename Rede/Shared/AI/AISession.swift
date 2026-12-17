@@ -51,6 +51,7 @@ final class AISession {
         currentConversation == nil && draft.preview.isEmpty
     }
 
+    private var awaitingFirstConversation = false
     private var drafts: [String: Draft] = [:]
     private var bookID: String?
     private var store: AIStore?
@@ -103,12 +104,13 @@ final class AISession {
             } else {
                 open(latest.first)
             }
-        } else if isFreshConversation, let first = latest.first {
+        } else if awaitingFirstConversation, isFreshConversation, let first = latest.first {
             open(first)
         }
     }
 
     private func open(_ conversation: AIConversation?, unsent: Draft? = nil) {
+        awaitingFirstConversation = conversation == nil && unsent == nil
         currentConversation = conversation
         if let conversation {
             draft = drafts[conversation.id] ?? Draft()
@@ -140,7 +142,7 @@ final class AISession {
 
     func startNewConversation() {
         preserveUnsentDraft()
-        open(nil)
+        open(nil, unsent: Draft())
     }
 
     func deleteConversation(_ conversation: AIConversation) {
@@ -216,6 +218,7 @@ final class AISession {
                 anchorChapter: quote?.chapter ?? snapshot.currentChapter,
                 anchorOffset: quote?.start ?? snapshot.currentOffset
             )
+            awaitingFirstConversation = false
             currentConversation = conversation
             drafts[conversation.id] = draft
         }
