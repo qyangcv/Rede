@@ -145,6 +145,8 @@ struct ReaderWebViewContainer: NSViewRepresentable {
 
 struct PageRendererHost: NSViewRepresentable {
     let pages: PageRenderer
+    let resizing: Bool
+    let viewportWidth: Double?
 
     func makeNSView(context: Context) -> NSView {
         let host = NSView()
@@ -157,7 +159,16 @@ struct PageRendererHost: NSViewRepresentable {
         return host
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) {}
+    func updateNSView(_ nsView: NSView, context: Context) {
+        guard pages.isSuspended != resizing else { return }
+        if !resizing, let viewportWidth, abs(viewportWidth - Double(nsView.bounds.width)) >= 1 { return }
+        for reader in pages.readers.values {
+            let webView = reader.webView
+            webView.autoresizingMask = resizing ? [] : [.width, .height]
+            if !resizing { webView.frame = nsView.bounds }
+        }
+        pages.isSuspended = resizing
+    }
 }
 
 extension Reader {

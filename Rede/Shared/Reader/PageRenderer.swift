@@ -28,6 +28,14 @@ final class PageRenderer {
     private let followsMain: Bool
     private var ready: Set<PageDirection> = []
     private var generation = 0
+    private var deferredPreparation: (ReadingPosition, PageInfo, TOCItem?, ProgressReport.Source)?
+    var isSuspended = false {
+        didSet {
+            guard !isSuspended, let (position, page, chapter, source) = deferredPreparation else { return }
+            deferredPreparation = nil
+            prepare(position, page: page, chapter: chapter, source: source)
+        }
+    }
 
     var anchor: RenderedPage? {
         window.indices.contains(center) ? window[center] : nil
@@ -71,6 +79,7 @@ final class PageRenderer {
 
     func invalidate() {
         generation += 1
+        deferredPreparation = nil
         window = []
         center = 0
         onReset?()
@@ -78,6 +87,10 @@ final class PageRenderer {
 
     func prepare(_ position: ReadingPosition, page: PageInfo, chapter: TOCItem?, source: ProgressReport.Source) {
         if !followsMain && source == .turn { return }
+        if isSuspended {
+            deferredPreparation = (position, page, chapter, source)
+            return
+        }
         if let index = index(of: position), window[index].page == page {
             if source == .jump { onReset?() }
             guard index != center, followsMain || source == .jump else { return }

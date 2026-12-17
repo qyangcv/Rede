@@ -40,6 +40,7 @@ private struct ReaderWindowContent: View {
     @Environment(ReaderSession.self) private var session
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable private var settings = Settings.shared
     @State private var editingNote: EditingNote?
     #if DEBUG
@@ -52,7 +53,8 @@ private struct ReaderWindowContent: View {
     @State private var surfaceSize: CGSize = .zero
     @State private var drawer: Drawer?
     @State private var showAIPanel: Bool
-    @State private var aiPanelMounted: Bool
+    @State private var outgoingPage: NSImage?
+    @State private var resizingAI = false
     @State private var aiPanelWidth: CGFloat
     @State private var containerWidth: CGFloat = 0
     @State private var search = ReaderSearch()
@@ -65,7 +67,6 @@ private struct ReaderWindowContent: View {
         self.screenWidth = screenWidth
         let initialOpen = Settings.shared.aiEnabled && Settings.shared.aiPanelOpen
         _showAIPanel = State(initialValue: initialOpen)
-        _aiPanelMounted = State(initialValue: initialOpen)
         _aiPanelWidth = State(initialValue: CGFloat(Settings.shared.aiPanelWidth))
     }
 
@@ -79,89 +80,113 @@ private struct ReaderWindowContent: View {
         min(max(aiPanelWidth, 300), effectiveAIPanelMaxWidth)
     }
 
+    private var panelInset: CGFloat {
+        showAIPanel ? effectiveAIPanelWidth + 2 : 0
+    }
+
+    private var panelVisible: Bool {
+        outgoingPage == nil ? showAIPanel : !showAIPanel
+    }
+
+    private var panelAnimation: Animation? {
+        reduceMotion ? nil : .easeInOut(duration: 0.24)
+    }
+
     var body: some View {
-        HStack(spacing: 0) {
-            readerPane
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            Color.clear
-                .frame(width: showAIPanel ? effectiveAIPanelWidth + 2 : 0)
-                .frame(maxHeight: .infinity)
-                .overlay(alignment: .leading) {
-                    if aiPanelMounted {
-                        HStack(spacing: 0) {
-                            SplitDivider(width: $aiPanelWidth, minWidth: 300, maxWidth: effectiveAIPanelMaxWidth) { committed in
-                                settings.aiPanelWidth = Double(committed)
-                            }
-                            .zIndex(2)
-
-                            AIPanel(ai: ai, onSend: { text in
-                                guard let snapshot = session.aiBookSnapshot() else { return }
-                                ai.send(text, snapshot: snapshot)
-                            }, onJumpToQuote: { quote in
-                                session.jump(to: quote)
-                            })
-                            .frame(width: effectiveAIPanelWidth)
-                            .frame(maxHeight: .infinity)
-                            .background {
-                                settings.readerStyle.background.swatch(for: colorScheme)
-                                    .ignoresSafeArea(edges: .top)
-                            }
-                            .zIndex(1)
-                        }
-                        .frame(width: effectiveAIPanelWidth + 2)
-                        .frame(maxHeight: .infinity)
-                        .allowsHitTesting(showAIPanel)
+        readerPane
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.trailing, panelInset)
+            .overlay(alignment: .trailing) { aiPanelOverlay }
+            .background {
+                settings.readerStyle.background.swatch(for: colorScheme)
+                    .ignoresSafeArea()
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                containerWidth = $0
+                outgoingPage = nil
+            }
+            .onChange(of: session.pageViewport?.width) { _, width in
+                guard outgoingPage != nil, let width,
+                      abs(CGFloat(width) - reader.webView.bounds.width) < 1 else { return }
+                outgoingPage = nil
+            }
+            .toolbar { readerToolbar }
+            .onAppear(perform: attachReaderCallbacks)
+            .modifier(NoteObservers(
+                editingNote: $editingNote,
+                hoveredMarginNoteID: $hoveredMarginNoteID,
+                marginNoteRects: $marginNoteRects,
+                marginUnavailable: marginLayout == nil,
+                blockedByOverlay: drawer != nil || session.publicationNote != nil,
+                drawerOpen: drawer != nil,
+                aiOpen: showAIPanel,
+                position: session.position,
+                onActiveHighlightChange: { reader.setActiveHighlight($0) },
+                onCommit: commitEditingNote,
+                onRefocus: { reader.focus() }
+            ))
+            #if DEBUG
+            .onChange(of: showPaletteTuner) { _, shown in
+                if !shown { reader.focus() }
+            }
+            #endif
+            .onChange(of: session.chineseConversion) { _, conversion in
+                reader.clearSearchHit()
+                search.setConversion(conversion, reader: reader)
+            }
+            .onChange(of: settings.aiEnabled) { _, enabled in
+                if !enabled {
+                    ai.cancelAll()
+                    if showAIPanel {
+                        closeAI(persist: false)
                     }
                 }
-                .zIndex(1)
-        }
-        .background {
-            settings.readerStyle.background.swatch(for: colorScheme)
-                .ignoresSafeArea()
-        }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
-        .toolbar { readerToolbar }
-        .onAppear(perform: attachReaderCallbacks)
-        .modifier(NoteObservers(
-            editingNote: $editingNote,
-            hoveredMarginNoteID: $hoveredMarginNoteID,
-            marginNoteRects: $marginNoteRects,
-            marginUnavailable: marginLayout == nil,
-            blockedByOverlay: drawer != nil || session.publicationNote != nil,
-            drawerOpen: drawer != nil,
-            aiOpen: showAIPanel,
-            position: session.position,
-            onActiveHighlightChange: { reader.setActiveHighlight($0) },
-            onCommit: commitEditingNote,
-            onRefocus: { reader.focus() }
-        ))
-        #if DEBUG
-        .onChange(of: showPaletteTuner) { _, shown in
-            if !shown { reader.focus() }
-        }
-        #endif
-        .onChange(of: session.chineseConversion) { _, conversion in
-            reader.clearSearchHit()
-            search.setConversion(conversion, reader: reader)
-        }
-        .onChange(of: settings.aiEnabled) { _, enabled in
-            if !enabled {
-                ai.cancelAll()
-                if showAIPanel {
-                    closeAI(persist: false)
+            }
+            .onChange(of: showAIPanel) { _, presented in
+                if !presented {
+                    reader.focus()
                 }
             }
-        }
-        .onChange(of: showAIPanel) { _, presented in
-            if !presented {
-                reader.focus()
+            .navigationTitle(title ?? session.book.map { session.displayText($0.name) } ?? "阅读")
+            .toolbar(removing: settings.readerTitle == .hidden ? .title : nil)
+            .onDisappear(perform: detachReaderCallbacks)
+            .focusedSceneValue(\.readerMenuContext, menuContext)
+    }
+
+    private var aiPanelOverlay: some View {
+        ZStack {
+            if panelVisible {
+                aiPanel.transition(.move(edge: .trailing))
             }
         }
-        .navigationTitle(title ?? session.book.map { session.displayText($0.name) } ?? "阅读")
-        .toolbar(removing: settings.readerTitle == .hidden ? .title : nil)
-        .onDisappear(perform: detachReaderCallbacks)
-        .focusedSceneValue(\.readerMenuContext, menuContext)
+        .frame(width: effectiveAIPanelWidth + 2)
+        .frame(maxHeight: .infinity)
+        .allowsHitTesting(showAIPanel && panelVisible)
+        .animation(panelAnimation, value: panelVisible)
+    }
+
+    private var aiPanel: some View {
+        HStack(spacing: 0) {
+            SplitDivider(width: $aiPanelWidth, isDragging: $resizingAI,
+                         minWidth: 300, maxWidth: effectiveAIPanelMaxWidth) { committed in
+                settings.aiPanelWidth = Double(committed)
+            }
+            .zIndex(2)
+
+            AIPanel(ai: ai, onSend: { text in
+                guard let snapshot = session.aiBookSnapshot() else { return }
+                ai.send(text, snapshot: snapshot)
+            }, onJumpToQuote: { quote in
+                session.jump(to: quote)
+            })
+            .frame(width: effectiveAIPanelWidth)
+            .frame(maxHeight: .infinity)
+            .background {
+                settings.readerStyle.background.swatch(for: colorScheme)
+                    .ignoresSafeArea(edges: .top)
+            }
+            .zIndex(1)
+        }
     }
 
     private var readerPane: some View {
@@ -243,6 +268,23 @@ private struct ReaderWindowContent: View {
             #endif
     }
 
+    private var pageTransitionOverlay: some View {
+        ZStack(alignment: .leading) {
+            if let outgoingPage {
+                Image(nsImage: outgoingPage)
+                    .fixedSize()
+                    .frame(width: containerWidth, alignment: .leading)
+                    .background(settings.readerStyle.background.swatch(for: colorScheme))
+                    .compositingGroup()
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+            }
+        }
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .animation(.easeInOut(duration: 0.14).delay(0.05), value: outgoingPage != nil)
+    }
+
     private var readerSurface: some View {
         ReaderView(reader: reader, pages: turner.pages)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { surfaceSize = $0 }
@@ -252,7 +294,7 @@ private struct ReaderWindowContent: View {
             }
             .background {
                 if let pages = turner.pages {
-                    PageRendererHost(pages: pages)
+                    PageRendererHost(pages: pages, resizing: resizingAI, viewportWidth: session.pageViewport?.width)
                         .ignoresSafeArea()
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
@@ -265,6 +307,7 @@ private struct ReaderWindowContent: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
+            .overlay(alignment: .leading) { pageTransitionOverlay }
             .overlay(alignment: .bottom) {
                 if let page = session.page {
                     ReaderProgressBar(
@@ -315,6 +358,8 @@ private struct ReaderWindowContent: View {
                     AIToggleButton(isActive: showAIPanel, action: toggleAI)
                         .padding(.trailing, 8)
                         .padding(.bottom, ReaderLayout.pageNumberBottom - 6)
+                        .offset(x: panelInset - (panelVisible ? effectiveAIPanelWidth + 2 : 0))
+                        .animation(panelAnimation, value: panelVisible)
                 }
             }
             .overlay {
@@ -721,23 +766,26 @@ private struct ReaderWindowContent: View {
             ai.attachQuote(quote)
         }
         settings.aiPanelOpen = true
-        aiPanelMounted = true
-        withAnimation(.snappy(duration: 0.26, extraBounce: 0)) {
-            showAIPanel = true
-        }
+        setAIPanelPresented(true)
     }
 
     private func closeAI(persist: Bool = true) {
         if persist {
             settings.aiPanelOpen = false
         }
-        withAnimation(.snappy(duration: 0.24, extraBounce: 0)) {
-            showAIPanel = false
-        } completion: {
-            if !showAIPanel {
-                aiPanelMounted = false
-            }
+        resizingAI = false
+        setAIPanelPresented(false)
+    }
+
+    private func setAIPanelPresented(_ presented: Bool) {
+        guard showAIPanel != presented else { return }
+        if !reduceMotion, outgoingPage == nil, let page = turner.pages?.anchor,
+           page.position == reader.position, page.image.size == reader.webView.bounds.size {
+            outgoingPage = page.image
+        } else {
+            outgoingPage = nil
         }
+        showAIPanel = presented
     }
 
     private func closeDrawer() {
@@ -1157,11 +1205,11 @@ private struct AIToggleButton: View {
 
 private struct SplitDivider: View {
     @Binding var width: CGFloat
+    @Binding var isDragging: Bool
     let minWidth: CGFloat
     let maxWidth: CGFloat
     var onCommit: ((CGFloat) -> Void)? = nil
 
-    @State private var isDragging = false
     @State private var hovering = false
 
     private var isHighlighted: Bool { hovering || isDragging }
@@ -1196,7 +1244,7 @@ private struct SplitDivider: View {
                 SplitResizeHandle(
                     currentWidth: { width },
                     onResize: { proposed in
-                        width = min(max(proposed, minWidth), maxWidth)
+                        width = min(max(proposed.rounded(), minWidth), maxWidth)
                     },
                     onHoverChange: { inside in
                         hovering = inside
