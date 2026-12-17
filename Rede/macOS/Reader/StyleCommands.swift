@@ -30,6 +30,15 @@ struct ReaderStyleCommands: View {
             .labelsHidden()
         }
         .disabled(context == nil)
+        Menu("材质") {
+            Picker("材质", selection: $settings.readerStyle.paper) {
+                Text("纯色").tag(false)
+                Text("纸张").tag(true)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        }
+        .disabled(context == nil)
 
         Divider()
 
