@@ -161,6 +161,7 @@ final class Reader: NSObject,  WKNavigationDelegate {
     var onPublicationNote: ((PublicationNote?) -> Void)?
     var onLink: ((Int, String?) -> Void)?
     var onGesture: ((ReaderGesture) -> Void)?
+    var onJump: ((Task<Void, Never>) -> Void)?
     var onTurn: (() -> Void)?
     var onAnnotationAction: ((AnnotationAction) -> Void)?
     var onCopyHighlight: ((String) -> Void)?
@@ -290,23 +291,26 @@ final class Reader: NSObject,  WKNavigationDelegate {
 
     func jump(chapter: Int, anchor: String?) {
         navigated = true
-        Task {
+        let jump = Task {
             await bridge.jump(chapter: chapter, anchor: anchor)
             focus()
         }
+        onJump?(jump)
     }
 
     func go(to position: ReadingPosition) {
         navigated = true
-        Task {
+        let jump = Task {
             await bridge.restore(position, source: .jump)
             focus()
         }
+        onJump?(jump)
     }
 
     func showSearchHit(chapter: Int, start: Int, end: Int) {
         navigated = true
-        Task { await bridge.showSearchHit(chapter: chapter, start: start, end: end) }
+        let jump = Task { await bridge.showSearchHit(chapter: chapter, start: start, end: end) }
+        onJump?(jump)
         focus()
     }
 
@@ -343,7 +347,8 @@ final class Reader: NSObject,  WKNavigationDelegate {
     }
 
     func restore(_ position: ReadingPosition) {
-        Task { await bridge.restore(position, source: .jump) }
+        let jump = Task { await bridge.restore(position, source: .jump) }
+        onJump?(jump)
     }
 
     fileprivate func receive(_ report: ProgressReport) {

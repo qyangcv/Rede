@@ -30,6 +30,10 @@ final class SwipePageTurner: PageTurner {
             guard let self, self.navigation == nil else { return }
             self.slide = nil
         }
+        reader.onJump = { [weak self] jump in
+            self?.cancelNavigation()
+            self?.navigate(after: jump)
+        }
         reader.webView.swipeTurner = self
     }
 
@@ -76,16 +80,25 @@ final class SwipePageTurner: PageTurner {
     }
 
     func detach() {
+        cancelNavigation()
+        if reader.webView.swipeTurner === self {
+            reader.webView.swipeTurner = nil
+            reader.onJump = nil
+        }
+    }
+
+    private func cancelNavigation() {
         navigation?.cancel()
         navigation = nil
         queuedTurns.removeAll()
         slide = nil
-        if reader.webView.swipeTurner === self { reader.webView.swipeTurner = nil }
     }
 
-    private func navigate(to position: ReadingPosition? = nil) {
+    private func navigate(to position: ReadingPosition? = nil, after jump: Task<Void, Never>? = nil) {
         let reader = reader
         navigation = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            if let jump { await jump.value }
             if let position { await reader.show(position) }
             guard !Task.isCancelled else { return }
             self?.slide = nil
