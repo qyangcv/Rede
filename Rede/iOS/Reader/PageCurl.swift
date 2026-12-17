@@ -254,22 +254,15 @@ private struct PageView: View {
         ZStack {
             Image(uiImage: page.image)
                 .resizable()
-                .scaleEffect(x: isBack ? -1 : 1)
                 .ignoresSafeArea()
+            PageDecor(chapter: page.chapter, page: page.page)
+        }
+        .scaleEffect(x: isBack ? -1 : 1)
+        .overlay {
             if isBack {
-                PageBookmark(page: page.page)
-                    .scaleEffect(x: -1, y: 1)
-                let style = Settings.shared.readerStyle
-                let base = style.background.swatch(for: colorScheme)
-                if style.paper {
-                    base.mix(with: colorScheme == .dark ? .white : .black, by: 0.09)
-                        .blendMode(colorScheme == .dark ? .darken : .lighten)
-                        .ignoresSafeArea()
-                } else {
-                    base.opacity(0.85).ignoresSafeArea()
-                }
-            } else {
-                PageDecor(chapter: page.chapter, page: page.page)
+                Settings.shared.readerStyle.background.swatch(for: colorScheme)
+                    .opacity(0.60)
+                    .ignoresSafeArea()
             }
         }
     }
