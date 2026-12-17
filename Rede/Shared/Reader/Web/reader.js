@@ -47,6 +47,7 @@ const state = {
 
 let doc = null;  // 当前章节文档
 let pad = null;  // 当前章节的补白列，见 measure()
+let pendingReflow = null;
 let offsetMap = createOffsetMap();
 let canonicalEntries = null;
 let selectionBounds = null;  // 当前屏的 DOM Range，有选区时才计算
@@ -101,8 +102,8 @@ const reader = {
   setAnnotations(list) {
     state.annotations = list;
     if (!doc || frame.classList.contains("loading")) return;
-    marks.sync();
-    report();
+    marks.sync(!pendingReflow);
+    if (!pendingReflow) report();
   },
 
   // 取出章节里的选区并清除：返回 {chapter, start, end, text}（原文坐标与原文文本）；没有选区或选区不含任何单位时返回 null
@@ -171,18 +172,21 @@ const reader = {
         document.documentElement.style.setProperty(key, vars[key]);
         doc?.documentElement.style.setProperty(key, vars[key]);
       }
-      if (doc && !frame.classList.contains("loading")) {
+      if (doc && !pendingReflow && !frame.classList.contains("loading")) {
         if (changed.includes("--reader-paper")) paper.render();
         report();
       }
       return;
     }
-    reflow();
+    return reflow();
   },
 };
 
 // 翻一页，到章首章尾时载入相邻章节；返回是否落位
 async function turn(delta, silent = false) {
+  const token = state.navId;
+  if (pendingReflow) await pendingReflow;
+  if (token !== state.navId || frame.classList.contains("loading")) return false;
   reader.clearSearchHit();
   const spread = state.spread + delta;
   if (spread >= 0 && spread < state.spreadCount) {
@@ -202,6 +206,7 @@ async function goto(chapter, at, searchHit = null, silent = false, forceReload =
 
   if (chapter !== state.chapterId || state.loadedConversion !== state.conversion
       || forceReload || frame.classList.contains("loading")) {
+    pendingReflow = null;
     frame.classList.add("loading");
     clearJustification();
     marks.clear();
@@ -215,6 +220,9 @@ async function goto(chapter, at, searchHit = null, silent = false, forceReload =
     state.loadedConversion = state.conversion;
     state.total = contentLength(doc);
     marks.sync(false);
+  } else if (pendingReflow) {
+    await pendingReflow;
+    if (token !== state.navId) return false;
   }
 
   clearJustification(doc);
@@ -365,16 +373,17 @@ async function prepare(doc, token) {
   head.append(...after, marksStyle);
 
   pad = doc.createElementNS(XHTML_NS, "div");
-  pad.style.cssText = "break-before: column; height: 1px;";
+  pad.style.cssText = "display: none; break-before: column; height: 1px;";
   root.append(pad);
 
   applyStyle();
   doc.addEventListener("click", onClick);
   watchGestures(doc);
-  doc.addEventListener("load", reflow, true);
-  doc.fonts.addEventListener("loadingdone", reflow);
-  await Promise.all([conversionTask, waitAssets(doc, [fonts, before, ...after])]);
+  await waitAssets(doc, [fonts, before, ...after], conversionTask);
   if (token !== state.navId) return;
+  doc.addEventListener("load", (event) => {
+    if (event.target.localName === "link" || doc.body.contains(event.target)) reflow();
+  }, true);
   liftBodyBackground(doc);
 }
 
@@ -401,16 +410,50 @@ function stylesheet(doc, name) {
   return link;
 }
 
-// 等样式表、图片、字体加载完再测量
-function waitAssets(doc, links) {
-  const pending = [...links, ...[...doc.images].filter((img) => !img.complete)]
-    .map((el) => new Promise((resolve) => {
-      el.addEventListener("load", resolve, { once: true });
-      el.addEventListener("error", resolve, { once: true });
-    }));
-  const ready = Promise.all(pending).then(() => doc.fonts.ready);
-  const timeout = new Promise((resolve) => setTimeout(resolve, ASSET_TIMEOUT_MS));
-  return Promise.race([ready, timeout]);
+function pendingFonts(doc) {
+  // WebKit 在布局时才请求正文用到的字体，提前读取 fonts.ready 可能拿到已完成的旧 Promise。
+  void doc.body.offsetHeight;
+  return doc.fonts.status === "loading" ? doc.fonts.ready : null;
+}
+
+async function waitAssets(doc, links, conversionTask) {
+  const loaded = (el) => new Promise((resolve) => {
+    el.addEventListener("load", resolve, { once: true });
+    el.addEventListener("error", resolve, { once: true });
+  });
+  const images = [...doc.images].filter((img) => !img.complete).map(loaded);
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => {
+      timer = null;
+      resolve();
+    }, ASSET_TIMEOUT_MS);
+  });
+  try {
+    let styles = Promise.race([Promise.all(links.map(loaded)), timeout]);
+    if (doc.images.length) {
+      // 避免 WebKit 在分栏样式尚未生效时缓存图片容器的百分比高度。
+      const staging = doc.createElementNS(XHTML_NS, "style");
+      staging.textContent = ":root { display: none !important; }";
+      doc.head.append(staging);
+      styles = styles.then(() => staging.remove());
+    }
+    await Promise.all([conversionTask, styles]);
+    // 图片和字体并行加载。等待期间可能再次换字体，按最新样式完成布局。
+    let pending = images;
+    while (doc === frame.contentDocument) {
+      const fonts = pendingFonts(doc);
+      if (timer === null) {
+        fonts?.then(() => { if (doc === frame.contentDocument) reflow(); });
+        break;
+      }
+      if (!fonts && !pending.length) break;
+      await Promise.race([Promise.all([fonts, ...pending]), timeout]);
+      pending = [];
+    }
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // 字号比例，即 ReadiumCSS 加在 body 上的 zoom
@@ -676,6 +719,7 @@ function reflow() {
   invalidateNote();
   applyStyle();
   if (!doc || frame.classList.contains("loading")) return;
+  if (pendingReflow) return pendingReflow;
   let savedSelection = null;
   const sel = doc.getSelection();
   if (sel && !sel.isCollapsed && sel.rangeCount > 0) {
@@ -685,6 +729,20 @@ function reflow() {
     if (start < end) savedSelection = { start, end };
   }
   clearJustification(doc);
+  return layoutAtAnchor(savedSelection);
+}
+
+function layoutAtAnchor(savedSelection) {
+  const fonts = pendingFonts(doc);
+  if (fonts) {
+    const task = fonts.then(() => {
+      if (pendingReflow !== task) return;
+      pendingReflow = null;
+      return layoutAtAnchor(savedSelection);
+    });
+    pendingReflow = task;
+    return task;
+  }
   measure();
   const spread = spreadAt(toDisplay(state.offset, "start"));
   scrollToSpread(spread >= 0 ? spread : state.spread);
@@ -692,6 +750,7 @@ function reflow() {
   applyJustification(doc);
   paper.render();
   if (savedSelection) {
+    const sel = doc.getSelection();
     const [restored] = rangesOf(doc, [savedSelection]);
     sel.removeAllRanges();
     sel.addRange(restored);

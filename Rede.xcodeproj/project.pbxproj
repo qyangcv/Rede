@@ -635,7 +635,8 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = dev.qyang.Rede.debug;
-				PRODUCT_NAME = Rede;
+				PRODUCT_MODULE_NAME = Rede;
+				PRODUCT_NAME = RedeDebug;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
