@@ -722,17 +722,6 @@ struct ReaderProgressBar: View {
                         .lineLimit(previewLineLimit)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .mask(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black, location: 0),
-                                    .init(color: .black, location: 0.72),
-                                    .init(color: .black.opacity(0.28), location: 1),
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
                 case .illustration:
                     HStack(spacing: 5) {
                         Image(systemName: "photo")
