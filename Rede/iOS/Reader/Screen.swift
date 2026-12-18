@@ -14,10 +14,10 @@ struct ReaderScreen: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
     @Bindable private var settings = Settings.shared
-    @State private var chromeVisible = false
-    @State private var showsJumpBar = false
     @State private var showsReturnToAI = false
-    @State private var panel: Panel?
+    @State private var toolbarVisible = false
+    @State private var tool: Panel?
+    @State private var directPanel: Panel?
     @State private var highlightMenu: HighlightHit?
     @State private var selectionRect: CGRect?
     @State private var pendingSelectionRect: CGRect?
@@ -27,16 +27,14 @@ struct ReaderScreen: View {
     @State private var aiDetent: PresentationDetent = .large
     @Environment(\.scenePhase) private var scenePhase
 
-    private var jumpBarVisible: Bool {
-        (chromeVisible || showsJumpBar) && (session.history.canGoBack || session.history.canGoForward)
+    private var toolbarExposed: Bool {
+        toolbarVisible && tool == nil
     }
 
-    private var returnToAIVisible: Bool {
-        showsReturnToAI && !chromeVisible && panel == nil && settings.aiEnabled
-    }
-
-    private var bookmarkHidden: Bool {
-        chromeVisible || panel == .settings || returnToAIVisible
+    private func dismissPanels() {
+        toolbarVisible = false
+        tool = nil
+        directPanel = nil
     }
 
     var body: some View {
@@ -44,12 +42,12 @@ struct ReaderScreen: View {
             ReaderView(reader: reader, pages: turner.pages)
                 .gesture(dismissal.gesture(for: reader.webView,
                                            shouldBegin: {
-                                               session.publicationNote == nil && panel == nil &&
+                                               session.publicationNote == nil && !toolbarVisible && directPanel == nil &&
                                                highlightMenu == nil && selectionRect == nil && !reader.selecting
                                            },
                                            onClose: session.close))
                 .overlay {
-                    PageDecor(chapter: (chromeVisible || jumpBarVisible || returnToAIVisible) ? nil : session.chapter, page: session.page, bookmarkHidden: bookmarkHidden)
+                    PageDecor(chapter: toolbarExposed ? nil : session.chapter, page: session.page)
                 }
                 .overlay {
                     turner.layer
@@ -61,23 +59,9 @@ struct ReaderScreen: View {
                         PageRendererHost(pages: pages)
                     }
                 }
-                .overlay {
-                    if chromeVisible {
-                        chrome.transition(.opacity)
-                    }
-                }
-                .overlay(alignment: .topLeading) {
-                    if jumpBarVisible {
-                        historyControls
-                            .padding(.horizontal, 20)
-                            .transition(.opacity)
-                    }
-                }
-                .overlay(alignment: .topTrailing) {
-                    if returnToAIVisible {
-                        returnToAIButton
-                            .padding(.horizontal, 20)
-                            .transition(.opacity)
+                .overlay(alignment: .top) {
+                    if toolbarExposed {
+                        closeButton.transition(.opacity)
                     }
                 }
                 .overlay {
@@ -147,34 +131,35 @@ struct ReaderScreen: View {
                     }
                 }
                 .overlay { dimmer }
-                .animation(.easeInOut(duration: 0.2), value: chromeVisible)
-                .animation(.easeInOut(duration: 0.2), value: jumpBarVisible)
-                .animation(.easeInOut(duration: 0.2), value: returnToAIVisible)
+                .animation(.easeInOut(duration: 0.2), value: toolbarExposed)
                 .animation(.easeOut(duration: 0.16), value: highlightMenu)
                 .animation(.easeOut(duration: 0.16), value: selectionRect != nil)
                 .background {
                     settings.readerStyle.background.swatch(for: colorScheme)
                         .ignoresSafeArea()
                 }
-                .mask { ConcentricRectangle().ignoresSafeArea() }
                 .opacity(dismissal.isActive ? 0 : 1)
                 .presentationBackground(.clear)
-                .statusBarHidden(!chromeVisible)
-                .sheet(item: $panel) { item in
-                    sheet(item, reader: reader)
+                .statusBarHidden(!toolbarExposed)
+                .sheet(isPresented: $toolbarVisible) {
+                    bottomBar
+                        .presentationDetents([.height(112)])
+                        .presentationBackgroundInteraction(.enabled)
+                        .presentationDragIndicator(.hidden)
+                        .presentationCompactAdaptation(.none)
                         .presentationBackground(ChromeStyle(background: settings.readerStyle.background, level: .panel))
                         .overlay { dimmer }
+                        .sheet(item: $tool, content: panelView)
                 }
+                .sheet(item: $directPanel, content: panelView)
                 .onAppear {
                     reader.onGesture = { handle($0) }
                     reader.onAnnotationAction = { perform($0) }
                     reader.onTurn = {
-                        chromeVisible = false
-                        showsJumpBar = false
                         showsReturnToAI = false
                         highlightMenu = nil
                         clearSelectionMenu()
-                        panel = nil
+                        dismissPanels()
                     }
                     reader.webView.onTouchChange = { touching in
                         guard pendingSelectionRect != nil || selectionRect != nil else { return }
@@ -197,15 +182,9 @@ struct ReaderScreen: View {
                 .onChange(of: settings.aiEnabled) { _, enabled in
                     if !enabled {
                         ai.cancelAll()
-                        if panel == .ai {
-                            panel = nil
-                        }
+                        if tool == .ai { tool = nil }
+                        if directPanel == .ai { directPanel = nil }
                         showsReturnToAI = false
-                    }
-                }
-                .onChange(of: session.jumpCount) {
-                    if !chromeVisible, session.history.canGoBack {
-                        showsJumpBar = true
                     }
                 }
                 .onChange(of: settings.pageTransition) { _, new in session.setTransition(new) }
@@ -219,39 +198,16 @@ struct ReaderScreen: View {
         }
     }
 
-    private var chrome: some View {
-        VStack {
-            Button { dismissal.close(in: session.reader?.webView.window, onClose: session.close) } label: {
-                Label("关闭", systemImage: "chevron.down")
-                    .labelStyle(.iconOnly)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 64, height: CGFloat(ReaderLayout.marginTop))
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity)
-            .overlay(alignment: .trailing) {
-                settingsButton
-            }
-
-            Spacer()
-
-            bottomBar
-        }
-        .padding(.horizontal, 20)
-    }
-
-    private var settingsButton: some View {
+    private var closeButton: some View {
         Button {
-            chromeVisible = false
-            panel = .settings
+            dismissal.close(in: session.reader?.webView.window, onClose: session.close)
+            toolbarVisible = false
         } label: {
-            Label("设置", systemImage: "gearshape")
+            Label("关闭", systemImage: "chevron.down")
                 .labelStyle(.iconOnly)
                 .fontWeight(.semibold)
                 .foregroundStyle(.secondary)
-                .frame(width: 36, height: CGFloat(ReaderLayout.marginTop))
+                .frame(width: 64, height: CGFloat(ReaderLayout.marginTop))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -259,19 +215,15 @@ struct ReaderScreen: View {
 
     private var historyControls: some View {
         HStack(spacing: 4) {
-            historyButton("后退", systemImage: "arrow.uturn.backward",
+            toolbarButton("后退", systemImage: "arrow.uturn.backward",
                           enabled: session.history.canGoBack, action: session.goBack)
-            historyButton("前进", systemImage: "arrow.uturn.forward",
+            toolbarButton("前进", systemImage: "arrow.uturn.forward",
                           enabled: session.history.canGoForward, action: session.goForward)
         }
-        .buttonStyle(.plain)
     }
 
     private var returnToAIButton: some View {
-        Button {
-            showsReturnToAI = false
-            openAI(quote: nil)
-        } label: {
+        Button { openAI(quote: nil) } label: {
             HStack(spacing: 4) {
                 Image(systemName: AIIcon.systemImage)
                     .font(.caption.weight(.semibold))
@@ -279,56 +231,66 @@ struct ReaderScreen: View {
                     .font(.footnote.weight(.medium))
             }
             .foregroundStyle(.secondary)
-            .frame(height: CGFloat(ReaderLayout.marginTop))
+            .frame(maxHeight: .infinity)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
     }
 
-    private func historyButton(_ title: String, systemImage: String,
-                               enabled: Bool, action: @escaping () -> Void) -> some View {
+    private func toolbarButton(_ title: String, systemImage: String,
+                               enabled: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
                 .labelStyle(.iconOnly)
                 .fontWeight(.semibold)
                 .foregroundStyle(enabled ? .secondary : .quaternary)
-                .frame(width: 36, height: CGFloat(ReaderLayout.marginTop))
+                .frame(width: 48)
+                .frame(maxHeight: .infinity)
                 .contentShape(.rect)
         }
         .disabled(!enabled)
     }
 
     private var bottomBar: some View {
-        HStack(spacing: 0) {
-            barItem("目录", systemImage: "list.bullet") { panel = .toc }
-            Divider().frame(height: 20)
-            barItem("标注", systemImage: "highlighter") { panel = .annotations }
-            Divider().frame(height: 20)
-            barItem("样式", systemImage: "textformat") {
-                chromeVisible = false
-                panel = .style
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                historyControls
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if showsReturnToAI && settings.aiEnabled {
+                    returnToAIButton
+                }
+                toolbarButton("设置", systemImage: "gearshape") { tool = .settings }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            if settings.aiEnabled {
-                Divider().frame(height: 20)
-                barItem("AI", systemImage: AIIcon.systemImage) {
-                    chromeVisible = false
-                    openAI(quote: nil)
+            .frame(height: 56)
+            .padding(.horizontal, 16)
+
+            Divider().padding(.horizontal, 20)
+
+            HStack(spacing: 0) {
+                barItem("目录", systemImage: "list.bullet") { tool = .toc }
+                barItem("标注", systemImage: "highlighter") { tool = .annotations }
+                barItem("样式", systemImage: "textformat") { tool = .style }
+                if settings.aiEnabled {
+                    barItem("AI", systemImage: AIIcon.systemImage) { openAI(quote: nil) }
                 }
             }
+            .padding(.horizontal, 12)
         }
         .buttonStyle(.plain)
-        .barBackground(in: .capsule, background: settings.readerStyle.background)
+        .ignoresSafeArea(.container, edges: .bottom)
     }
 
     private func barItem(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label {
-                Text(title)
-            } icon: {
+            VStack(spacing: 4) {
                 Image(systemName: systemImage)
                     .environment(\.locale, Locale(identifier: "en"))
+                    .font(.title3)
+                    .frame(height: 24)
+                Text(title)
+                    .font(.caption.weight(.medium))
             }
-            .frame(maxWidth: .infinity, minHeight: 48)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(.rect)
         }
     }
@@ -339,14 +301,20 @@ struct ReaderScreen: View {
             .allowsHitTesting(false)
     }
 
+    private func panelView(_ item: Panel) -> some View {
+        sheet(item)
+            .presentationBackground(ChromeStyle(background: settings.readerStyle.background, level: .panel))
+            .overlay { dimmer }
+    }
+
     @ViewBuilder
-    private func sheet(_ item: Panel, reader: Reader) -> some View {
+    private func sheet(_ item: Panel) -> some View {
         switch item {
         case .toc:
             VStack(spacing: 0) {
                 PanelHeader(title: "目录") { EmptyView() }
                 TOCList(items: session.toc, current: session.chapter?.id) { entry in
-                    panel = nil
+                    dismissPanels()
                     session.jump(to: entry)
                 }
             }
@@ -367,7 +335,7 @@ struct ReaderScreen: View {
                 displayText: session.displayText,
                 onToggleBookmark: session.toggleBookmark,
                 onSelect: { annotation in
-                    panel = nil
+                    dismissPanels()
                     session.jump(to: annotation)
                 },
                 onDelete: { annotation in
@@ -387,7 +355,7 @@ struct ReaderScreen: View {
                     ai.send(text, snapshot: snapshot)
                 },
                 onJumpToQuote: { quote in
-                    panel = nil
+                    dismissPanels()
                     showsReturnToAI = true
                     session.jump(to: quote)
                 }
@@ -428,29 +396,30 @@ struct ReaderScreen: View {
         }
         showsReturnToAI = false
         aiDetent = .large
-        panel = .ai
+        if toolbarVisible { tool = .ai }
+        else { directPanel = .ai }
     }
 
     private func handle(_ gesture: ReaderGesture) {
         switch gesture {
         case .tap(let x):
             if highlightMenu != nil { highlightMenu = nil }
-            else if chromeVisible { chromeVisible = false; showsJumpBar = false; showsReturnToAI = false }
+            else if toolbarExposed { toolbarVisible = false }
             else if x < Self.edge { session.turner?.turn(settings.tapLeftToTurnNext ? .next : .prev) }
             else if x > 1 - Self.edge { session.turner?.turn(.next) }
-            else if panel != nil { panel = nil; chromeVisible = true; showsJumpBar = false; showsReturnToAI = false }
-            else { chromeVisible = true; showsJumpBar = false }
+            else if tool == .style { tool = nil }
+            else { toolbarVisible = true }
         case .turn(let direction):
             highlightMenu = nil
             session.turner?.turn(direction)
         case .highlight(let hit):
-            if chromeVisible { chromeVisible = false; return }
+            if toolbarExposed { toolbarVisible = false; return }
             highlightMenu = highlightMenu?.id == hit.id ? nil : hit
         }
     }
 
     private func perform(_ action: AnnotationAction) {
-        session.perform(action) { id, _ in panel = .note(id) }
+        session.perform(action) { id, _ in directPanel = .note(id) }
     }
 
     private func clearSelectionMenu() {

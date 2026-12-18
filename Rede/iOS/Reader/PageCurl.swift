@@ -208,13 +208,10 @@ struct PageDecor: View {
 
     let chapter: TOCItem?
     let page: PageInfo?
-    var bookmarkHidden = false
 
     var body: some View {
         ZStack {
-            if !bookmarkHidden {
-                PageBookmark(page: page)
-            }
+            PageBookmark(page: page)
             if let chapter {
                 Text(chapter.path.map(\.title).joined(separator: " › "))
                     .font(.caption)

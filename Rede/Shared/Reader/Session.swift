@@ -17,7 +17,6 @@ final class ReaderSession {
     private(set) var chineseConversion: ChineseConversion?
     var publicationNote: PublicationNote?
     let history = JumpHistory()
-    private(set) var jumpCount = 0
     private var store: ProgressStore?
     private var shownPosition: ReadingPosition?
     private var annotationStore: AnnotationStore?
@@ -474,7 +473,6 @@ final class ReaderSession {
     private func recordJump() {
         guard let entry = currentJumpEntry() else { return }
         history.record(entry)
-        jumpCount += 1
     }
 
     func progress(of annotation: Annotation) -> Double? {
