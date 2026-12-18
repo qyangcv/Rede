@@ -128,7 +128,9 @@ struct AIChatView: View {
     private var messageList: some View {
         Group {
             if ai.messages.isEmpty && !ai.draft.isStreaming {
-                emptyState
+                Image(systemName: AIIcon.systemImage)
+                    .font(.system(size: 24, weight: .light))
+                    .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(.rect)
             } else {
@@ -199,25 +201,6 @@ struct AIChatView: View {
         )
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 10) {
-            Image(systemName: AIIcon.systemImage)
-                .font(.system(size: 24, weight: .light))
-                .foregroundStyle(.tertiary)
-            Text("聊聊这本书")
-                .font(.system(size: messageFontSize, weight: .medium))
-                .foregroundStyle(.secondary)
-            if !hasConfiguredProvider, let onOpenSettings {
-                Button("设置 AI", action: onOpenSettings)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .padding(.top, 4)
-            }
-        }
-        .offset(y: -24)
-        .padding(.horizontal, 24)
-    }
-
     private var composerArea: some View {
         @Bindable var draft = ai.draft
         return VStack(spacing: 8) {
@@ -263,7 +246,7 @@ struct AIChatView: View {
                     text: $draft.inputText,
                     height: $inputHeight,
                     isFocused: $isInputFocused,
-                    placeholder: "问这本书…",
+                    placeholder: "聊聊这本书…",
                     fontSize: messageFontSize,
                     minHeight: 36,
                     maxHeight: 132,
@@ -276,7 +259,7 @@ struct AIChatView: View {
                 .padding(.top, 11)
                 .padding(.bottom, 8)
                 #else
-                TextField("问这本书…", text: $draft.inputText, axis: .vertical)
+                TextField("聊聊这本书…", text: $draft.inputText, axis: .vertical)
                     .id(ObjectIdentifier(draft))
                     .textFieldStyle(.plain)
                     .font(.system(size: messageFontSize))

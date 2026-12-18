@@ -23,7 +23,7 @@ struct ReaderScreen: View {
     @State private var annotationKind = Annotation.Kind.bookmark
     @State private var dismissal = Dismissal()
     @State private var ai = AISession()
-    @State private var aiDetent: PresentationDetent = .large
+    @State private var aiDetent: PresentationDetent = .medium
     @Environment(\.scenePhase) private var scenePhase
 
     private var toolbarExposed: Bool {
@@ -401,7 +401,7 @@ struct ReaderScreen: View {
         if let quote {
             ai.attachQuote(quote)
         }
-        aiDetent = .large
+        aiDetent = .medium
         if toolbarVisible { tool = .ai }
         else { directPanel = .ai }
     }
