@@ -83,7 +83,6 @@ struct LibraryView: View {
                     .contentMargins(.vertical, 8, for: .scrollContent)
                 }
             }
-            .animation(.default, value: settings.libraryLayout)
             .animation(.default, value: settings.librarySorting.key)
             .onChange(of: books.map(\.id), initial: true) {
                 Task { BookMerger.merge(in: modelContext) }
@@ -178,6 +177,7 @@ struct LibraryView: View {
                     if shareItem?.id == item.id { shareItem = nil }
                 }
                 .presentationDetents([.medium, .large])
+                .presentationBackground(Color(uiColor: .systemGroupedBackground))
                 .ignoresSafeArea()
             }
             .onChange(of: shareItem?.folder) { oldFolder, _ in
