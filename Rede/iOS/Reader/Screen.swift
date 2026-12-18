@@ -42,10 +42,10 @@ struct ReaderScreen: View {
             ReaderView(reader: reader, pages: turner.pages)
                 .gesture(dismissal.gesture(for: reader.webView,
                                            shouldBegin: {
-                                               session.publicationNote == nil && !toolbarVisible && directPanel == nil &&
+                                               session.publicationNote == nil && tool == nil && directPanel == nil &&
                                                highlightMenu == nil && selectionRect == nil && !reader.selecting
                                            },
-                                           onClose: session.close))
+                                           onDismiss: closeReader))
                 .overlay {
                     PageDecor(chapter: toolbarExposed ? nil : session.chapter, page: session.page)
                 }
@@ -179,6 +179,9 @@ struct ReaderScreen: View {
                     reader.onSelectionRect = nil
                     UIDevice.current.isBatteryMonitoringEnabled = false
                 }
+                .onChange(of: dismissal.isActive) { _, active in
+                    if active { toolbarVisible = false }
+                }
                 .onChange(of: settings.aiEnabled) { _, enabled in
                     if !enabled {
                         ai.cancelAll()
@@ -198,11 +201,12 @@ struct ReaderScreen: View {
         }
     }
 
+    private func closeReader() {
+        dismissal.close(in: session.reader?.webView, onClose: session.close)
+    }
+
     private var closeButton: some View {
-        Button {
-            dismissal.close(in: session.reader?.webView.window, onClose: session.close)
-            toolbarVisible = false
-        } label: {
+        Button(action: closeReader) {
             Label("关闭", systemImage: "chevron.down")
                 .labelStyle(.iconOnly)
                 .fontWeight(.semibold)

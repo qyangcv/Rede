@@ -10,20 +10,20 @@ final class Dismissal {
     var isActive: Bool { snapshot != nil }
 
     func gesture(for webView: UIView, shouldBegin: @escaping () -> Bool,
-                 onClose: @escaping () -> Void) -> some UIGestureRecognizerRepresentable {
+                 onDismiss: @escaping () -> Void) -> some UIGestureRecognizerRepresentable {
         PullDown(webView: webView, shouldBegin: shouldBegin,
-                 onChange: { self.pulling($0, in: webView.window) },
-                 onEnd: { self.pulled($0, velocity: $1, in: webView.window, onClose: onClose) })
+                 onChange: { self.pulling($0, in: webView) },
+                 onEnd: { self.pulled($0, velocity: $1, onDismiss: onDismiss) })
     }
 
-    private func pulling(_ distance: CGFloat, in window: UIWindow?) {
-        if snapshot == nil { snapshot = PullSnapshot(window: window) }
+    private func pulling(_ distance: CGFloat, in webView: UIView?) {
+        if snapshot == nil { snapshot = PullSnapshot(webView: webView) }
         snapshot?.move(to: max(0, distance))
     }
 
-    private func pulled(_ distance: CGFloat, velocity: CGFloat, in window: UIWindow?, onClose: @escaping () -> Void) {
+    private func pulled(_ distance: CGFloat, velocity: CGFloat, onDismiss: @escaping () -> Void) {
         if distance > Self.pullDistance || velocity > Self.pullVelocity {
-            close(in: window, onClose: onClose)
+            onDismiss()
         } else if let snapshot {
             UIView.animate(.spring) {
                 snapshot.move(to: 0)
@@ -35,8 +35,8 @@ final class Dismissal {
         }
     }
 
-    func close(in window: UIWindow?, onClose: @escaping () -> Void) {
-        guard let snapshot = snapshot ?? PullSnapshot(window: window) else {
+    func close(in webView: UIView?, onClose: @escaping () -> Void) {
+        guard let snapshot = snapshot ?? PullSnapshot(webView: webView) else {
             onClose()
             return
         }
@@ -55,11 +55,15 @@ private final class PullSnapshot {
     private let updateLink: UIUpdateLink
     var offset: CGFloat { view.transform.ty }
 
-    init?(window: UIWindow?) {
-        guard let window, let view = window.snapshotView(afterScreenUpdates: false) else { return nil }
+    init?(webView: UIView?) {
+        guard let webView else { return nil }
+        let responders = sequence(first: webView as UIResponder, next: { $0.next })
+        guard let controller = responders.first(where: { $0 is UIViewController }) as? UIViewController,
+              let readerView = controller.viewIfLoaded,
+              let view = readerView.snapshotView(afterScreenUpdates: false) else { return nil }
         view.isUserInteractionEnabled = false
         view.clipsToBounds = true
-        window.addSubview(view)
+        readerView.addSubview(view)
         view.cornerConfiguration = .corners(radius: .containerConcentric())
         view.cornerConfiguration = .corners(radius: .fixed(view.effectiveRadius(corner: .topLeft)))
         self.view = view
