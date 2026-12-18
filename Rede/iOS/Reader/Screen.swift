@@ -31,7 +31,6 @@ struct ReaderScreen: View {
     }
 
     private func dismissPanels() {
-        toolbarVisible = false
         tool = nil
         directPanel = nil
     }
@@ -158,6 +157,7 @@ struct ReaderScreen: View {
                         highlightMenu = nil
                         clearSelectionMenu()
                         dismissPanels()
+                        toolbarVisible = false
                     }
                     reader.webView.onTouchChange = { touching in
                         guard pendingSelectionRect != nil || selectionRect != nil else { return }
