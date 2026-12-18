@@ -118,49 +118,37 @@ struct LibraryView: View {
                 }
             }
             .navigationTitle(isSelecting ? "已选择 \(selection.count) 本" : shelfTitle)
-            .toolbarTitleDisplayMode(isSelecting || !categories.isEmpty ? .inline : .inlineLarge)
+            .toolbarTitleDisplayMode(.inline)
             .containerBackground(colorScheme == .dark ? Color(.sRGB, white: 0x1A / 255)
                                                       : Color(.systemBackground),
                                  for: .navigation)
-            .overlay(alignment: .top) { SyncBanner() }
             .toolbar {
                 if isSelecting {
                     selectionToolbar
                 } else {
-                    if !categories.isEmpty {
-                        ToolbarItem(placement: .principal) {
-                            DropdownButton(item: LibraryDropdown.categories, alignment: .center, size: .standard(228)) { open in
-                                HStack(spacing: 5) {
-                                    Text(shelfTitle).font(.headline).lineLimit(1)
-                                    Image(systemName: "chevron.down")
-                                        .font(.caption2.bold())
-                                        .foregroundStyle(.secondary)
-                                        .rotationEffect(.degrees(open ? 180 : 0))
+                    ToolbarItem(placement: .principal) {
+                        shelfHeading
+                            .padding(.horizontal, 36)
+                            .overlay(alignment: .trailing) { LibrarySyncStatus() }
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                    ToolbarItem(placement: .topBarTrailing) {
+                        HStack(spacing: 0) {
+                            ZStack {
+                                if let progress = importProgress {
+                                    ImportProgressRing(progress: progress)
+                                        .transition(.opacity)
                                 }
-                                .frame(minHeight: 44)
-                                .contentShape(.rect)
                             }
-                            .accessibilityLabel("分类，\(shelfTitle)")
-                        }
-                        .sharedBackgroundVisibility(.hidden)
-                    }
-                    if let progress = importProgress {
-                        ToolbarItem {
-                            ImportProgressRing(progress: progress)
-                        }
-                        .sharedBackgroundVisibility(.hidden)
-                    }
-                    if SyncMonitor.shared.hasProblem {
-                        ToolbarItem { SyncAlertButton() }
-                            .sharedBackgroundVisibility(.hidden)
-                        ToolbarSpacer(.fixed)
-                    }
+                            .frame(width: 28, height: 44)
+                            .animation(.easeInOut(duration: 0.25), value: importProgress != nil)
 
-                    ToolbarItem {
-                        DropdownButton(item: LibraryDropdown.more, alignment: .trailing, size: .standard(244)) { _ in
-                            Label("更多", systemImage: "ellipsis")
-                                .frame(width: 44, height: 44)
-                                .contentShape(.rect)
+                            DropdownButton(item: LibraryDropdown.more, alignment: .trailing, size: .standard(244)) { _ in
+                                Label("更多", systemImage: "ellipsis")
+                                    .labelStyle(.iconOnly)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(.rect)
+                            }
                         }
                     }
                     .sharedBackgroundVisibility(.hidden)
@@ -247,6 +235,27 @@ struct LibraryView: View {
     }
 
     private var shelfTitle: String { selectedCategory?.name ?? BookCategories.libraryName }
+
+    @ViewBuilder
+    private var shelfHeading: some View {
+        let title = Text(shelfTitle).font(.headline).lineLimit(1)
+        if categories.isEmpty {
+            title.accessibilityAddTraits(.isHeader)
+        } else {
+            DropdownButton(item: LibraryDropdown.categories, alignment: .center, size: .standard(228)) { open in
+                HStack(spacing: 5) {
+                    title
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(open ? 180 : 0))
+                }
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+            }
+            .accessibilityLabel("分类，\(shelfTitle)")
+        }
+    }
 
     @ViewBuilder
     private var categoryOptions: some View {
