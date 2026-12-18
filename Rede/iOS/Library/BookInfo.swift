@@ -30,21 +30,16 @@ struct BookInfoEditor: View {
             .navigationTitle("编辑信息")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        book.name = trimmed(name)
-                        book.author = trimmed(author)
-                        onSave()
-                        dismiss()
-                    }
-                    .disabled(trimmed(name).isEmpty)
+                ToolbarButton(title: "取消", cancel: true) { dismiss() }
+                ToolbarButton(title: "保存", disabled: trimmed(name).isEmpty) {
+                    book.name = trimmed(name)
+                    book.author = trimmed(author)
+                    onSave()
+                    dismiss()
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }
 
@@ -70,9 +65,7 @@ struct BookInfoView: View {
             .navigationTitle("简介")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("确认") { dismiss() }
-                }
+                ToolbarButton(title: "确认") { dismiss() }
             }
         }
         .presentationDetents([.medium, .large])

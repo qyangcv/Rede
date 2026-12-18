@@ -43,9 +43,7 @@ struct SettingsView: View {
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("确认") { dismiss() }
-                }
+                ToolbarButton(title: "确认") { dismiss() }
             }
         }
     }

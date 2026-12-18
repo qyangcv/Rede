@@ -9,34 +9,31 @@ struct LibraryMenu: View {
     let onSettings: () -> Void
 
     var body: some View {
-        Menu {
-            Button("导入", systemImage: "plus", action: onImport)
-            Button("批量管理", systemImage: "checkmark.circle", action: onSelect)
-            Button("设置", systemImage: "gearshape", action: onSettings)
+        DropdownRow(title: "导入", systemImage: "plus", action: onImport)
+        DropdownRow(title: "批量管理", systemImage: "checkmark.circle", action: onSelect)
+        DropdownRow(title: "设置", systemImage: "gearshape", action: onSettings)
 
-            Picker("陈列方式", selection: $layout) {
-                ForEach(LibraryLayout.allCases) { item in
-                    Label(item.name, systemImage: item.icon).tag(item)
-                }
-            }
-            .labelsVisibility(.visible)
-
-            Picker("外观", selection: $appearance) {
-                ForEach(Appearance.allCases) { item in
-                    Label(item.name, systemImage: item.icon).tag(item)
-                }
-            }
-            .labelsVisibility(.visible)
-
-            Picker("排序方式", selection: $sort) {
-                ForEach([LibrarySort.imported, .lastRead, .author]) { item in
-                    Text(item.name).tag(item)
-                }
-            }
-            .labelsVisibility(.visible)
-        } label: {
-            Label("更多", systemImage: "ellipsis")
+        Divider().padding(4)
+        DropdownHeading(title: "陈列方式")
+        Picker("陈列方式", selection: $layout) {
+            ForEach(LibraryLayout.allCases) { Text($0.name).tag($0) }
         }
-        .menuIndicator(.hidden)
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .padding(8)
+
+        DropdownHeading(title: "外观")
+        Picker("外观", selection: $appearance) {
+            ForEach(Appearance.allCases) { Text($0.name).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .padding(8)
+
+        Divider().padding(4)
+        DropdownHeading(title: "排序方式")
+        ForEach([LibrarySort.imported, .lastRead, .author]) { item in
+            DropdownRow(title: item.name, selected: sort == item) { sort = item }
+        }
     }
 }

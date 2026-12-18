@@ -73,13 +73,15 @@ struct LibraryCategories: View {
             .navigationTitle(panel == .manage ? "管理分类" : "移至分类")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(panel == .manage ? "确认" : "取消") { dismiss() }
-                }
                 if panel == .manage {
-                    ToolbarItem(placement: .primaryAction) {
+                    ToolbarItem(placement: .topBarLeading) {
                         newCategoryButton
+                            .buttonStyle(.plain)
                     }
+                    .sharedBackgroundVisibility(.hidden)
+                    ToolbarButton(title: "确认") { dismiss() }
+                } else {
+                    ToolbarButton(title: "取消", cancel: true) { dismiss() }
                 }
             }
             .alert(renaming == nil ? "新建分类" : "重命名分类", isPresented: $isNaming) {

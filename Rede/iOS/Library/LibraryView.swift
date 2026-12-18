@@ -3,6 +3,10 @@ import SwiftData
 import UniformTypeIdentifiers
 import ZIPFoundation
 
+private enum LibraryDropdown {
+    case categories, more
+}
+
 struct LibraryView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(ReaderSession.self) private var session
@@ -25,7 +29,7 @@ struct LibraryView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            ZStack {
                 switch settings.libraryLayout {
                 case .grid:
                     ScrollView {
@@ -124,7 +128,21 @@ struct LibraryView: View {
                     selectionToolbar
                 } else {
                     if !categories.isEmpty {
-                        ToolbarTitleMenu { categoryOptions }
+                        ToolbarItem(placement: .principal) {
+                            DropdownButton(item: LibraryDropdown.categories, alignment: .center, size: .standard(228)) { open in
+                                HStack(spacing: 5) {
+                                    Text(shelfTitle).font(.headline).lineLimit(1)
+                                    Image(systemName: "chevron.down")
+                                        .font(.caption2.bold())
+                                        .foregroundStyle(.secondary)
+                                        .rotationEffect(.degrees(open ? 180 : 0))
+                                }
+                                .frame(minHeight: 44)
+                                .contentShape(.rect)
+                            }
+                            .accessibilityLabel("分类，\(shelfTitle)")
+                        }
+                        .sharedBackgroundVisibility(.hidden)
                     }
                     if let progress = importProgress {
                         ToolbarItem {
@@ -134,18 +152,16 @@ struct LibraryView: View {
                     }
                     if SyncMonitor.shared.hasProblem {
                         ToolbarItem { SyncAlertButton() }
+                            .sharedBackgroundVisibility(.hidden)
                         ToolbarSpacer(.fixed)
                     }
 
                     ToolbarItem {
-                        LibraryMenu(sort: Binding { settings.librarySorting.key } set: {
-                                        settings.librarySorting = LibrarySorting(key: $0)
-                                    },
-                                    layout: $settings.libraryLayout,
-                                    appearance: $settings.appearance,
-                                    onImport: { isImporting = true },
-                                    onSelect: { isSelecting = true },
-                                    onSettings: { showSettings = true })
+                        DropdownButton(item: LibraryDropdown.more, alignment: .trailing, size: .standard(244)) { _ in
+                            Label("更多", systemImage: "ellipsis")
+                                .frame(width: 44, height: 44)
+                                .contentShape(.rect)
+                        }
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }
@@ -213,21 +229,37 @@ struct LibraryView: View {
                 ReaderScreen()
             }
         }
+        .dropdownHost(background: Color(uiColor: .secondarySystemGroupedBackground)) { (menu: LibraryDropdown) in
+            switch menu {
+            case .categories:
+                categoryOptions
+            case .more:
+                LibraryMenu(sort: Binding { settings.librarySorting.key } set: {
+                                settings.librarySorting = LibrarySorting(key: $0)
+                            },
+                            layout: $settings.libraryLayout,
+                            appearance: $settings.appearance,
+                            onImport: { isImporting = true },
+                            onSelect: { isSelecting = true },
+                            onSettings: { showSettings = true })
+            }
+        }
     }
 
     private var shelfTitle: String { selectedCategory?.name ?? BookCategories.libraryName }
 
     @ViewBuilder
     private var categoryOptions: some View {
-        Picker("分类", selection: $categoryID) {
-            Text("\(BookCategories.libraryName)（\(books.count)）").tag(nil as UUID?)
-            ForEach(categories) { category in
-                Text("\(category.name)（\(category.books?.count ?? 0)）").tag(Optional(category.id))
+        DropdownRow(title: BookCategories.libraryName, detail: String(books.count), selected: categoryID == nil) {
+            categoryID = nil
+        }
+        ForEach(categories) { category in
+            DropdownRow(title: category.name, detail: String(category.books?.count ?? 0), selected: categoryID == category.id) {
+                categoryID = category.id
             }
         }
-        .pickerStyle(.inline)
-        Divider()
-        Button("管理分类…", systemImage: "folder") { categoryPanel = .manage }
+        Divider().padding(4)
+        DropdownRow(title: "管理分类…", systemImage: "folder") { categoryPanel = .manage }
     }
 
     @ToolbarContentBuilder
@@ -250,8 +282,9 @@ struct LibraryView: View {
                 Spacer()
                 shareButton(for: Array(selection))
                 Spacer()
-                Button("删除", systemImage: "trash") { booksToDelete = selectedBooks }
+                Button("删除", systemImage: "trash", role: .destructive) { booksToDelete = selectedBooks }
             }
+            .sharedBackgroundVisibility(.hidden)
         }
     }
 

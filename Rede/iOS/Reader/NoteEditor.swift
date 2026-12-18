@@ -49,14 +49,10 @@ struct NoteEditor: View {
             .navigationTitle("笔记")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消", role: .cancel) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("确认") {
-                        onSave(text)
-                        dismiss()
-                    }
+                ToolbarButton(title: "取消", cancel: true) { dismiss() }
+                ToolbarButton(title: "确认") {
+                    onSave(text)
+                    dismiss()
                 }
             }
         }

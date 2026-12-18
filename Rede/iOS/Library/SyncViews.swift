@@ -26,7 +26,7 @@ struct SyncBanner: View {
                 .font(.footnote)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .glassEffect()
+                .floatingSurface(Color(uiColor: .secondarySystemGroupedBackground), radius: 24)
                 .padding(.top, 8)
                 .transition(.opacity)
             }

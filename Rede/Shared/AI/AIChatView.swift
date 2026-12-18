@@ -25,6 +25,7 @@ struct AIChatView: View {
     @State private var isInputFocused = false
     @State private var focusTrigger = 0
     #else
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showModelPicker = false
     @State private var modelSearch = ""
     @FocusState private var inputFocused: Bool
@@ -336,7 +337,8 @@ struct AIChatView: View {
                             }
                             .foregroundStyle(.primary)
                             .padding(.horizontal, 11)
-                            .frame(height: sendButtonSize)
+                            .padding(.vertical, 5)
+                            .frame(minHeight: sendButtonSize)
                             .background(Color.primary.opacity(0.06), in: Capsule())
                         }
                         .buttonStyle(.plain)
@@ -351,18 +353,12 @@ struct AIChatView: View {
                     }
 
                     if let currentModel, currentModel.supportsReasoningSelection, let effort = activeEffort {
-                        Menu {
-                            Picker("思考强度", selection: effortSelection(active: effort)) {
-                                ForEach(currentModel.reasoningEfforts) { option in
-                                    Text(option.label).tag(option)
-                                }
-                            }
-                            .pickerStyle(.inline)
-                            .labelsVisibility(.visible)
-                        } label: {
+                        DropdownButton(item: AIDropdown.effort, alignment: .center, size: .compact) { _ in
                             HStack(spacing: 4) {
-                                Image(systemName: "brain")
-                                    .font(.footnote.weight(.medium))
+                                if !dynamicTypeSize.isAccessibilitySize {
+                                    Image(systemName: "brain")
+                                        .font(.footnote.weight(.medium))
+                                }
                                 Text(effort.label)
                                     .font(.footnote.weight(.medium))
                                     .lineLimit(1)
@@ -372,11 +368,12 @@ struct AIChatView: View {
                             }
                             .foregroundStyle(.primary)
                             .padding(.horizontal, 11)
-                            .frame(height: sendButtonSize)
+                            .padding(.vertical, 5)
+                            .frame(minHeight: sendButtonSize)
                             .background(Color.primary.opacity(0.06), in: Capsule())
                         }
                         .tint(.primary)
-                        .menuOrder(.fixed)
+                        .accessibilityLabel("思考强度，\(effort.label)")
                         .fixedSize(horizontal: true, vertical: false)
                         .layoutPriority(1)
                     }
@@ -597,9 +594,7 @@ struct AIChatView: View {
             .navigationTitle("选择模型")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { showModelPicker = false }
-                }
+                ToolbarButton(title: "完成") { showModelPicker = false }
             }
             .modifier(AIModelSearchModifier(text: $modelSearch, enabled: totalVisibleModels > 10))
         }

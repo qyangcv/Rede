@@ -22,7 +22,6 @@ struct ReaderScreen: View {
     @State private var selectionRect: CGRect?
     @State private var pendingSelectionRect: CGRect?
     @State private var annotationKind = Annotation.Kind.bookmark
-    @State private var styleHeight: CGFloat?
     @State private var dismissal = Dismissal()
     @State private var ai = AISession()
     @State private var aiDetent: PresentationDetent = .large
@@ -412,8 +411,6 @@ struct ReaderScreen: View {
                            get: { session.chineseConversion == .toSimplified },
                            set: { session.setChineseConversion($0 ? .toSimplified : nil, context: modelContext) }
                        ) : nil)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height - $0.safeAreaInsets.bottom } action: { styleHeight = $0 }
-                .presentationDetents([styleHeight.map { .height($0) } ?? .medium])
                 .presentationBackgroundInteraction(.enabled)
         case .settings:
             SettingsView()

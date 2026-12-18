@@ -1,6 +1,10 @@
 import SwiftUI
 import UIKit
 
+enum AIDropdown {
+    case options, effort
+}
+
 struct AISheet: View {
     let ai: AISession
     let onSend: (String) -> Void
@@ -39,26 +43,10 @@ struct AISheet: View {
                     }
                     .disabled(ai.isFreshConversation)
 
-                    Menu {
-                        Picker("字号", selection: $settings.aiFontSize) {
-                            ForEach(AIFontSize.allCases) { option in
-                                Text(option.name)
-                                    .tag(option)
-                            }
-                        }
-                        .pickerStyle(.inline)
-                        .labelsVisibility(.visible)
-
-                        Divider()
-
-                        Button {
-                            dismissKeyboard()
-                            showSettings = true
-                        } label: {
-                            Label("AI 设置…", systemImage: "slider.horizontal.3")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
+                    DropdownButton(item: AIDropdown.options, alignment: .trailing, size: .standard(196)) { _ in
+                        Label("更多", systemImage: "ellipsis")
+                            .frame(width: 44, height: 44)
+                            .contentShape(.rect)
                     }
                 }
                 .sharedBackgroundVisibility(.hidden)
@@ -72,10 +60,34 @@ struct AISheet: View {
                         .navigationTitle("AI")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("完成") { showSettings = false }
-                            }
+                            ToolbarButton(title: "完成") { showSettings = false }
                         }
+                }
+            }
+        }
+        .dropdownHost(background: ChromeStyle(background: settings.readerStyle.background, level: .card)) { (menu: AIDropdown) in
+            switch menu {
+            case .options:
+                DropdownHeading(title: "字号")
+                ForEach(AIFontSize.allCases) { option in
+                    DropdownRow(title: option.name, selected: settings.aiFontSize == option) {
+                        settings.aiFontSize = option
+                    }
+                }
+                Divider().padding(4)
+                DropdownRow(title: "AI 设置…", systemImage: "slider.horizontal.3") {
+                    dismissKeyboard()
+                    showSettings = true
+                }
+            case .effort:
+                if let model = AIModelCatalog.shared.activeSelection()?.model {
+                    let effort = model.resolvedEffort(settings.aiReasoningEffort)
+                    DropdownHeading(title: "思考强度")
+                    ForEach(model.reasoningEfforts) { option in
+                        DropdownRow(title: option.label, selected: option == effort) {
+                            settings.aiReasoningEffort = option
+                        }
+                    }
                 }
             }
         }
@@ -140,9 +152,7 @@ struct AISheet: View {
             .navigationTitle("历史会话")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { showConversations = false }
-                }
+                ToolbarButton(title: "完成") { showConversations = false }
             }
         }
     }
