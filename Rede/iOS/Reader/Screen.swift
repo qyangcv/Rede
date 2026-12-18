@@ -209,7 +209,12 @@ struct ReaderScreen: View {
                     }
                 }
                 .onChange(of: settings.pageTransition) { _, new in session.setTransition(new) }
-                .onChange(of: scenePhase, initial: true) { _, phase in session.setForeground(phase == .active) }
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    if phase == .active, settings.readerStyle.font == .songti, !ReaderFont.songti.isAvailable {
+                        settings.readerStyle.font = .original
+                    }
+                    session.setForeground(phase == .active)
+                }
                 .id(ObjectIdentifier(reader))
         }
     }

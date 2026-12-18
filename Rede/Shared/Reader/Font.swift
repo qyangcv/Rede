@@ -54,7 +54,11 @@ enum ReaderFont: String, CaseIterable, Identifiable, Codable, CodingKeyRepresent
         case .original: nil
         case .system: "-apple-system"
         case .pingfang: "\"PingFang SC\""
+        #if os(iOS)
+        case .songti: Songti.family
+        #else
         case .songti: "\"Songti SC\""
+        #endif
         case .hiragino: "\"Hiragino Sans GB\""
         case .lxgwWenKai: "\"Rede LXGW WenKai\""
         case .zhuqueFangsong: "\"Rede Zhuque Fangsong\""
@@ -97,7 +101,8 @@ enum ReaderFont: String, CaseIterable, Identifiable, Codable, CodingKeyRepresent
 
     var weights: [Int] {
         switch self {
-        case .original, .songti, .hiragino: []
+        case .original, .hiragino: []
+        case .songti: Songti.faces.map(\.weight)
         case .system, .sourceHanSans: [300, 350, 400, 450, 550]
         case .sourceHanSerif: [350, 400, 450, 500, 600]
         case .pingfang, .lxgwWenKai: [300, 400, 500]
@@ -173,6 +178,12 @@ enum ReaderFont: String, CaseIterable, Identifiable, Codable, CodingKeyRepresent
     }
 
     func nativeFont(size: CGFloat, weight: Int?) -> NativeFont {
+        #if os(iOS)
+        if self == .songti {
+            guard let face = Songti.faces.first(where: { $0.weight == weight }) else { return .failed }
+            return .ready(.custom(face.name, size: size))
+        }
+        #endif
         if isBuiltin {
             guard self != .system, let family else { return .ready(.system(size: size)) }
             let name = family.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
@@ -197,18 +208,27 @@ enum ReaderFont: String, CaseIterable, Identifiable, Codable, CodingKeyRepresent
     #endif
 
     var isAvailable: Bool {
-        isBuiltin ? Self.preinstalled.contains(self) : FontStore.shared.downloaded.contains(self)
+        #if os(iOS)
+        if self == .songti { return Songti.collectionURL != nil }
+        #endif
+        return isBuiltin ? Self.preinstalled.contains(self) : FontStore.shared.downloaded.contains(self)
     }
 
     static var fontFaceCSS: String {
-        allCases.flatMap { font in
-            (font.package?.faces ?? []).map { face in
+        allCases.flatMap { font -> [String] in
+            #if os(iOS)
+            if font == .songti { return Songti.fontFaceCSS }
+            #endif
+            return (font.package?.faces ?? []).map { face in
                 "@font-face { font-family: \(font.family ?? ""); font-weight: \(face.weights.lowerBound) \(face.weights.upperBound); src: url(\"fonts/\(font.rawValue)/\(face.file)\"); }"
             }
         }.joined(separator: "\n")
     }
 
     static func fontFile(at path: String) -> URL? {
+        #if os(iOS)
+        if path == Songti.path { return Songti.collectionURL }
+        #endif
         let parts = path.split(separator: "/").map(String.init)
         guard parts.count == 3, parts[0] == "fonts",
               let font = ReaderFont(rawValue: parts[1]),
