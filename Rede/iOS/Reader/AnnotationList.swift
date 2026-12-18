@@ -99,15 +99,17 @@ private struct AnnotationRow: View {
                         }
                 }
                 HStack(spacing: 8) {
-                    if let progress {
-                        Text(progress.formatted(.percent.precision(.fractionLength(0))))
-                    }
                     Text(annotation.created.formatted(date: .abbreviated, time: .omitted))
                     Text(annotation.created, format: .verbatim(
                         "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)",
                         timeZone: .autoupdatingCurrent,
                         calendar: .autoupdatingCurrent
                     ))
+                    if let progress {
+                        Spacer(minLength: 0)
+                        Text(progress.formatted(.percent.precision(.fractionLength(0))))
+                            .fixedSize()
+                    }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
