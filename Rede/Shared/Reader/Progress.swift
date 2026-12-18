@@ -22,6 +22,43 @@ struct PageInfo: Codable, Equatable {
     var bookmarks: [String]
 }
 
+struct BookProgress: Equatable {
+    let prefixSums: [Int]
+    let total: Int
+
+    init(chapterLengths: [Int]) {
+        var sums: [Int] = []
+        sums.reserveCapacity(chapterLengths.count + 1)
+        var running = 0
+        sums.append(0)
+        for length in chapterLengths {
+            running += max(length, 0)
+            sums.append(running)
+        }
+        self.prefixSums = sums
+        self.total = running
+    }
+
+    func progress(for position: ReadingPosition, page: PageInfo?) -> Double? {
+        let chapter = position.chapter
+        guard total > 0, chapter >= 0, chapter < prefixSums.count - 1 else { return nil }
+        if chapter == prefixSums.count - 2, let page, page.pageCount > 0, page.page + 1 >= page.pageCount {
+            return 1
+        }
+        let chapterLength = prefixSums[chapter + 1] - prefixSums[chapter]
+        let chapterFraction: Double
+        if position.offset >= 0, position.total > 0 {
+            chapterFraction = min(max(Double(position.offset) / Double(position.total), 0), 1)
+        } else if position.offset >= 0, chapterLength > 0 {
+            chapterFraction = min(max(Double(position.offset) / Double(chapterLength), 0), 1)
+        } else {
+            chapterFraction = min(max(position.ratio, 0), 1)
+        }
+        let read = Double(prefixSums[chapter]) + Double(chapterLength) * chapterFraction
+        return min(max(read / Double(total), 0), 1)
+    }
+}
+
 struct PageViewport: Codable, Equatable {
     let columns: Int
     let contentLeft: Double

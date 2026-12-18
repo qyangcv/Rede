@@ -26,8 +26,9 @@ struct BookProgressIndex: Equatable {
     static let empty = BookProgressIndex(chapterLengths: [], spinePaths: [], toc: [])
 
     let chapterLengths: [Int]
-    let prefixSums: [Int]
-    let total: Int
+    let bookProgress: BookProgress
+    private var prefixSums: [Int] { bookProgress.prefixSums }
+    var total: Int { bookProgress.total }
     let chapterTitles: [String?]
     let chapterSectionTitles: [String?]
     let tocTitlesByID: [String: TitleEntry]
@@ -37,16 +38,8 @@ struct BookProgressIndex: Equatable {
 
     init(chapterLengths: [Int], spinePaths: [String], toc: [TOCItem]) {
         self.chapterLengths = chapterLengths
-        var sums: [Int] = []
-        sums.reserveCapacity(chapterLengths.count + 1)
-        var running = 0
-        sums.append(0)
-        for length in chapterLengths {
-            running += max(length, 0)
-            sums.append(running)
-        }
-        self.prefixSums = sums
-        self.total = running
+        let progress = BookProgress(chapterLengths: chapterLengths)
+        self.bookProgress = progress
 
         var spineIndex: [String: Int] = [:]
         spineIndex.reserveCapacity(spinePaths.count)
@@ -85,7 +78,7 @@ struct BookProgressIndex: Equatable {
         self.chapterSectionTitles = sectionTitles
         self.tocTitlesByID = byID
 
-        if running > 0, !toc.isEmpty {
+        if progress.total > 0, !toc.isEmpty {
             let maxDepth = toc.map(\.depth).max() ?? 0
             var tiers: [[ChapterTick]] = []
             tiers.reserveCapacity(maxDepth + 1)
@@ -96,7 +89,7 @@ struct BookProgressIndex: Equatable {
                     guard let spine = spineIndex[item.entry.path],
                           spine < chapterLengths.count,
                           seenSpines.insert(spine).inserted else { continue }
-                    let p = Double(sums[spine]) / Double(running)
+                    let p = Double(progress.prefixSums[spine]) / Double(progress.total)
                     guard p > 0.002 && p < 0.998 else { continue }
                     let title = item.path.last(where: { !$0.title.isEmpty })?.title
                     rawTicks.append(ChapterTick(chapter: spine, progress: p, title: title))
@@ -116,25 +109,6 @@ struct BookProgressIndex: Equatable {
         } else {
             self.ticksByDepth = []
         }
-    }
-
-    func progress(for position: ReadingPosition, page: PageInfo?) -> Double {
-        let chapter = position.chapter
-        guard total > 0, chapter >= 0, chapter < chapterLengths.count else { return 0 }
-        if chapter == chapterLengths.count - 1, let page, page.pageCount > 0, page.page + 1 >= page.pageCount {
-            return 1
-        }
-        let chapterLength = max(chapterLengths[chapter], 0)
-        let chapterFraction: Double
-        if position.offset >= 0, position.total > 0 {
-            chapterFraction = min(max(Double(position.offset) / Double(position.total), 0), 1)
-        } else if position.offset >= 0, chapterLength > 0 {
-            chapterFraction = min(max(Double(position.offset) / Double(chapterLength), 0), 1)
-        } else {
-            chapterFraction = min(max(position.ratio, 0), 1)
-        }
-        let read = Double(prefixSums[chapter]) + Double(chapterLength) * chapterFraction
-        return min(max(read / Double(total), 0), 1)
     }
 
     func progress(chapter: Int, offset: Int) -> Double? {
@@ -282,7 +256,7 @@ struct ReaderProgressBar: View {
 
     private var liveProgress: Double {
         guard let position, !index.isEmpty else { return 0 }
-        return index.progress(for: position, page: page)
+        return index.bookProgress.progress(for: position, page: page) ?? 0
     }
 
     private var displayProgress: Double {

@@ -14,7 +14,6 @@ struct ReaderScreen: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
     @Bindable private var settings = Settings.shared
-    @State private var showsReturnToAI = false
     @State private var toolbarVisible = false
     @State private var tool: Panel?
     @State private var directPanel: Panel?
@@ -156,7 +155,6 @@ struct ReaderScreen: View {
                     reader.onGesture = { handle($0) }
                     reader.onAnnotationAction = { perform($0) }
                     reader.onTurn = {
-                        showsReturnToAI = false
                         highlightMenu = nil
                         clearSelectionMenu()
                         dismissPanels()
@@ -187,7 +185,6 @@ struct ReaderScreen: View {
                         ai.cancelAll()
                         if tool == .ai { tool = nil }
                         if directPanel == .ai { directPanel = nil }
-                        showsReturnToAI = false
                     }
                 }
                 .onChange(of: settings.pageTransition) { _, new in session.setTransition(new) }
@@ -226,20 +223,6 @@ struct ReaderScreen: View {
         }
     }
 
-    private var returnToAIButton: some View {
-        Button { openAI(quote: nil) } label: {
-            HStack(spacing: 4) {
-                Image(systemName: AIIcon.systemImage)
-                    .font(.caption.weight(.semibold))
-                Text("返回 AI")
-                    .font(.footnote.weight(.medium))
-            }
-            .foregroundStyle(.secondary)
-            .frame(maxHeight: .infinity)
-            .contentShape(.rect)
-        }
-    }
-
     private func toolbarButton(_ title: String, systemImage: String,
                                enabled: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -254,16 +237,37 @@ struct ReaderScreen: View {
         .disabled(!enabled)
     }
 
+    private var bookProgress: Double? {
+        guard let position = session.position, let book = session.book else { return nil }
+        return BookProgress(chapterLengths: book.chapterLengths)
+            .progress(for: position, page: session.page)
+    }
+
+    private var readingInfo: some View {
+        VStack(spacing: 2) {
+            if let title = session.chapter?.entry.title, !title.isEmpty {
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            if let progress = bookProgress {
+                Text(progress, format: .percent.precision(.fractionLength(1)).rounded(rule: .down))
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     private var bottomBar: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
+            HStack(spacing: 8) {
                 historyControls
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if showsReturnToAI && settings.aiEnabled {
-                    returnToAIButton
-                }
+                readingInfo
+                    .frame(maxWidth: .infinity)
                 toolbarButton("设置", systemImage: "gearshape") { tool = .settings }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .frame(height: 56)
             .padding(.horizontal, 16)
@@ -360,7 +364,6 @@ struct ReaderScreen: View {
                 },
                 onJumpToQuote: { quote in
                     dismissPanels()
-                    showsReturnToAI = true
                     session.jump(to: quote)
                 }
             )
@@ -398,7 +401,6 @@ struct ReaderScreen: View {
         if let quote {
             ai.attachQuote(quote)
         }
-        showsReturnToAI = false
         aiDetent = .large
         if toolbarVisible { tool = .ai }
         else { directPanel = .ai }
