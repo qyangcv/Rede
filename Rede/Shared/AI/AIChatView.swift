@@ -322,7 +322,7 @@ struct AIChatView: View {
                             .padding(.horizontal, 11)
                             .padding(.vertical, 5)
                             .frame(minHeight: sendButtonSize)
-                            .background(Color.primary.opacity(0.06), in: Capsule())
+                            .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                         .sheet(isPresented: $showModelPicker) {
@@ -353,7 +353,7 @@ struct AIChatView: View {
                             .padding(.horizontal, 11)
                             .padding(.vertical, 5)
                             .frame(minHeight: sendButtonSize)
-                            .background(Color.primary.opacity(0.06), in: Capsule())
+                            .contentShape(.rect)
                         }
                         .tint(.primary)
                         .accessibilityLabel("思考强度，\(effort.label)")
@@ -373,7 +373,7 @@ struct AIChatView: View {
                 .padding(.trailing, 9)
                 .padding(.bottom, 8)
                 #else
-                .padding(.leading, 12)
+                .padding(.leading, 3)
                 .padding(.trailing, 12)
                 .padding(.bottom, 10)
                 #endif

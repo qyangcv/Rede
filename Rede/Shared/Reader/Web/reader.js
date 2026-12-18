@@ -22,7 +22,8 @@ const LAYOUT_VARS = {
   "--RS__backgroundColor": "transparent",
 };
 
-const frame = document.getElementById("chapter");
+let frame = document.getElementById("chapter");
+let outgoing = null;
 const ROOT = new URL(document.baseURI);
 
 const state = {
@@ -194,11 +195,11 @@ async function turn(delta, silent = false) {
     settle(spread, null, { silent, source: "turn" });
     return true;
   }
-  return goto(state.chapterId + delta, delta > 0 ? 0 : -1, { silent, source: "turn" });
+  return goto(state.chapterId + delta, delta > 0 ? 0 : -1, { silent, source: "turn", retain: !silent && navigator.maxTouchPoints > 0 });
 }
 
 // 导航，at 为数字（页码）、字符串（锚点）或位置对象；返回是否落位（被后续导航打断时为 false）
-async function goto(chapter, at, { searchHit = null, silent = false, forceReload = false, source = "layout" } = {}) {
+async function goto(chapter, at, { searchHit = null, silent = false, forceReload = false, retain = false, source = "layout" } = {}) {
   const path = state.spinePaths[chapter];
   if (path === undefined) return false;
   marks.setSearchHit(searchHit, false);
@@ -208,8 +209,14 @@ async function goto(chapter, at, { searchHit = null, silent = false, forceReload
   if (chapter !== state.chapterId || state.loadedConversion !== state.conversion
       || forceReload || frame.classList.contains("loading")) {
     pendingReflow = null;
+    if (retain) {
+      outgoing = frame;
+      frame = outgoing.cloneNode(false);
+      outgoing.id = "outgoing";
+      outgoing.inert = true;
+    }
     frame.classList.add("loading");
-    clearJustification();
+    if (!outgoing) clearJustification();
     marks.clear();
     const loaded = await load(new URL(path.split("/").map(encodeURIComponent).join("/"), ROOT));
     if (token !== state.navId) return false;
@@ -226,11 +233,14 @@ async function goto(chapter, at, { searchHit = null, silent = false, forceReload
     if (token !== state.navId) return false;
   }
 
+  if (outgoing) clearJustification(outgoing.contentDocument);
   clearJustification(doc);
   measure();
   // 从保存的位置恢复时沿用原锚点，不重新测量，避免多次恢复逐页回退
   settle(locate(at), isPosition(at) ? at.offset : null, { silent, source });
   frame.classList.remove("loading");
+  outgoing?.remove();
+  outgoing = null;
   return true;
 }
 
@@ -239,6 +249,7 @@ function load(url) {
   return new Promise((resolve) => {
     frame.addEventListener("load", () => resolve(frame.contentDocument), { once: true });
     frame.src = url.href;
+    if (!frame.isConnected) outgoing.after(frame);
   });
 }
 

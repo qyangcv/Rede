@@ -28,6 +28,7 @@ final class PageRenderer {
     private let followsMain: Bool
     private var ready: Set<PageDirection> = []
     private var generation = 0
+    private var pendingAnchor: (position: ReadingPosition, task: Task<Void, Never>)?
     private var deferredPreparation: (ReadingPosition, PageInfo, TOCItem?, ProgressReport.Source)?
     var isSuspended = false {
         didSet {
@@ -79,6 +80,8 @@ final class PageRenderer {
 
     func invalidate() {
         generation += 1
+        pendingAnchor?.task.cancel()
+        pendingAnchor = nil
         deferredPreparation = nil
         window = []
         center = 0
@@ -101,11 +104,19 @@ final class PageRenderer {
         }
         invalidate()
         let generation = generation
-        Task {
-            guard let image = await main.snapshot(), generation == self.generation else { return }
+        let task = Task { [weak self, main] in
+            guard !Task.isCancelled else { return }
+            let image = await main.snapshot()
+            guard let self, generation == self.generation else { return }
+            pendingAnchor = nil
+            guard let image else { return }
             let current = RenderedPage(image: image, position: position, page: page, chapter: chapter)
             window = [current]
             onCurrent?(current)
+            for direction in PageDirection.allCases { fill(direction) }
+        }
+        if !followsMain {
+            pendingAnchor = (position, task)
             for direction in PageDirection.allCases { fill(direction) }
         }
     }
@@ -133,17 +144,20 @@ final class PageRenderer {
     }
 
     private func fill(_ direction: PageDirection) {
-        guard ready.contains(direction), !rendering.contains(direction), !window.isEmpty,
+        guard ready.contains(direction), !rendering.contains(direction),
               let reader = readers[direction] else { return }
         let count = direction == .next ? window.count - 1 - center : center
-        guard count < Self.depth, let from = direction == .next ? window.last : window.first else { return }
+        let edge = direction == .next ? window.last : window.first
+        guard count < Self.depth, let from = edge?.position ?? pendingAnchor?.position else { return }
+        let anchorTask = pendingAnchor?.task
         let generation = generation
         rendering.insert(direction)
         Task {
-            let page = await reader.peek(from: from.position, step: direction.step)
+            let page = generation == self.generation ? await reader.peek(from: from, step: direction.step) : nil
+            if generation == self.generation { await anchorTask?.value }
             rendering.remove(direction)
             let end = direction == .next ? window.last : window.first
-            let valid = generation == self.generation && end?.position == from.position
+            let valid = generation == self.generation && end?.position == from
             if valid, let page {
                 if direction == .next {
                     window.append(page)

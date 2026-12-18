@@ -61,7 +61,7 @@ final class SwipePageTurner: PageTurner {
     @ObservationIgnored private let renderer: PageRenderer
     @ObservationIgnored private var navigation: Task<Void, Never>?
     @ObservationIgnored private var pendingPosition: ReadingPosition?
-    @ObservationIgnored private var queuedTurns: [PageDirection] = []
+    @ObservationIgnored private var pendingTurn: PageDirection?
 
     init(reader: Reader) {
         self.reader = reader
@@ -81,7 +81,7 @@ final class SwipePageTurner: PageTurner {
     var layer: AnyView { AnyView(SwipePageLayer(view: pageView).id(ObjectIdentifier(pageView))) }
 
     func beginSwipe(_ direction: PageDirection) -> Slide? {
-        guard !reader.selecting, queuedTurns.isEmpty else { return nil }
+        guard !reader.selecting, pendingTurn == nil else { return nil }
         let current: RenderedPage
         if let slide {
             guard let landing = slide.landing else { return nil }
@@ -143,7 +143,7 @@ final class SwipePageTurner: PageTurner {
     }
 
     func turn(_ direction: PageDirection) {
-        queuedTurns.append(direction)
+        pendingTurn = direction
         guard navigation == nil else { return }
         slide = nil
         navigate()
@@ -151,9 +151,7 @@ final class SwipePageTurner: PageTurner {
 
     func turnIfIdle(_ direction: PageDirection) {
         guard navigation == nil else { return }
-        slide = nil
-        queuedTurns.append(direction)
-        navigate()
+        turn(direction)
     }
 
     func detach() {
@@ -168,7 +166,7 @@ final class SwipePageTurner: PageTurner {
         navigation?.cancel()
         navigation = nil
         pendingPosition = nil
-        queuedTurns.removeAll()
+        pendingTurn = nil
         slide = nil
     }
 
@@ -185,11 +183,11 @@ final class SwipePageTurner: PageTurner {
                 await reader.show(position)
                 guard !Task.isCancelled else { return }
             }
-            if self?.slide?.animationComplete == true || self?.queuedTurns.isEmpty == false {
+            if self?.slide?.animationComplete == true || self?.pendingTurn != nil {
                 self?.slide = nil
             }
-            while let direction = self?.queuedTurns.first {
-                self?.queuedTurns.removeFirst()
+            while let direction = self?.pendingTurn {
+                self?.pendingTurn = nil
                 await reader.turn(direction.step).value
                 guard !Task.isCancelled else { return }
             }

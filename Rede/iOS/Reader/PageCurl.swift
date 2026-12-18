@@ -3,14 +3,18 @@ import UIKit
 
 @Observable
 final class PageCurl: NSObject, PageTurner, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
-    private(set) var turning = false
+    private enum Phase {
+        case idle, interactive, invalidated, settling
+    }
+
+    private var phase = Phase.idle
+    var turning: Bool { phase != .idle }
 
     @ObservationIgnored private weak var controller: UIPageViewController?
     @ObservationIgnored private let reader: Reader
     @ObservationIgnored private let renderer: PageRenderer
     @ObservationIgnored private var gestures: [UIGestureRecognizer] = []
-    @ObservationIgnored private var pendingTurns: [PageDirection] = []
-    @ObservationIgnored private var curling = 0
+    @ObservationIgnored private var pendingTurn: PageDirection?
     @ObservationIgnored private var following: Task<Void, Never>?
 
     init(reader: Reader) {
@@ -18,21 +22,31 @@ final class PageCurl: NSObject, PageTurner, UIPageViewControllerDataSource, UIPa
         renderer = PageRenderer(main: reader)
         super.init()
         renderer.onCurrent = { [weak self] page in self?.receive(page) }
-        renderer.onReset = { [weak self] in self?.pendingTurns.removeAll() }
+        renderer.onReset = { [weak self] in self?.reset() }
         renderer.onFill = { [weak self] direction in
-            guard let self, pendingTurns.first == direction else { return }
-            drainTurns()
+            guard let self, pendingTurn == direction else { return }
+            performPendingTurn()
         }
-        reader.onSelectionChange = { [weak self] active in
-            self?.gestures.forEach { $0.isEnabled = !active }
+        reader.onSelectionChange = { [weak self] _ in
+            self?.updateGestures()
         }
     }
 
     var pages: PageRenderer? { renderer }
     var layer: AnyView { AnyView(PageCurlLayer(curl: self)) }
 
+    private func reset() {
+        pendingTurn = nil
+        if phase == .interactive { phase = .invalidated }
+    }
+
+    private func updateGestures() {
+        let enabled = !reader.selecting && phase != .settling
+        gestures.forEach { $0.isEnabled = enabled }
+    }
+
     func detach() {
-        pendingTurns.removeAll()
+        reset()
         gestures.forEach { reader.webView.removeGestureRecognizer($0) }
         gestures = []
         reader.onSelectionChange = nil
@@ -47,7 +61,7 @@ final class PageCurl: NSObject, PageTurner, UIPageViewControllerDataSource, UIPa
             if recognizer is UITapGestureRecognizer {
                 recognizer.isEnabled = false
             } else {
-                recognizer.isEnabled = !reader.selecting
+                recognizer.isEnabled = !reader.selecting && phase != .settling
                 reader.webView.addGestureRecognizer(recognizer)
                 gestures.append(recognizer)
             }
@@ -60,27 +74,27 @@ final class PageCurl: NSObject, PageTurner, UIPageViewControllerDataSource, UIPa
     }
 
     func turn(_ direction: PageDirection) {
-        pendingTurns.append(direction)
-        drainTurns()
+        pendingTurn = direction
+        performPendingTurn()
     }
 
-    private func drainTurns() {
-        while let direction = pendingTurns.first {
-            guard let anchor = renderer.anchor, let page = renderer.neighbor(of: anchor, direction) else {
-                if renderer.isPreparing(direction) { return }
-                pendingTurns.removeFirst()
-                continue
-            }
-            pendingTurns.removeFirst()
-            turn(from: anchor, to: page, direction: direction)
+    private func performPendingTurn() {
+        guard !turning, let direction = pendingTurn else { return }
+        guard let anchor = renderer.anchor, let page = renderer.neighbor(of: anchor, direction) else {
+            if !renderer.isPreparing(direction) { pendingTurn = nil }
+            return
         }
+        pendingTurn = nil
+        turn(from: anchor, to: page, direction: direction)
     }
 
     private func turn(from anchor: RenderedPage, to page: RenderedPage, direction: PageDirection) {
         guard let controller else { return }
         let back = direction == .next ? anchor : page
         renderer.move(to: page)
-        begin()
+        phase = .settling
+        updateGestures()
+        reader.onTurn?()
         follow(page)
         controller.setViewControllers([PageController(page), PageController(back, isBack: true)],
                                       direction: direction == .next ? .forward : .reverse,
@@ -89,34 +103,28 @@ final class PageCurl: NSObject, PageTurner, UIPageViewControllerDataSource, UIPa
         }
     }
 
-    private func begin() {
-        curling += 1
-        turning = true
-        reader.onTurn?()
-    }
-
     private func follow(_ page: RenderedPage) {
         following = Task { await reader.show(page.position) }
     }
 
     private func end() {
-        curling -= 1
-        guard curling == 0, let page = renderer.anchor else { return }
         let following = following
+        self.following = nil
         Task {
             await following?.value
-            guard curling == 0, let current = renderer.anchor, current.position == page.position else { return }
-            show(current)
+            if let current = renderer.anchor { show(current) }
+            phase = .idle
+            updateGestures()
+            performPendingTurn()
         }
     }
 
     private func receive(_ page: RenderedPage) {
-        guard curling == 0 else { return }
+        guard !turning else { return }
         show(page)
     }
 
     private func show(_ page: RenderedPage) {
-        defer { turning = false }
         if let visible = controller?.viewControllers?.first as? PageController,
            !visible.isBack, visible.page.position == page.position, visible.page.image === page.image {
             return
@@ -148,13 +156,19 @@ final class PageCurl: NSObject, PageTurner, UIPageViewControllerDataSource, UIPa
 
     func pageViewController(_ pageViewController: UIPageViewController,
                             willTransitionTo pendingViewControllers: [UIViewController]) {
-        pendingTurns.removeAll()
-        begin()
+        guard !turning else { return }
+        pendingTurn = nil
+        phase = .interactive
+        reader.onTurn?()
     }
 
     func pageViewController(_ pageViewController: UIPageViewController, didFinishAnimating finished: Bool,
                             previousViewControllers: [UIViewController], transitionCompleted completed: Bool) {
-        if completed, let page = (pageViewController.viewControllers?.first as? PageController)?.page {
+        guard phase == .interactive || phase == .invalidated else { return }
+        let commit = phase == .interactive && completed
+        phase = .settling
+        updateGestures()
+        if commit, let page = (pageViewController.viewControllers?.first as? PageController)?.page {
             renderer.move(to: page)
             follow(page)
         }
