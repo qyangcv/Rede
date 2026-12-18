@@ -3,8 +3,9 @@ import SwiftData
 import UniformTypeIdentifiers
 import ZIPFoundation
 
-private enum LibraryDropdown {
+private enum LibraryDropdown: Equatable {
     case categories, more
+    case book(Book.ID)
 }
 
 struct LibraryView: View {
@@ -35,34 +36,28 @@ struct LibraryView: View {
                     ScrollView {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 0, alignment: .top)], spacing: 8) {
                             ForEach(sortedBooks) { book in
-                                BookCard(book: book)
-                                    .overlay(alignment: .topTrailing) {
-                                        if isSelecting { selectionMark(for: book).padding(4) }
-                                    }
-                                    .padding(8)
-                                    .contentShape(Rectangle())
-                                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 4))
-                                    .onTapGesture { tap(book) }
-                                    .contextMenu { menu(for: book) } preview: {
-                                        BookCard(book: book)
-                                            .padding(8)
-                                            .frame(width: 140)
-                                    }
+                                bookButton(for: book, size: .matchingAnchor) { open in
+                                    BookCard(book: book, isSelected: open)
+                                        .overlay(alignment: .topTrailing) {
+                                            if isSelecting { selectionMark(for: book).padding(4) }
+                                        }
+                                        .padding(8)
+                                }
                             }
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 8)
                     }
+                    .dropdownViewport()
                 case .list:
                     List {
                         ForEach(sortedBooks) { book in
-                            HStack(spacing: 12) {
-                                if isSelecting { selectionMark(for: book) }
-                                BookRow(book: book)
-                                    .contextMenu { menu(for: book) }
+                            bookButton(for: book, size: .standard()) { open in
+                                HStack(spacing: 12) {
+                                    if isSelecting { selectionMark(for: book) }
+                                    BookRow(book: book, isHighlighted: open)
+                                }
                             }
-                            .contentShape(Rectangle())
-                            .onTapGesture { tap(book) }
                             .padding(.horizontal, 16)
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 if !isSelecting {
@@ -221,6 +216,10 @@ struct LibraryView: View {
             switch menu {
             case .categories:
                 categoryOptions
+            case .book(let id):
+                if let book = visibleBooks.first(where: { $0.id == id }) {
+                    bookMenu(for: book)
+                }
             case .more:
                 LibraryMenu(sort: Binding { settings.librarySorting.key } set: {
                                 settings.librarySorting = LibrarySorting(key: $0)
@@ -290,9 +289,11 @@ struct LibraryView: View {
         .sharedBackgroundVisibility(.hidden)
         if !selection.isEmpty {
             ToolbarItemGroup(placement: .bottomBar) {
-                moveButton(for: selectedBooks)
+                Button("移至分类", systemImage: "folder") {
+                    categoryPanel = .move(selectedBooks.map(\.id))
+                }
                 Spacer()
-                shareButton(for: Array(selection))
+                Button(shareTitle(selection.count), systemImage: "square.and.arrow.up") { share(Array(selection)) }
                 Spacer()
                 Button("删除", systemImage: "trash", role: .destructive) { booksToDelete = selectedBooks }
             }
@@ -337,33 +338,32 @@ struct LibraryView: View {
         selection = []
     }
 
+    private func bookButton<Label: View>(for book: Book, size: DropdownSize,
+                                         @ViewBuilder label: @escaping (Bool) -> Label) -> some View {
+        DropdownButton(item: LibraryDropdown.book(book.id), alignment: .center, size: size,
+                       trigger: .longPress { tap(book) }, label: label)
+    }
+
     @ViewBuilder
-    private func menu(for book: Book) -> some View {
+    private func bookMenu(for book: Book) -> some View {
         let targets = isSelecting && selection.contains(book.id) ? selectedBooks : [book]
-        if targets.count > 1 {
-            moveButton(for: targets)
-            shareButton(for: targets.map(\.id))
-            Button("删除 \(targets.count) 本", systemImage: "trash", role: .destructive) {
-                booksToDelete = targets
-            }
-        } else {
-            Button("显示简介", systemImage: "info.circle") { bookToShowInfo = book }
-            Button("编辑信息", systemImage: "pencil") { bookToEdit = book }
-            moveButton(for: targets)
-            if book.file != nil { shareButton(for: [book.id]) }
-            Button("删除", systemImage: "trash", role: .destructive) { booksToDelete = [book] }
+        let multiple = targets.count > 1
+        if !multiple {
+            DropdownRow(title: "显示简介", systemImage: "info.circle") { bookToShowInfo = book }
+            DropdownRow(title: "编辑信息", systemImage: "pencil") { bookToEdit = book }
+        }
+        DropdownRow(title: "移至分类", systemImage: "folder") { categoryPanel = .move(targets.map(\.id)) }
+        if multiple || book.file != nil {
+            DropdownRow(title: shareTitle(targets.count), systemImage: "square.and.arrow.up") { share(targets.map(\.id)) }
+        }
+        DropdownDivider()
+        DropdownRow(title: multiple ? "删除 \(targets.count) 本" : "删除", systemImage: "trash", role: .destructive) {
+            booksToDelete = targets
         }
     }
 
-    private func moveButton(for books: [Book]) -> some View {
-        Button("移至分类…", systemImage: "folder") {
-            categoryPanel = .move(books.map(\.id))
-        }
-    }
-
-    private func shareButton(for ids: [Book.ID]) -> some View {
-        let label = ids.count > 1 ? "分享 \(ids.count) 本" : "分享"
-        return Button(label, systemImage: "square.and.arrow.up") { share(ids) }
+    private func shareTitle(_ count: Int) -> String {
+        count > 1 ? "分享 \(count) 本" : "分享"
     }
 
     private func share(_ ids: [Book.ID]) {

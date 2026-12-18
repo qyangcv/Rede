@@ -90,7 +90,7 @@ struct AIPanel: View {
                 Button {
                     openAISettings()
                 } label: {
-                    Label("AI 设置…", systemImage: "slider.horizontal.3")
+                    Label("AI 设置", systemImage: "slider.horizontal.3")
                 }
             } label: {
                 Image(systemName: "ellipsis")

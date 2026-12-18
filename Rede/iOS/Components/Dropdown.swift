@@ -1,26 +1,62 @@
 import SwiftUI
 
-enum DropdownSize {
-    case standard(CGFloat)
+nonisolated enum DropdownSize: Equatable {
+    case standard(CGFloat? = nil)
+    case matchingAnchor
     case compact
+}
+
+enum DropdownTrigger {
+    case tap
+    case longPress(onTap: () -> Void)
+}
+
+private struct DropdownViewportKey: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
+
+private struct DropdownCheckmarkKey: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
 }
 
 private struct DropdownColumns {
     let scale: CGFloat
+    let hasCheckmarks: Bool
     let cardInset: CGFloat = 6
     let rowInset: CGFloat = 8
     let gap: CGFloat = 8
 
     var checkWidth: CGFloat { 14 * scale }
     var iconWidth: CGFloat { 20 * scale }
-    var textInset: CGFloat { rowInset + checkWidth + gap }
+    var textInset: CGFloat { rowInset + (hasCheckmarks ? checkWidth + gap : 0) }
 }
 
 private struct DropdownAnchor<Item> {
     let item: Item
     let alignment: HorizontalAlignment
     let size: DropdownSize
+    let press: CGPoint?
     var frame: CGRect
+}
+
+private struct DropdownLongPress: UIGestureRecognizerRepresentable {
+    let action: (CGPoint) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        UILongPressGestureRecognizer()
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        if recognizer.state == .began { action(context.converter.localLocation) }
+    }
 }
 
 @Observable
@@ -32,6 +68,7 @@ struct DropdownButton<Item: Equatable, Label: View>: View {
     let item: Item
     let alignment: HorizontalAlignment
     let size: DropdownSize
+    var trigger: DropdownTrigger = .tap
     @ViewBuilder let label: (Bool) -> Label
 
     @Environment(DropdownState<Item>.self) private var menu
@@ -41,25 +78,47 @@ struct DropdownButton<Item: Equatable, Label: View>: View {
     private var isOpen: Bool { menu.anchor?.item == item }
 
     var body: some View {
-        Button {
-            withAnimation(reduceMotion ? .easeOut(duration: 0.12) : .snappy(duration: 0.22, extraBounce: 0)) {
-                menu.anchor = DropdownAnchor(item: item, alignment: alignment, size: size, frame: frame)
+        control
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bounds in
+                frame = bounds
+                if isOpen { menu.anchor?.frame = bounds }
             }
-        } label: {
+            .onDisappear {
+                if isOpen { menu.anchor = nil }
+            }
+    }
+
+    @ViewBuilder
+    private var control: some View {
+        switch trigger {
+        case .tap:
+            Button { open() } label: { label(isOpen) }
+                .buttonStyle(.plain)
+        case .longPress(let onTap):
             label(isOpen)
+                .contentShape(.rect)
+                .gesture(DropdownLongPress { open(at: $0) })
+                .onTapGesture(perform: onTap)
+                .sensoryFeedback(.impact(weight: .light), trigger: isOpen) { _, open in open }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { onTap() }
+                .accessibilityAction(named: "显示菜单") { open() }
         }
-        .buttonStyle(.plain)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bounds in
-            frame = bounds
-            if isOpen { menu.anchor?.frame = bounds }
-        }
-        .onDisappear {
-            if isOpen { menu.anchor = nil }
+    }
+
+    private func open(at press: CGPoint? = nil) {
+        withAnimation(reduceMotion ? .easeOut(duration: 0.12) : .snappy(duration: 0.22, extraBounce: 0)) {
+            menu.anchor = DropdownAnchor(item: item, alignment: alignment, size: size, press: press, frame: frame)
         }
     }
 }
 
 extension View {
+    func dropdownViewport() -> some View {
+        anchorPreference(key: DropdownViewportKey.self, value: .bounds) { $0 }
+    }
+
     func dropdownContentInsets() -> some View {
         modifier(DropdownContentInsets())
     }
@@ -92,7 +151,8 @@ private struct DropdownHost<Item, Background: ShapeStyle, Options: View>: ViewMo
     let background: Background
     let options: (Item) -> Options
     @State private var menu = DropdownState<Item>()
-    private var columns: DropdownColumns { DropdownColumns(scale: scale) }
+    @State private var hasCheckmarks = false
+    private var columns: DropdownColumns { DropdownColumns(scale: scale, hasCheckmarks: hasCheckmarks) }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric(relativeTo: .subheadline) private var scale: CGFloat = 1
@@ -102,7 +162,7 @@ private struct DropdownHost<Item, Background: ShapeStyle, Options: View>: ViewMo
         content
             .environment(menu)
             .accessibilityHidden(menu.anchor != nil)
-            .overlay {
+            .overlayPreferenceValue(DropdownViewportKey.self) { viewport in
                 GeometryReader { proxy in
                     if let anchor = menu.anchor {
                         Color.clear
@@ -110,37 +170,27 @@ private struct DropdownHost<Item, Background: ShapeStyle, Options: View>: ViewMo
                             .contentShape(.rect)
                             .onTapGesture { dismiss {} }
                             .accessibilityHidden(true)
-                        dropdown(anchor, in: proxy)
+                        dropdown(anchor, in: proxy, viewport: viewport)
                     }
                 }
+                .onPreferenceChange(DropdownCheckmarkKey.self) { hasCheckmarks = $0 }
             }
             .onChange(of: scenePhase) {
                 if scenePhase == .background { menu.anchor = nil }
             }
     }
 
-    private func dropdown(_ anchor: DropdownAnchor<Item>, in proxy: GeometryProxy) -> some View {
+    private func dropdown(_ anchor: DropdownAnchor<Item>, in proxy: GeometryProxy, viewport: Anchor<CGRect>?) -> some View {
         let origin = proxy.frame(in: .global).origin
         let button = anchor.frame.offsetBy(dx: -origin.x, dy: -origin.y)
-        let area = CGRect(origin: .zero, size: proxy.size).insetBy(dx: 12, dy: 6)
-        let above = button.minY - 6 - area.minY
-        let below = area.maxY - button.maxY - 6
-        let up = above > below
-        let compact: Bool
-        let width: CGFloat?
-        switch anchor.size {
-        case .standard(let preferred):
-            compact = false
-            width = min(preferred * scale, area.width)
-        case .compact:
-            compact = true
-            width = nil
-        }
-        let layout = DropdownLayout(area: area, button: button, alignment: anchor.alignment, width: width,
-                                    up: up, textInset: columns.cardInset + columns.textInset)
-        let pivot = UnitPoint(x: anchor.alignment == .trailing ? 1 : anchor.alignment == .leading ? 0 : 0.5,
-                              y: up ? 1 : 0)
-        let transition = AnyTransition.scale(scale: 0.94, anchor: pivot).combined(with: .opacity)
+        let bounds = CGRect(origin: .zero, size: proxy.size)
+        let visible = anchor.size == .matchingAnchor ? viewport.map { proxy[$0].intersection(bounds) } : nil
+        let area = (visible ?? bounds).insetBy(dx: 12, dy: 6)
+        let compact = anchor.size == .compact
+        let layout = DropdownLayout(area: area, button: button, alignment: anchor.alignment, size: anchor.size,
+                                    scale: scale, press: anchor.press, textInset: columns.cardInset + columns.textInset)
+        let pivot = layout.pivot(in: proxy.size)
+        let transition = reduceMotion ? AnyTransition.opacity : .scale(scale: 0.94, anchor: pivot).combined(with: .opacity)
 
         return layout {
             card(anchor.item)
@@ -148,8 +198,9 @@ private struct DropdownHost<Item, Background: ShapeStyle, Options: View>: ViewMo
                 .environment(\.dropdownColumns, columns)
                 .environment(\.dropdownRowHeight, compact && !typeSize.isAccessibilitySize ? 36 : 44)
                 .floatingSurface(background, radius: compact ? 16 : 18)
-                .transition(reduceMotion ? .opacity : transition)
+                .transition(anchor.size == .matchingAnchor ? .identity : transition)
         }
+        .transition(anchor.size == .matchingAnchor ? transition : .identity)
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape) { dismiss {} }
     }
@@ -182,9 +233,33 @@ private struct DropdownLayout: Layout {
     let area: CGRect
     let button: CGRect
     let alignment: HorizontalAlignment
-    let width: CGFloat?
-    let up: Bool
+    let size: DropdownSize
+    let scale: CGFloat
+    let press: CGPoint?
     let textInset: CGFloat
+
+    private var up: Bool { button.midY > area.midY }
+
+    private var touch: CGPoint {
+        CGPoint(x: button.minX + (press?.x ?? button.width / 2),
+                y: button.minY + (press?.y ?? button.height / 2))
+    }
+
+    func pivot(in container: CGSize) -> UnitPoint {
+        if size == .matchingAnchor {
+            return UnitPoint(x: touch.x / container.width, y: touch.y / container.height)
+        }
+        return UnitPoint(x: alignment == .trailing ? 1 : alignment == .leading ? 0 : 0.5, y: up ? 1 : 0)
+    }
+
+    private func origin(at point: CGFloat, length: CGFloat, within range: ClosedRange<CGFloat>) -> CGFloat {
+        let gap: CGFloat = 8
+        let after = range.upperBound - point
+        let before = point - range.lowerBound
+        let forward = after >= length + gap || after >= before
+        let start = forward ? point + gap : point - gap - length
+        return max(range.lowerBound, min(start, range.upperBound - length))
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         proposal.replacingUnspecifiedDimensions()
@@ -192,7 +267,21 @@ private struct DropdownLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let card = subviews[0]
-        let w = width ?? min(area.width, max(120, card.sizeThatFits(.unspecified).width))
+        let preferred = switch size {
+        case .standard(let width?): width * scale
+        case .matchingAnchor: max(button.width, card.sizeThatFits(.unspecified).width)
+        case .standard(nil), .compact: max(120, card.sizeThatFits(.unspecified).width)
+        }
+        let w = min(area.width, preferred)
+        if size == .matchingAnchor {
+            let proposal = ProposedViewSize(width: w, height: area.height)
+            let height = card.sizeThatFits(proposal).height
+            let left = origin(at: touch.x, length: w, within: area.minX...area.maxX)
+            let top = origin(at: touch.y, length: height, within: area.minY...area.maxY)
+            card.place(at: CGPoint(x: bounds.minX + left, y: bounds.minY + top),
+                       anchor: .topLeading, proposal: proposal)
+            return
+        }
         let x = switch alignment {
         case .leading: button.minX - textInset
         case .trailing: button.maxX - w
@@ -212,7 +301,7 @@ private struct DropdownAction {
 }
 
 private extension EnvironmentValues {
-    @Entry var dropdownColumns = DropdownColumns(scale: 1)
+    @Entry var dropdownColumns = DropdownColumns(scale: 1, hasCheckmarks: false)
     @Entry var dropdownRowHeight: CGFloat = 44
     @Entry var dropdownAction = DropdownAction { $0() }
 }
@@ -222,6 +311,7 @@ struct DropdownRow: View {
     var systemImage: String?
     var detail: String?
     var selected: Bool?
+    var role: ButtonRole?
     let action: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -230,14 +320,16 @@ struct DropdownRow: View {
     @Environment(\.dropdownColumns) private var columns
 
     var body: some View {
-        Button { dropdown.perform(action) } label: {
+        Button(role: role) { dropdown.perform(action) } label: {
             HStack(alignment: .firstTextBaseline, spacing: columns.gap) {
-                Image(systemName: "checkmark")
-                    .imageScale(.small)
-                    .fontWeight(.semibold)
-                    .frame(width: columns.checkWidth)
-                    .opacity(selected == true ? 1 : 0)
-                    .accessibilityHidden(true)
+                if columns.hasCheckmarks {
+                    Image(systemName: "checkmark")
+                        .imageScale(.small)
+                        .fontWeight(.semibold)
+                        .frame(width: columns.checkWidth)
+                        .opacity(selected == true ? 1 : 0)
+                        .accessibilityHidden(true)
+                }
                 if let systemImage {
                     Image(systemName: systemImage)
                         .frame(width: columns.iconWidth, alignment: .leading)
@@ -262,6 +354,7 @@ struct DropdownRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(DropdownRowStyle())
+        .preference(key: DropdownCheckmarkKey.self, value: selected != nil)
         .accessibilityAddTraits(selected == true ? .isSelected : [])
     }
 }
@@ -269,6 +362,7 @@ struct DropdownRow: View {
 private struct DropdownRowStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .foregroundStyle(configuration.role == .destructive ? Color.red : Color.primary)
             .background(.primary.opacity(configuration.isPressed ? 0.09 : 0), in: .rect(cornerRadius: 12))
     }
 }

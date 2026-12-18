@@ -75,7 +75,7 @@ struct AISheet: View {
                     }
                 }
                 DropdownDivider()
-                DropdownRow(title: "AI 设置…", systemImage: "slider.horizontal.3") {
+                DropdownRow(title: "AI 设置", systemImage: "slider.horizontal.3") {
                     dismissKeyboard()
                     showSettings = true
                 }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BookRow: View {
     let book: Book
+    let isHighlighted: Bool
     @Environment(\.colorScheme) private var colorScheme
 
     private let shape = RoundedRectangle(cornerRadius: 16)
@@ -34,7 +35,7 @@ struct BookRow: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .background(background, in: shape)
+        .overlay { shape.fill(.primary.opacity(isHighlighted ? 0.08 : 0)) }
         .contentShape(shape)
-        .contentShape(.contextMenuPreview, shape)
     }
 }

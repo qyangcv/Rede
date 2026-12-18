@@ -81,7 +81,7 @@ struct NoteEditor: View {
         VStack(alignment: .leading, spacing: 6 * metrics.controlScale) {
             ZStack(alignment: .topLeading) {
                 if !hasInput {
-                    Text("添加笔记…")
+                    Text("添加笔记")
                         .font(.system(size: metrics.fontSize))
                         .foregroundStyle(.tertiary)
                         .padding(.top, 1)
