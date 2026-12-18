@@ -2,8 +2,13 @@ import SwiftUI
 
 nonisolated enum DropdownSize: Equatable {
     case standard(CGFloat? = nil)
-    case matchingAnchor
+    case atTouch(matchAnchorWidth: Bool)
     case compact
+
+    var followsTouch: Bool {
+        if case .atTouch = self { return true }
+        return false
+    }
 }
 
 enum DropdownTrigger {
@@ -59,6 +64,21 @@ private struct DropdownLongPress: UIGestureRecognizerRepresentable {
     }
 }
 
+private struct DropdownSecondaryClick: UIGestureRecognizerRepresentable {
+    let action: (CGPoint) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UITapGestureRecognizer {
+        let recognizer = UITapGestureRecognizer()
+        recognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
+        recognizer.buttonMaskRequired = .secondary
+        return recognizer
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UITapGestureRecognizer, context: Context) {
+        action(context.converter.localLocation)
+    }
+}
+
 @Observable
 private final class DropdownState<Item> {
     var anchor: DropdownAnchor<Item>?
@@ -98,6 +118,7 @@ struct DropdownButton<Item: Equatable, Label: View>: View {
             label(isOpen)
                 .contentShape(.rect)
                 .gesture(DropdownLongPress { open(at: $0) })
+                .gesture(DropdownSecondaryClick { open(at: $0) })
                 .onTapGesture(perform: onTap)
                 .sensoryFeedback(.impact(weight: .light), trigger: isOpen) { _, open in open }
                 .accessibilityElement(children: .combine)
@@ -181,10 +202,11 @@ private struct DropdownHost<Item, Background: ShapeStyle, Options: View>: ViewMo
     }
 
     private func dropdown(_ anchor: DropdownAnchor<Item>, in proxy: GeometryProxy, viewport: Anchor<CGRect>?) -> some View {
-        let origin = proxy.frame(in: .global).origin
-        let button = anchor.frame.offsetBy(dx: -origin.x, dy: -origin.y)
+        let frame = proxy.frame(in: .global)
+        let button = anchor.frame.offsetBy(dx: -frame.minX, dy: -frame.minY)
+            .applying(CGAffineTransform(scaleX: proxy.size.width / frame.width, y: proxy.size.height / frame.height))
         let bounds = CGRect(origin: .zero, size: proxy.size)
-        let visible = anchor.size == .matchingAnchor ? viewport.map { proxy[$0].intersection(bounds) } : nil
+        let visible = anchor.size.followsTouch ? viewport.map { proxy[$0].intersection(bounds) } : nil
         let area = (visible ?? bounds).insetBy(dx: 12, dy: 6)
         let compact = anchor.size == .compact
         let layout = DropdownLayout(area: area, button: button, alignment: anchor.alignment, size: anchor.size,
@@ -198,9 +220,9 @@ private struct DropdownHost<Item, Background: ShapeStyle, Options: View>: ViewMo
                 .environment(\.dropdownColumns, columns)
                 .environment(\.dropdownRowHeight, compact && !typeSize.isAccessibilitySize ? 36 : 44)
                 .floatingSurface(background, radius: compact ? 16 : 18)
-                .transition(anchor.size == .matchingAnchor ? .identity : transition)
+                .transition(anchor.size.followsTouch ? .identity : transition)
         }
-        .transition(anchor.size == .matchingAnchor ? transition : .identity)
+        .transition(anchor.size.followsTouch ? transition : .identity)
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape) { dismiss {} }
     }
@@ -246,7 +268,7 @@ private struct DropdownLayout: Layout {
     }
 
     func pivot(in container: CGSize) -> UnitPoint {
-        if size == .matchingAnchor {
+        if size.followsTouch {
             return UnitPoint(x: touch.x / container.width, y: touch.y / container.height)
         }
         return UnitPoint(x: alignment == .trailing ? 1 : alignment == .leading ? 0 : 0.5, y: up ? 1 : 0)
@@ -269,11 +291,11 @@ private struct DropdownLayout: Layout {
         let card = subviews[0]
         let preferred = switch size {
         case .standard(let width?): width * scale
-        case .matchingAnchor: max(button.width, card.sizeThatFits(.unspecified).width)
-        case .standard(nil), .compact: max(120, card.sizeThatFits(.unspecified).width)
+        case .atTouch(true): max(button.width, card.sizeThatFits(.unspecified).width)
+        case .atTouch(false), .standard(nil), .compact: max(120, card.sizeThatFits(.unspecified).width)
         }
         let w = min(area.width, preferred)
-        if size == .matchingAnchor {
+        if size.followsTouch {
             let proposal = ProposedViewSize(width: w, height: area.height)
             let height = card.sizeThatFits(proposal).height
             let left = origin(at: touch.x, length: w, within: area.minX...area.maxX)

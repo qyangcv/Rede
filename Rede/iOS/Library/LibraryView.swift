@@ -42,7 +42,7 @@ struct LibraryView: View {
                     ScrollView {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 0, alignment: .top)], spacing: 8) {
                             ForEach(sortedBooks) { book in
-                                bookButton(for: book, size: .matchingAnchor) { open in
+                                bookButton(for: book, size: .atTouch(matchAnchorWidth: true)) { open in
                                     BookCard(book: book, isSelected: open)
                                         .overlay(alignment: .topTrailing) {
                                             if isSelecting { selectionMark(for: book).padding(4) }

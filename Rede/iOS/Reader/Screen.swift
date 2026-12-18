@@ -537,6 +537,14 @@ private struct AnnotationSheet: View {
                            onSelect: onSelect,
                            onDelete: onDelete)
         }
+        .dropdownHost(background: ChromeStyle(background: Settings.shared.readerStyle.background, level: .card)) { (id: String) in
+            if let annotation = annotations.first(where: { $0.id == id }) {
+                let title = kind == .bookmark ? "移除书签" : annotation.note.isEmpty ? "移除高亮" : "移除高亮与笔记"
+                DropdownRow(title: title, systemImage: "trash", role: .destructive) {
+                    onDelete(annotation)
+                }
+            }
+        }
         .onChange(of: highlights.isEmpty) { _, isEmpty in
             if isEmpty { colorFilter = nil }
         }

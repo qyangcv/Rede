@@ -28,21 +28,13 @@ struct AnnotationList: View {
                 ForEach(sections) { section in
                     Section {
                         ForEach(section.annotations) { annotation in
-                            Button {
-                                onSelect(annotation)
-                            } label: {
+                            DropdownButton(item: annotation.id, alignment: .center, size: .atTouch(matchAnchorWidth: false),
+                                           trigger: .longPress { onSelect(annotation) }) { _ in
                                 AnnotationRow(annotation: annotation, isBookmark: kind == .bookmark,
                                               progress: progress(annotation), displayText: displayText)
                             }
-                            .buttonStyle(.plain)
                             .listRowInsets(.vertical, 6)
                             .listRowBackground(Color.clear)
-                            .contextMenu {
-                                Button(kind == .bookmark ? "移除书签" : annotation.note.isEmpty ? "移除高亮" : "移除高亮与笔记",
-                                       systemImage: "trash", role: .destructive) {
-                                    onDelete(annotation)
-                                }
-                            }
                             .swipeActions {
                                 Button("移除", systemImage: "trash", role: .destructive) {
                                     onDelete(annotation)
@@ -59,6 +51,7 @@ struct AnnotationList: View {
                 }
             }
             .listStyle(.plain)
+            .dropdownViewport()
             .scrollContentBackground(.hidden)
             .environment(\.defaultMinListHeaderHeight, 0)
         }
