@@ -157,6 +157,7 @@ struct ReaderScreen: View {
                     settings.readerStyle.background.swatch(for: colorScheme)
                         .ignoresSafeArea()
                 }
+                .mask { ConcentricRectangle().ignoresSafeArea() }
                 .opacity(dismissal.isActive ? 0 : 1)
                 .presentationBackground(.clear)
                 .statusBarHidden(!chromeVisible)

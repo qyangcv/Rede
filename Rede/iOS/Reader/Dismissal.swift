@@ -25,7 +25,9 @@ final class Dismissal {
         if distance > Self.pullDistance || velocity > Self.pullVelocity {
             close(in: window, onClose: onClose)
         } else if let snapshot {
-            snapshot.move(to: 0, animation: .spring) {
+            UIView.animate(.spring) {
+                snapshot.move(to: 0)
+            } completion: {
                 guard snapshot.offset == 0 else { return }
                 snapshot.remove()
                 self.snapshot = nil
@@ -39,8 +41,8 @@ final class Dismissal {
             return
         }
         self.snapshot = snapshot
-        snapshot.move(to: snapshot.height, animation: .easeOut(duration: 0.25)) {
-            onClose()
+        snapshot.slideOut {
+            withTransaction(\.disablesAnimations, true) { onClose() }
             snapshot.remove()
             self.snapshot = nil
         }
@@ -50,8 +52,8 @@ final class Dismissal {
 @MainActor
 private final class PullSnapshot {
     private let view: UIView
-    private(set) var offset: CGFloat = 0
-    var height: CGFloat { view.bounds.height }
+    private let updateLink: UIUpdateLink
+    var offset: CGFloat { view.transform.ty }
 
     init?(window: UIWindow?) {
         guard let window, let view = window.snapshotView(afterScreenUpdates: false) else { return nil }
@@ -61,19 +63,31 @@ private final class PullSnapshot {
         view.cornerConfiguration = .corners(radius: .containerConcentric())
         view.cornerConfiguration = .corners(radius: .fixed(view.effectiveRadius(corner: .topLeft)))
         self.view = view
+        updateLink = UIUpdateLink(view: view)
+        updateLink.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        updateLink.isEnabled = true
     }
 
-    func move(to offset: CGFloat, animation: Animation? = nil, completion: (() -> Void)? = nil) {
-        self.offset = offset
-        let changes = { self.view.transform = CGAffineTransform(translationX: 0, y: offset) }
-        if let animation {
-            UIView.animate(animation, changes: changes, completion: completion)
-        } else {
-            changes()
-        }
+    func move(to offset: CGFloat) {
+        view.transform = CGAffineTransform(translationX: 0, y: offset)
+    }
+
+    func slideOut(completion: @escaping () -> Void) {
+        let animation = CABasicAnimation(keyPath: "transform.translation.y")
+        animation.fromValue = offset
+        animation.toValue = view.bounds.height
+        animation.duration = 0.25
+        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        animation.preferredFrameRateRange = updateLink.preferredFrameRateRange
+        CATransaction.begin()
+        CATransaction.setCompletionBlock(completion)
+        move(to: view.bounds.height)
+        view.layer.add(animation, forKey: animation.keyPath)
+        CATransaction.commit()
     }
 
     func remove() {
+        updateLink.isEnabled = false
         view.removeFromSuperview()
     }
 }
@@ -102,7 +116,7 @@ private struct PullDown: UIGestureRecognizerRepresentable {
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
         let distance = recognizer.translation(in: recognizer.view).y
         switch recognizer.state {
-        case .changed: onChange(distance)
+        case .began, .changed: onChange(distance)
         case .ended: onEnd(distance, recognizer.velocity(in: recognizer.view).y)
         case .cancelled, .failed: onEnd(0, 0)
         default: break
