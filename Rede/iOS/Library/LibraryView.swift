@@ -9,6 +9,12 @@ private enum LibraryDropdown: Equatable {
 }
 
 struct LibraryView: View {
+    private struct PendingDeletion {
+        let books: [Book]
+        let title: String
+        let message: String
+    }
+
     @Environment(\.modelContext) private var modelContext
     @Environment(ReaderSession.self) private var session
     @Environment(\.colorScheme) private var colorScheme
@@ -21,7 +27,7 @@ struct LibraryView: View {
     @State private var importProgress: ImportProgress?
     @State private var showSettings = false
     @State private var errors: [String] = []
-    @State private var booksToDelete: [Book] = []
+    @State private var pendingDeletion: PendingDeletion?
     @State private var isSelecting = false
     @State private var selection: Set<Book.ID> = []
     @State private var bookToEdit: Book?
@@ -62,7 +68,7 @@ struct LibraryView: View {
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 if !isSelecting {
                                     Button("删除", systemImage: "trash") {
-                                        booksToDelete = [book]
+                                        confirmDeletion(of: [book])
                                     }
                                     .tint(.red)
                                 }
@@ -178,24 +184,6 @@ struct LibraryView: View {
             .onChange(of: shareItem?.folder) { oldFolder, _ in
                 if let oldFolder { try? FileManager.default.removeItem(at: oldFolder) }
             }
-            .alert(
-                booksToDelete.count > 1 ? "删除选中的 \(booksToDelete.count) 本书？"
-                                        : "删除：\(booksToDelete.first?.name ?? "") ？",
-                isPresented: Binding(get: { !booksToDelete.isEmpty },
-                                     set: { if !$0 { booksToDelete = [] } }),
-                presenting: booksToDelete
-            ) { books in
-                Button("删除", role: .destructive) { delete(books) }
-                Button("取消", role: .cancel) {}
-            } message: { books in
-                Text(BookRemover.deleteMessage(for: books, in: modelContext))
-            }
-            .alert("操作失败", isPresented: Binding(get: { !errors.isEmpty },
-                                                  set: { if !$0 { errors = [] } })) {
-                Button("好") {}
-            } message: {
-                Text(errors.joined(separator: "\n"))
-            }
             .onOpenURL { url in
                 Task {
                     ImportProgress.begin(&importProgress, count: 1)
@@ -231,7 +219,21 @@ struct LibraryView: View {
                             onSettings: { showSettings = true })
             }
         }
+        .allowsHitTesting(!isShowingAlert)
+        .accessibilityHidden(isShowingAlert)
+        .overlay {
+            if let pendingDeletion {
+                LibraryAlert(title: pendingDeletion.title, message: pendingDeletion.message,
+                             onDelete: { delete(pendingDeletion.books) },
+                             dismiss: { self.pendingDeletion = nil })
+            } else if !errors.isEmpty {
+                LibraryAlert(title: "操作失败", message: errors.joined(separator: "\n"),
+                             dismiss: { errors = [] })
+            }
+        }
     }
+
+    private var isShowingAlert: Bool { pendingDeletion != nil || !errors.isEmpty }
 
     private var shelfTitle: String { selectedCategory?.name ?? BookCategories.libraryName }
 
@@ -295,7 +297,7 @@ struct LibraryView: View {
                 Spacer()
                 Button(shareTitle(selection.count), systemImage: "square.and.arrow.up") { share(Array(selection)) }
                 Spacer()
-                Button("删除", systemImage: "trash", role: .destructive) { booksToDelete = selectedBooks }
+                Button("删除", systemImage: "trash", role: .destructive) { confirmDeletion(of: selectedBooks) }
             }
             .sharedBackgroundVisibility(.hidden)
         }
@@ -358,7 +360,7 @@ struct LibraryView: View {
         }
         DropdownDivider()
         DropdownRow(title: multiple ? "删除 \(targets.count) 本" : "删除", systemImage: "trash", role: .destructive) {
-            booksToDelete = targets
+            confirmDeletion(of: targets)
         }
     }
 
@@ -381,6 +383,13 @@ struct LibraryView: View {
         } catch {
             errors.append(error.localizedDescription)
         }
+    }
+
+    private func confirmDeletion(of books: [Book]) {
+        guard let first = books.first else { return }
+        let title = books.count > 1 ? "删除选中的 \(books.count) 本书？" : "删除：\(first.name)？"
+        pendingDeletion = PendingDeletion(books: books, title: title,
+                                          message: BookRemover.deleteMessage(for: books, in: modelContext))
     }
 
     private func delete(_ books: [Book]) {
