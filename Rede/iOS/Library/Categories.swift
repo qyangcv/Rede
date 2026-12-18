@@ -104,13 +104,22 @@ struct LibraryCategories: View {
                 Button("好") {}
             } message: { Text(error ?? "") }
         }
+        .tint(.primary)
         .onChange(of: books.isEmpty, initial: true) {
             if case .move = panel, books.isEmpty { dismiss() }
         }
     }
 
     private var newCategoryButton: some View {
-        Button("新建分类", systemImage: "plus") { beginNaming(nil) }
+        Button { beginNaming(nil) } label: {
+            Label {
+                Text("新建分类")
+            } icon: {
+                Image(systemName: "plus.circle")
+                    .font(.body.weight(.medium))
+                    .imageScale(.medium)
+            }
+        }
     }
 
     private func managementRow(_ category: BookCategory) -> some View {
