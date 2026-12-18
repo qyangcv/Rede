@@ -310,7 +310,7 @@ final class AISession {
                 var roundToolCalls: [AIToolCallRequest] = []
                 var roundContent = ""
                 var roundReasoning = ""
-                var roundRawReasoningItems: [String] = []
+                var roundReasoningItems: [AIReasoningItem] = []
                 let isLastRound = round == Self.maxToolRounds - 1
                 let request = AIStreamRequest(
                     provider: provider,
@@ -345,8 +345,8 @@ final class AISession {
                             roundReasoning += delta
                             accumulatedReasoning += delta
                             await deltaChannel.send((delta, ""))
-                        case .reasoningItemJSON(let json):
-                            roundRawReasoningItems.append(json)
+                        case .reasoningItem(let item):
+                            roundReasoningItems.append(item)
                         case .textDelta(let delta):
                             roundContent += delta
                             accumulatedContent += delta
@@ -390,7 +390,7 @@ final class AISession {
                 workingItems.append(.assistantToolTurn(
                     content: roundContent,
                     reasoning: roundReasoning,
-                    rawReasoningItems: roundRawReasoningItems,
+                    reasoningItems: roundReasoningItems,
                     calls: roundToolCalls
                 ))
 

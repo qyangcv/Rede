@@ -7,9 +7,11 @@ nonisolated struct AIToolCallRequest: Sendable, Hashable {
     let arguments: String
 }
 
+typealias AIReasoningItem = [String: AIJSONValue]
+
 nonisolated enum AIStreamEvent: Sendable {
     case reasoningDelta(String)
-    case reasoningItemJSON(String)
+    case reasoningItem(AIReasoningItem)
     case textDelta(String)
     case toolCall(AIToolCallRequest)
     case completed
@@ -20,7 +22,7 @@ nonisolated enum AIStreamEvent: Sendable {
 nonisolated enum AIRequestItem: Sendable {
     case user(String)
     case assistant(String)
-    case assistantToolTurn(content: String, reasoning: String, rawReasoningItems: [String], calls: [AIToolCallRequest])
+    case assistantToolTurn(content: String, reasoning: String, reasoningItems: [AIReasoningItem], calls: [AIToolCallRequest])
     case functionCallOutput(callID: String, output: String)
 }
 
@@ -33,6 +35,10 @@ nonisolated struct AIStreamRequest: Sendable {
     let instructions: String
     let items: [AIRequestItem]
     let tools: [AIToolDefinition]
+
+    var reasoning: AIReasoningParameters? {
+        reasoningEffort.map { provider.reasoningParameters(for: $0, endpoint: endpoint) }
+    }
 }
 
 nonisolated enum AIClientError: LocalizedError, Sendable {
@@ -56,12 +62,12 @@ nonisolated protocol AIStreamingClient: Sendable {
     func stream(_ request: AIStreamRequest) -> AsyncThrowingStream<AIStreamEvent, Error>
 }
 
-private nonisolated protocol AISSEParser: AnyObject, Sendable {
-    func parse(payload: String) -> [AIStreamEvent]
-    func finish(sawDone: Bool) -> [AIStreamEvent]
+nonisolated protocol AISSEParser: Sendable {
+    mutating func parse(payload: String) -> [AIStreamEvent]
+    mutating func finish(sawDone: Bool) -> [AIStreamEvent]
 }
 
-nonisolated final class AIClient: AIStreamingClient, @unchecked Sendable {
+nonisolated final class AIClient: AIStreamingClient {
     static let shared = AIClient()
 
     private let session: URLSession
@@ -87,17 +93,24 @@ nonisolated final class AIClient: AIStreamingClient, @unchecked Sendable {
     func stream(_ request: AIStreamRequest) -> AsyncThrowingStream<AIStreamEvent, Error> {
         AsyncThrowingStream { continuation in
             do {
-                let urlRequest: URLRequest
+                let body: any Encodable
                 let parser: any AISSEParser
                 switch request.endpoint.wireProtocol {
                 case .responses:
-                    urlRequest = try ResponsesWireAdapter.makeStreamRequest(request)
+                    body = ResponsesRequest(request)
                     parser = ResponsesSSEParser()
                 case .chatCompletions:
-                    urlRequest = try ChatCompletionsWireAdapter.makeStreamRequest(request)
+                    body = ChatCompletionsRequest(request)
                     parser = ChatCompletionsSSEParser()
                 }
 
+                let urlRequest = try Self.makePostRequest(
+                    endpoint: request.endpoint,
+                    provider: request.provider,
+                    apiKey: request.apiKey,
+                    payload: body,
+                    acceptStream: true
+                )
                 let delegate = SSEStreamDelegate(continuation: continuation, parser: parser)
                 let config = URLSessionConfiguration.default
                 config.timeoutIntervalForRequest = 180
@@ -122,23 +135,17 @@ nonisolated final class AIClient: AIStreamingClient, @unchecked Sendable {
         apiKey: String,
         model: String
     ) async throws {
-        let urlRequest: URLRequest
-        switch endpoint.wireProtocol {
-        case .responses:
-            urlRequest = try ResponsesWireAdapter.makeConnectionTestRequest(
-                provider: provider,
-                endpoint: endpoint,
-                apiKey: apiKey,
-                model: model
-            )
-        case .chatCompletions:
-            urlRequest = try ChatCompletionsWireAdapter.makeConnectionTestRequest(
-                provider: provider,
-                endpoint: endpoint,
-                apiKey: apiKey,
-                model: model
-            )
+        let body: any Encodable = switch endpoint.wireProtocol {
+        case .responses: ResponsesRequest(ping: model)
+        case .chatCompletions: ChatCompletionsRequest(ping: model)
         }
+        let urlRequest = try Self.makePostRequest(
+            endpoint: endpoint,
+            provider: provider,
+            apiKey: apiKey,
+            payload: body,
+            acceptStream: false
+        )
         let (data, response) = try await session.data(for: urlRequest)
         guard let http = response as? HTTPURLResponse else {
             throw AIClientError.invalidResponse
@@ -182,20 +189,19 @@ nonisolated final class AIClient: AIStreamingClient, @unchecked Sendable {
         return try provider.parseModels(from: data, endpoint: endpoint)
     }
 
-    fileprivate static func makePostRequest(
-        url: URL?,
+    private static func makePostRequest(
+        endpoint: AIProviderEndpoint,
         provider: any AIProvider,
         apiKey: String,
-        payload: [String: Any],
-        timeout: TimeInterval,
+        payload: some Encodable,
         acceptStream: Bool
     ) throws -> URLRequest {
-        guard let url else {
+        guard let url = endpoint.resolvedRequestURL else {
             throw AIClientError.invalidEndpoint
         }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.timeoutInterval = timeout
+        request.timeoutInterval = acceptStream ? 180 : 30
         if !apiKey.isEmpty {
             request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         }
@@ -204,401 +210,32 @@ nonisolated final class AIClient: AIStreamingClient, @unchecked Sendable {
         for (header, value) in provider.extraHeaders {
             request.setValue(value, forHTTPHeaderField: header)
         }
-        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        request.httpBody = try JSONEncoder().encode(payload)
         return request
     }
 
     fileprivate static func extractErrorMessage(from data: Data) -> String? {
-        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            if let error = json["error"] as? [String: Any], let msg = error["message"] as? String, !msg.isEmpty {
-                return msg
-            }
-            if let msg = json["message"] as? String, !msg.isEmpty {
-                return msg
-            }
+        if let failure = try? JSONDecoder().decode(AIErrorResponse.self, from: data) {
+            if let message = failure.error?.message, !message.isEmpty { return message }
+            if let message = failure.message, !message.isEmpty { return message }
         }
         let raw = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
         return raw?.isEmpty == false ? raw : nil
     }
 }
 
-private nonisolated enum ResponsesWireAdapter {
-    static func makeStreamRequest(_ request: AIStreamRequest) throws -> URLRequest {
-        var inputItems: [[String: Any]] = []
-        for item in request.items {
-            switch item {
-            case .user(let text):
-                inputItems.append([
-                    "type": "message",
-                    "role": "user",
-                    "content": text,
-                ])
-            case .assistant(let text):
-                inputItems.append([
-                    "type": "message",
-                    "role": "assistant",
-                    "content": text,
-                ])
-            case .assistantToolTurn(_, _, let rawReasoningItems, let calls):
-                for raw in rawReasoningItems {
-                    if let data = raw.data(using: .utf8),
-                       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                        inputItems.append(obj)
-                    }
-                }
-                for call in calls {
-                    inputItems.append([
-                        "type": "function_call",
-                        "id": call.id,
-                        "call_id": call.callID,
-                        "name": call.name,
-                        "arguments": call.arguments,
-                        "status": "completed",
-                    ])
-                }
-            case .functionCallOutput(let callID, let output):
-                inputItems.append([
-                    "type": "function_call_output",
-                    "call_id": callID,
-                    "output": output,
-                ])
-            }
-        }
-
-        var payload: [String: Any] = [
-            "model": request.model,
-            "input": inputItems,
-            "instructions": request.instructions,
-            "store": false,
-            "stream": true,
-        ]
-
-        if let effort = request.reasoningEffort,
-           let wireValue = request.provider.wireEffortValue(for: effort, modelID: request.model, endpoint: request.endpoint) {
-            payload["reasoning"] = ["effort": wireValue]
-        }
-
-        if !request.tools.isEmpty {
-            payload["parallel_tool_calls"] = true
-            payload["tools"] = request.tools.map { tool -> [String: Any] in
-                [
-                    "type": "function",
-                    "name": tool.name,
-                    "description": tool.description,
-                    "parameters": tool.parameters.rawValue,
-                    "strict": false,
-                ]
-            }
-        }
-
-        request.provider.customizeRequestPayload(&payload, request: request)
-
-        return try AIClient.makePostRequest(
-            url: request.endpoint.resolvedURL(path: request.endpoint.responsesPath),
-            provider: request.provider,
-            apiKey: request.apiKey,
-            payload: payload,
-            timeout: 180,
-            acceptStream: true
-        )
+nonisolated struct AIErrorResponse: Decodable {
+    struct Detail: Decodable {
+        let message: String?
     }
 
-    static func makeConnectionTestRequest(
-        provider: any AIProvider,
-        endpoint: AIProviderEndpoint,
-        apiKey: String,
-        model: String
-    ) throws -> URLRequest {
-        let payload: [String: Any] = [
-            "model": model,
-            "input": "ping",
-            "max_output_tokens": 16,
-            "store": false,
-            "stream": false,
-        ]
-        return try AIClient.makePostRequest(
-            url: endpoint.resolvedURL(path: endpoint.responsesPath),
-            provider: provider,
-            apiKey: apiKey,
-            payload: payload,
-            timeout: 30,
-            acceptStream: false
-        )
-    }
-}
-
-private nonisolated final class ResponsesSSEParser: AISSEParser, @unchecked Sendable {
-    func parse(payload: String) -> [AIStreamEvent] {
-        guard let data = payload.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let type = json["type"] as? String else {
-            return []
-        }
-
-        switch type {
-        case "response.reasoning_text.delta", "response.reasoning_summary_text.delta":
-            if let delta = json["delta"] as? String, !delta.isEmpty {
-                return [.reasoningDelta(delta)]
-            }
-            return []
-        case "response.output_text.delta":
-            if let delta = json["delta"] as? String, !delta.isEmpty {
-                return [.textDelta(delta)]
-            }
-            return []
-        case "response.output_item.done":
-            guard let item = json["item"] as? [String: Any],
-                  let itemType = item["type"] as? String else {
-                return []
-            }
-            if itemType == "function_call",
-               let callID = item["call_id"] as? String,
-               let name = item["name"] as? String {
-                let id = (item["id"] as? String) ?? callID
-                let arguments = (item["arguments"] as? String) ?? "{}"
-                return [.toolCall(AIToolCallRequest(id: id, callID: callID, name: name, arguments: arguments))]
-            }
-            if itemType == "reasoning",
-               let itemData = try? JSONSerialization.data(withJSONObject: item),
-               let itemJSON = String(data: itemData, encoding: .utf8) {
-                return [.reasoningItemJSON(itemJSON)]
-            }
-            return []
-        case "response.completed":
-            return [.completed]
-        case "response.incomplete":
-            let response = json["response"] as? [String: Any]
-            let details = response?["incomplete_details"] as? [String: Any]
-            return [.incomplete(details?["reason"] as? String)]
-        case "response.failed":
-            let response = json["response"] as? [String: Any]
-            let error = response?["error"] as? [String: Any]
-            let message = (error?["message"] as? String) ?? "请求失败"
-            return [.failed(message)]
-        case "error":
-            let message = (json["message"] as? String)
-                ?? ((json["error"] as? [String: Any])?["message"] as? String)
-                ?? "请求失败"
-            return [.failed(message)]
-        default:
-            return []
-        }
-    }
-
-    func finish(sawDone: Bool) -> [AIStreamEvent] {
-        []
-    }
-}
-
-private nonisolated enum ChatCompletionsWireAdapter {
-    static func makeStreamRequest(_ request: AIStreamRequest) throws -> URLRequest {
-        var messages: [[String: Any]] = []
-        if !request.instructions.isEmpty {
-            messages.append([
-                "role": "system",
-                "content": request.instructions,
-            ])
-        }
-
-        for item in request.items {
-            switch item {
-            case .user(let text):
-                messages.append([
-                    "role": "user",
-                    "content": text,
-                ])
-            case .assistant(let text):
-                messages.append([
-                    "role": "assistant",
-                    "content": text,
-                ])
-            case .assistantToolTurn(let content, let reasoning, _, let calls):
-                var msg: [String: Any] = [
-                    "role": "assistant",
-                    "content": content,
-                    "tool_calls": calls.map { call -> [String: Any] in
-                        [
-                            "id": call.callID,
-                            "type": "function",
-                            "function": [
-                                "name": call.name,
-                                "arguments": call.arguments,
-                            ],
-                        ]
-                    },
-                ]
-                if !reasoning.isEmpty {
-                    msg["reasoning_content"] = reasoning
-                }
-                messages.append(msg)
-            case .functionCallOutput(let callID, let output):
-                messages.append([
-                    "role": "tool",
-                    "tool_call_id": callID,
-                    "content": output,
-                ])
-            }
-        }
-
-        var payload: [String: Any] = [
-            "model": request.model,
-            "messages": messages,
-            "stream": true,
-        ]
-
-        if let effort = request.reasoningEffort,
-           let wireValue = request.provider.wireEffortValue(for: effort, modelID: request.model, endpoint: request.endpoint) {
-            payload["reasoning_effort"] = wireValue
-        }
-
-        if !request.tools.isEmpty {
-            payload["tools"] = request.tools.map { tool -> [String: Any] in
-                [
-                    "type": "function",
-                    "function": [
-                        "name": tool.name,
-                        "description": tool.description,
-                        "parameters": tool.parameters.rawValue,
-                    ],
-                ]
-            }
-        }
-
-        request.provider.customizeRequestPayload(&payload, request: request)
-
-        return try AIClient.makePostRequest(
-            url: request.endpoint.resolvedURL(path: request.endpoint.chatCompletionsPath),
-            provider: request.provider,
-            apiKey: request.apiKey,
-            payload: payload,
-            timeout: 180,
-            acceptStream: true
-        )
-    }
-
-    static func makeConnectionTestRequest(
-        provider: any AIProvider,
-        endpoint: AIProviderEndpoint,
-        apiKey: String,
-        model: String
-    ) throws -> URLRequest {
-        let payload: [String: Any] = [
-            "model": model,
-            "messages": [
-                ["role": "user", "content": "ping"]
-            ],
-            "max_tokens": 16,
-            "stream": false,
-        ]
-        return try AIClient.makePostRequest(
-            url: endpoint.resolvedURL(path: endpoint.chatCompletionsPath),
-            provider: provider,
-            apiKey: apiKey,
-            payload: payload,
-            timeout: 30,
-            acceptStream: false
-        )
-    }
-}
-
-private nonisolated final class ChatCompletionsSSEParser: AISSEParser, @unchecked Sendable {
-    private struct PendingCall {
-        var id: String = ""
-        var name: String = ""
-        var arguments: String = ""
-    }
-
-    private var pendingCalls: [Int: PendingCall] = [:]
-    private var emittedTerminal = false
-
-    func parse(payload: String) -> [AIStreamEvent] {
-        guard let data = payload.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return []
-        }
-
-        if let error = json["error"] as? [String: Any] {
-            let message = (error["message"] as? String) ?? "请求失败"
-            emittedTerminal = true
-            return [.failed(message)]
-        }
-
-        guard let choices = json["choices"] as? [[String: Any]],
-              let choice = choices.first else {
-            return []
-        }
-
-        var events: [AIStreamEvent] = []
-
-        if let delta = choice["delta"] as? [String: Any] {
-            if let reasoning = (delta["reasoning_content"] as? String) ?? (delta["reasoning"] as? String),
-               !reasoning.isEmpty {
-                events.append(.reasoningDelta(reasoning))
-            }
-            if let content = delta["content"] as? String, !content.isEmpty {
-                events.append(.textDelta(content))
-            }
-            if let toolCalls = delta["tool_calls"] as? [[String: Any]] {
-                for call in toolCalls {
-                    let index = (call["index"] as? Int) ?? 0
-                    var entry = pendingCalls[index] ?? PendingCall()
-                    if let id = call["id"] as? String, !id.isEmpty {
-                        entry.id = id
-                    }
-                    if let fn = call["function"] as? [String: Any] {
-                        if let name = fn["name"] as? String, !name.isEmpty {
-                            entry.name += name
-                        }
-                        if let args = fn["arguments"] as? String, !args.isEmpty {
-                            entry.arguments += args
-                        }
-                    }
-                    pendingCalls[index] = entry
-                }
-            }
-        }
-
-        if let finishReason = choice["finish_reason"] as? String, !finishReason.isEmpty {
-            switch finishReason {
-            case "tool_calls", "function_call", "stop":
-                events.append(contentsOf: drainToolCalls())
-                events.append(.completed)
-                emittedTerminal = true
-            default:
-                pendingCalls.removeAll()
-                events.append(.incomplete(finishReason))
-                emittedTerminal = true
-            }
-        }
-
-        return events
-    }
-
-    func finish(sawDone: Bool) -> [AIStreamEvent] {
-        guard sawDone, !emittedTerminal else {
-            pendingCalls.removeAll()
-            return []
-        }
-        emittedTerminal = true
-        return drainToolCalls() + [.completed]
-    }
-
-    private func drainToolCalls() -> [AIStreamEvent] {
-        guard !pendingCalls.isEmpty else { return [] }
-        let sorted = pendingCalls.sorted { $0.key < $1.key }
-        pendingCalls.removeAll()
-        return sorted.compactMap { idx, entry in
-            guard !entry.name.isEmpty else { return nil }
-            let callID = entry.id.isEmpty ? "call_\(idx)" : entry.id
-            let args = entry.arguments.isEmpty ? "{}" : entry.arguments
-            return .toolCall(AIToolCallRequest(id: callID, callID: callID, name: entry.name, arguments: args))
-        }
-    }
+    let error: Detail?
+    let message: String?
 }
 
 private nonisolated final class SSEStreamDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let continuation: AsyncThrowingStream<AIStreamEvent, Error>.Continuation
-    private let parser: any AISSEParser
+    private var parser: any AISSEParser
     private var statusCode: Int = 200
     private var errorBuffer = Data()
     private var lineBuffer = Data()

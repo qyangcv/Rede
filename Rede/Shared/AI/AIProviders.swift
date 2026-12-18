@@ -92,16 +92,14 @@ nonisolated struct ZhipuProvider: AIProvider {
         return .none
     }
 
-    func customizeRequestPayload(_ payload: inout [String: Any], request: AIStreamRequest) {
-        guard request.endpoint.wireProtocol == .chatCompletions else { return }
-        guard let effort = request.reasoningEffort else { return }
-        if effort == .none {
-            payload["thinking"] = ["type": "disabled"]
-            payload.removeValue(forKey: "reasoning_effort")
-        } else {
-            payload["thinking"] = ["type": "enabled"]
-            payload["reasoning_effort"] = effort.rawValue
+    func reasoningParameters(for effort: AIReasoningEffort, endpoint: AIProviderEndpoint) -> AIReasoningParameters {
+        guard endpoint.wireProtocol == .chatCompletions else {
+            return AIReasoningParameters(effort: effort)
         }
+        return AIReasoningParameters(
+            effort: effort == .none ? nil : effort,
+            thinking: .init(type: effort == .none ? .disabled : .enabled)
+        )
     }
 }
 
@@ -301,14 +299,8 @@ nonisolated struct XiaomiProvider: AIProvider {
         return .none
     }
 
-    func customizeRequestPayload(_ payload: inout [String: Any], request: AIStreamRequest) {
-        payload.removeValue(forKey: "reasoning_effort")
-        guard let effort = request.reasoningEffort else { return }
-        if effort == .none {
-            payload["thinking"] = ["type": "disabled"]
-        } else {
-            payload["thinking"] = ["type": "enabled"]
-        }
+    func reasoningParameters(for effort: AIReasoningEffort, endpoint: AIProviderEndpoint) -> AIReasoningParameters {
+        AIReasoningParameters(thinking: .init(type: effort == .none ? .disabled : .enabled))
     }
 }
 
@@ -346,7 +338,7 @@ nonisolated struct CustomAIProvider: AIProvider {
         candidate.count >= 20 && !candidate.contains(where: \.isWhitespace)
     }
 
-    func shouldIncludeModel(id: String, raw: [String: Any], endpoint: AIProviderEndpoint) -> Bool {
+    func shouldIncludeModel(id: String, endpoint: AIProviderEndpoint) -> Bool {
         true
     }
 
@@ -354,8 +346,8 @@ nonisolated struct CustomAIProvider: AIProvider {
         AIModelReasoningConfig(efforts: [.none, .low, .medium, .high, .max], defaultEffort: AIReasoningEffort.none)
     }
 
-    func wireEffortValue(for effort: AIReasoningEffort, modelID: String, endpoint: AIProviderEndpoint) -> String? {
-        effort == .none ? nil : effort.rawValue
+    func reasoningParameters(for effort: AIReasoningEffort, endpoint: AIProviderEndpoint) -> AIReasoningParameters {
+        AIReasoningParameters(effort: effort == .none ? nil : effort)
     }
 }
 

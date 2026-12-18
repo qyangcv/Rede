@@ -1,24 +1,6 @@
 import Foundation
 
-nonisolated enum AIJSONValue: Sendable, Hashable {
-    case string(String)
-    case int(Int)
-    case bool(Bool)
-    case array([AIJSONValue])
-    case object([String: AIJSONValue])
-
-    var rawValue: Any {
-        switch self {
-        case .string(let value): value
-        case .int(let value): value
-        case .bool(let value): value
-        case .array(let list): list.map(\.rawValue)
-        case .object(let dict): dict.mapValues(\.rawValue)
-        }
-    }
-}
-
-nonisolated struct AIToolDefinition: Sendable, Hashable {
+nonisolated struct AIToolDefinition: Encodable, Sendable, Hashable {
     let name: String
     let description: String
     let parameters: AIJSONValue

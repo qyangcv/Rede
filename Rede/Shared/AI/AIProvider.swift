@@ -309,6 +309,19 @@ nonisolated struct AICustomProviderConfig: Identifiable, Equatable, Codable, Sen
     }
 }
 
+nonisolated struct AIReasoningParameters: Sendable {
+    struct Thinking: Encodable, Sendable {
+        enum Mode: String, Encodable, Sendable {
+            case enabled, disabled
+        }
+
+        let type: Mode
+    }
+
+    var effort: AIReasoningEffort?
+    var thinking: Thinking?
+}
+
 nonisolated protocol AIProvider: Sendable {
     var id: String { get }
     var name: String { get }
@@ -319,12 +332,11 @@ nonisolated protocol AIProvider: Sendable {
     var extraHeaders: [String: String] { get }
 
     func matchesClipboardAPIKey(_ candidate: String) -> Bool
-    func shouldIncludeModel(id: String, raw: [String: Any], endpoint: AIProviderEndpoint) -> Bool
+    func shouldIncludeModel(id: String, endpoint: AIProviderEndpoint) -> Bool
     func displayName(forModelID id: String, rawName: String?) -> String
     func modelSortRank(forModelID id: String, endpoint: AIProviderEndpoint) -> Int
     func reasoningConfig(forModelID id: String, endpoint: AIProviderEndpoint) -> AIModelReasoningConfig
-    func wireEffortValue(for effort: AIReasoningEffort, modelID: String, endpoint: AIProviderEndpoint) -> String?
-    func customizeRequestPayload(_ payload: inout [String: Any], request: AIStreamRequest)
+    func reasoningParameters(for effort: AIReasoningEffort, endpoint: AIProviderEndpoint) -> AIReasoningParameters
 }
 
 extension AIProvider {
@@ -353,7 +365,7 @@ extension AIProvider {
         candidate.hasPrefix("sk-") && candidate.count >= 20 && !candidate.contains(where: \.isWhitespace)
     }
 
-    nonisolated func shouldIncludeModel(id: String, raw: [String: Any], endpoint: AIProviderEndpoint) -> Bool {
+    nonisolated func shouldIncludeModel(id: String, endpoint: AIProviderEndpoint) -> Bool {
         let lower = id.lowercased()
         let blocked = [
             "embedding", "rerank", "tts", "asr", "whisper", "speech",
@@ -379,36 +391,27 @@ extension AIProvider {
         .none
     }
 
-    nonisolated func wireEffortValue(for effort: AIReasoningEffort, modelID: String, endpoint: AIProviderEndpoint) -> String? {
-        effort.rawValue
+    nonisolated func reasoningParameters(for effort: AIReasoningEffort, endpoint: AIProviderEndpoint) -> AIReasoningParameters {
+        AIReasoningParameters(effort: effort)
     }
 
-    nonisolated func customizeRequestPayload(_ payload: inout [String: Any], request: AIStreamRequest) {}
-
     nonisolated func parseModels(from data: Data, endpoint: AIProviderEndpoint) throws -> [AIModelOption] {
-        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let list = root["data"] as? [[String: Any]] else {
+        guard let list = try? JSONDecoder().decode(AIModelList.self, from: data) else {
             throw AIClientError.invalidResponse
         }
         var seen = Set<String>()
         var parsed: [(Int, AIModelOption)] = []
-        for item in list {
-            guard let id = item["id"] as? String, !id.isEmpty else { continue }
+        for item in list.data {
+            guard let id = item.id, !id.isEmpty else { continue }
             guard seen.insert(id).inserted else { continue }
-            guard shouldIncludeModel(id: id, raw: item, endpoint: endpoint) else { continue }
-            let rawName = item["name"] as? String
-            let name = displayName(forModelID: id, rawName: rawName)
-            let contextWindow = (item["context_window"] as? Int)
-                ?? (item["context_length"] as? Int)
-                ?? (item["max_context_length"] as? Int)
-            let maxOutputTokens = (item["max_output_tokens"] as? Int)
-                ?? (item["max_completion_tokens"] as? Int)
+            guard shouldIncludeModel(id: id, endpoint: endpoint) else { continue }
+            let name = displayName(forModelID: id, rawName: item.name)
             let reasoning = reasoningConfig(forModelID: id, endpoint: endpoint)
             let option = AIModelOption(
                 id: id,
                 name: name,
-                contextWindow: contextWindow,
-                maxOutputTokens: maxOutputTokens,
+                contextWindow: item.contextWindow,
+                maxOutputTokens: item.maxOutputTokens,
                 reasoningEfforts: reasoning.efforts,
                 defaultReasoningEffort: reasoning.defaultEffort
             )
@@ -420,5 +423,36 @@ extension AIProvider {
                 return lhs.1.id.localizedStandardCompare(rhs.1.id) == .orderedAscending
             }
             .map(\.1)
+    }
+}
+
+private nonisolated struct AIModelList: Decodable {
+    let data: [Model]
+
+    struct Model: Decodable {
+        let id: String?
+        let name: String?
+        let contextWindow: Int?
+        let maxOutputTokens: Int?
+
+        private enum CodingKeys: String, CodingKey {
+            case id, name
+            case contextWindow = "context_window"
+            case contextLength = "context_length"
+            case maxContextLength = "max_context_length"
+            case maxOutputTokens = "max_output_tokens"
+            case maxCompletionTokens = "max_completion_tokens"
+        }
+
+        init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            id = try? fields.decode(String.self, forKey: .id)
+            name = try? fields.decode(String.self, forKey: .name)
+            contextWindow = (try? fields.decode(Int.self, forKey: .contextWindow))
+                ?? (try? fields.decode(Int.self, forKey: .contextLength))
+                ?? (try? fields.decode(Int.self, forKey: .maxContextLength))
+            maxOutputTokens = (try? fields.decode(Int.self, forKey: .maxOutputTokens))
+                ?? (try? fields.decode(Int.self, forKey: .maxCompletionTokens))
+        }
     }
 }
