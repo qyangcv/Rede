@@ -370,9 +370,6 @@ struct ReaderScreen: View {
                     panel = nil
                     session.jump(to: annotation)
                 },
-                onChangeColor: { annotation, color in
-                    session.setColor(color, of: annotation)
-                },
                 onDelete: { annotation in
                     session.deleteAnnotation(id: annotation.id)
                 }
@@ -498,7 +495,6 @@ private struct AnnotationSheet: View {
     var displayText: (String) -> String = { $0 }
     let onToggleBookmark: () -> Void
     let onSelect: (Annotation) -> Void
-    let onChangeColor: (Annotation, HighlightColor) -> Void
     let onDelete: (Annotation) -> Void
 
     @State private var colorFilter: HighlightColor?
@@ -539,7 +535,6 @@ private struct AnnotationSheet: View {
                            progress: progress,
                            displayText: displayText,
                            onSelect: onSelect,
-                           onChangeColor: onChangeColor,
                            onDelete: onDelete)
         }
         .onChange(of: highlights.isEmpty) { _, isEmpty in

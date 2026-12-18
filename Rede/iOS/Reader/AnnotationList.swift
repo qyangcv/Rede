@@ -7,7 +7,6 @@ struct AnnotationList: View {
     let progress: (Annotation) -> Double?
     var displayText: (String) -> String = { $0 }
     let onSelect: (Annotation) -> Void
-    let onChangeColor: (Annotation, HighlightColor) -> Void
     let onDelete: (Annotation) -> Void
 
     var body: some View {
@@ -39,12 +38,6 @@ struct AnnotationList: View {
                             .listRowInsets(.vertical, 6)
                             .listRowBackground(Color.clear)
                             .contextMenu {
-                                if kind == .highlight {
-                                    HighlightColorMenu(selection: annotation.highlightColor) { color in
-                                        onChangeColor(annotation, color)
-                                    }
-                                    Divider()
-                                }
                                 Button(kind == .bookmark ? "移除书签" : annotation.note.isEmpty ? "移除高亮" : "移除高亮与笔记",
                                        systemImage: "trash", role: .destructive) {
                                     onDelete(annotation)
