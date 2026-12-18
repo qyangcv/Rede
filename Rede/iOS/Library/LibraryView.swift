@@ -262,6 +262,9 @@ struct LibraryView: View {
         DropdownRow(title: BookCategories.libraryName, detail: String(books.count), selected: categoryID == nil) {
             categoryID = nil
         }
+        if !categories.isEmpty {
+            DropdownDivider()
+        }
         ForEach(categories) { category in
             DropdownRow(title: category.name, detail: String(category.books?.count ?? 0), selected: categoryID == category.id) {
                 categoryID = category.id
