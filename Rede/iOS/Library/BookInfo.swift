@@ -40,6 +40,7 @@ struct BookInfoEditor: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationBackground(Color(uiColor: .systemGroupedBackground))
     }
 }
 
@@ -65,6 +66,7 @@ struct BookInfoView: View {
             .toolbarTitleDisplayMode(.inline)
         }
         .presentationDetents([.medium, .large])
+        .presentationBackground(Color(uiColor: .systemGroupedBackground))
         .task {
             details = BookDetails(book: book, in: modelContext)
         }
