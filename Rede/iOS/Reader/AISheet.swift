@@ -60,7 +60,7 @@ struct AISheet: View {
                         .navigationTitle("AI")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
-                            ToolbarButton(title: "完成") { showSettings = false }
+                            ToolbarButton(title: "完成", confirmationColor: .primary) { showSettings = false }
                         }
                 }
             }
@@ -74,7 +74,7 @@ struct AISheet: View {
                         settings.aiFontSize = option
                     }
                 }
-                Divider().padding(4)
+                DropdownDivider()
                 DropdownRow(title: "AI 设置…", systemImage: "slider.horizontal.3") {
                     dismissKeyboard()
                     showSettings = true
@@ -152,7 +152,7 @@ struct AISheet: View {
             .navigationTitle("历史会话")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarButton(title: "完成") { showConversations = false }
+                ToolbarButton(title: "完成", confirmationColor: .primary) { showConversations = false }
             }
         }
     }

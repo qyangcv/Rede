@@ -258,8 +258,8 @@ struct LibraryView: View {
                 categoryID = category.id
             }
         }
-        Divider().padding(4)
-        DropdownRow(title: "管理分类…", systemImage: "folder") { categoryPanel = .manage }
+        DropdownDivider()
+        DropdownRow(title: "管理分类", systemImage: "folder") { categoryPanel = .manage }
     }
 
     @ToolbarContentBuilder

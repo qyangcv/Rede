@@ -5,6 +5,17 @@ enum DropdownSize {
     case compact
 }
 
+private struct DropdownColumns {
+    let scale: CGFloat
+    let cardInset: CGFloat = 6
+    let rowInset: CGFloat = 8
+    let gap: CGFloat = 8
+
+    var checkWidth: CGFloat { 14 * scale }
+    var iconWidth: CGFloat { 20 * scale }
+    var textInset: CGFloat { rowInset + checkWidth + gap }
+}
+
 private struct DropdownAnchor<Item> {
     let item: Item
     let alignment: HorizontalAlignment
@@ -49,6 +60,10 @@ struct DropdownButton<Item: Equatable, Label: View>: View {
 }
 
 extension View {
+    func dropdownContentInsets() -> some View {
+        modifier(DropdownContentInsets())
+    }
+
     func dropdownHost<Item, Options: View>(
         background: some ShapeStyle,
         @ViewBuilder options: @escaping (Item) -> Options
@@ -57,10 +72,27 @@ extension View {
     }
 }
 
+private struct DropdownContentInsets: ViewModifier {
+    @Environment(\.dropdownColumns) private var columns
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.leading, columns.textInset)
+            .padding(.trailing, columns.rowInset)
+    }
+}
+
+struct DropdownDivider: View {
+    var body: some View {
+        Divider().dropdownContentInsets().padding(.vertical, 4)
+    }
+}
+
 private struct DropdownHost<Item, Background: ShapeStyle, Options: View>: ViewModifier {
     let background: Background
     let options: (Item) -> Options
     @State private var menu = DropdownState<Item>()
+    private var columns: DropdownColumns { DropdownColumns(scale: scale) }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric(relativeTo: .subheadline) private var scale: CGFloat = 1
@@ -90,10 +122,7 @@ private struct DropdownHost<Item, Background: ShapeStyle, Options: View>: ViewMo
     private func dropdown(_ anchor: DropdownAnchor<Item>, in proxy: GeometryProxy) -> some View {
         let origin = proxy.frame(in: .global).origin
         let button = anchor.frame.offsetBy(dx: -origin.x, dy: -origin.y)
-        let insets = proxy.safeAreaInsets
-        let area = CGRect(origin: .zero, size: proxy.size)
-            .inset(by: UIEdgeInsets(top: insets.top + 6, left: insets.leading + 12,
-                                    bottom: insets.bottom + 6, right: insets.trailing + 12))
+        let area = CGRect(origin: .zero, size: proxy.size).insetBy(dx: 12, dy: 6)
         let above = button.minY - 6 - area.minY
         let below = area.maxY - button.maxY - 6
         let up = above > below
@@ -107,7 +136,8 @@ private struct DropdownHost<Item, Background: ShapeStyle, Options: View>: ViewMo
             compact = true
             width = nil
         }
-        let layout = DropdownLayout(area: area, button: button, alignment: anchor.alignment, width: width, up: up)
+        let layout = DropdownLayout(area: area, button: button, alignment: anchor.alignment, width: width,
+                                    up: up, textInset: columns.cardInset + columns.textInset)
         let pivot = UnitPoint(x: anchor.alignment == .trailing ? 1 : anchor.alignment == .leading ? 0 : 0.5,
                               y: up ? 1 : 0)
         let transition = AnyTransition.scale(scale: 0.94, anchor: pivot).combined(with: .opacity)
@@ -115,6 +145,7 @@ private struct DropdownHost<Item, Background: ShapeStyle, Options: View>: ViewMo
         return layout {
             card(anchor.item)
                 .font(compact ? .footnote : .subheadline)
+                .environment(\.dropdownColumns, columns)
                 .environment(\.dropdownRowHeight, compact && !typeSize.isAccessibilitySize ? 36 : 44)
                 .floatingSurface(background, radius: compact ? 16 : 18)
                 .transition(reduceMotion ? .opacity : transition)
@@ -127,7 +158,7 @@ private struct DropdownHost<Item, Background: ShapeStyle, Options: View>: ViewMo
         let rows = VStack(alignment: .leading, spacing: 0) {
             options(item)
         }
-        .padding(6)
+        .padding(columns.cardInset)
         return ViewThatFits(in: .vertical) {
             rows
             ScrollView { rows }
@@ -153,6 +184,7 @@ private struct DropdownLayout: Layout {
     let alignment: HorizontalAlignment
     let width: CGFloat?
     let up: Bool
+    let textInset: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         proposal.replacingUnspecifiedDimensions()
@@ -162,7 +194,7 @@ private struct DropdownLayout: Layout {
         let card = subviews[0]
         let w = width ?? min(area.width, max(120, card.sizeThatFits(.unspecified).width))
         let x = switch alignment {
-        case .leading: button.minX - 14
+        case .leading: button.minX - textInset
         case .trailing: button.maxX - w
         default: button.midX - w / 2
         }
@@ -180,6 +212,7 @@ private struct DropdownAction {
 }
 
 private extension EnvironmentValues {
+    @Entry var dropdownColumns = DropdownColumns(scale: 1)
     @Entry var dropdownRowHeight: CGFloat = 44
     @Entry var dropdownAction = DropdownAction { $0() }
 }
@@ -194,12 +227,21 @@ struct DropdownRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dropdownRowHeight) private var rowHeight
     @Environment(\.dropdownAction) private var dropdown
+    @Environment(\.dropdownColumns) private var columns
 
     var body: some View {
         Button { dropdown.perform(action) } label: {
-            HStack(spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: columns.gap) {
+                Image(systemName: "checkmark")
+                    .imageScale(.small)
+                    .fontWeight(.semibold)
+                    .frame(width: columns.checkWidth)
+                    .opacity(selected == true ? 1 : 0)
+                    .accessibilityHidden(true)
                 if let systemImage {
-                    Image(systemName: systemImage).frame(minWidth: 20).accessibilityHidden(true)
+                    Image(systemName: systemImage)
+                        .frame(width: columns.iconWidth, alignment: .leading)
+                        .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
@@ -209,18 +251,12 @@ struct DropdownRow: View {
                 }
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if let detail, !typeSize.isAccessibilitySize {
                     Text(detail).monospacedDigit().foregroundStyle(.secondary).fixedSize()
                 }
-                if let selected {
-                    Image(systemName: "checkmark")
-                        .fontWeight(.semibold)
-                        .opacity(selected ? 1 : 0)
-                        .accessibilityHidden(true)
-                }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, columns.rowInset)
             .padding(.vertical, 5)
             .frame(minHeight: rowHeight)
             .contentShape(.rect)
@@ -244,7 +280,7 @@ struct DropdownHeading: View {
         Text(title)
             .font(.caption.weight(.medium))
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 8)
+            .dropdownContentInsets()
             .padding(.top, 8)
             .padding(.bottom, 2)
             .accessibilityAddTraits(.isHeader)

@@ -74,12 +74,11 @@ struct LibraryCategories: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if panel == .manage {
-                    ToolbarItem(placement: .topBarLeading) {
+                    ToolbarItem(placement: .topBarTrailing) {
                         newCategoryButton
                             .buttonStyle(.plain)
                     }
                     .sharedBackgroundVisibility(.hidden)
-                    ToolbarButton(title: "确认") { dismiss() }
                 } else {
                     ToolbarButton(title: "取消", cancel: true) { dismiss() }
                 }

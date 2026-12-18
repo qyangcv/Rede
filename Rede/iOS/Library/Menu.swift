@@ -13,14 +13,15 @@ struct LibraryMenu: View {
         DropdownRow(title: "批量管理", systemImage: "checkmark.circle", action: onSelect)
         DropdownRow(title: "设置", systemImage: "gearshape", action: onSettings)
 
-        Divider().padding(4)
+        DropdownDivider()
         DropdownHeading(title: "陈列方式")
         Picker("陈列方式", selection: $layout) {
             ForEach(LibraryLayout.allCases) { Text($0.name).tag($0) }
         }
         .pickerStyle(.segmented)
         .labelsHidden()
-        .padding(8)
+        .dropdownContentInsets()
+        .padding(.vertical, 8)
 
         DropdownHeading(title: "外观")
         Picker("外观", selection: $appearance) {
@@ -28,9 +29,10 @@ struct LibraryMenu: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
-        .padding(8)
+        .dropdownContentInsets()
+        .padding(.vertical, 8)
 
-        Divider().padding(4)
+        DropdownDivider()
         DropdownHeading(title: "排序方式")
         ForEach([LibrarySort.imported, .lastRead, .author]) { item in
             DropdownRow(title: item.name, selected: sort == item) { sort = item }

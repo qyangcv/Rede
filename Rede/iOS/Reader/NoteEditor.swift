@@ -50,7 +50,7 @@ struct NoteEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarButton(title: "取消", cancel: true) { dismiss() }
-                ToolbarButton(title: "确认") {
+                ToolbarButton(title: "保存", confirmationColor: .primary) {
                     onSave(text)
                     dismiss()
                 }

@@ -9,7 +9,7 @@ struct FontDropdown: View {
         DropdownHeading(title: "内置字体")
         rows(fonts.filter(\.isBuiltin))
         if !thirdParty.isEmpty {
-            Divider().padding(4)
+            DropdownDivider()
             DropdownHeading(title: "第三方字体")
             rows(thirdParty)
         }

@@ -594,7 +594,7 @@ struct AIChatView: View {
             .navigationTitle("选择模型")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarButton(title: "完成") { showModelPicker = false }
+                ToolbarButton(title: "完成", confirmationColor: .primary) { showModelPicker = false }
             }
             .modifier(AIModelSearchModifier(text: $modelSearch, enabled: totalVisibleModels > 10))
         }

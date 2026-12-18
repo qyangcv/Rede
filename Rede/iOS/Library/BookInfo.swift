@@ -31,7 +31,7 @@ struct BookInfoEditor: View {
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarButton(title: "取消", cancel: true) { dismiss() }
-                ToolbarButton(title: "保存", disabled: trimmed(name).isEmpty) {
+                ToolbarButton(title: "保存", disabled: trimmed(name).isEmpty, confirmationColor: .primary) {
                     book.name = trimmed(name)
                     book.author = trimmed(author)
                     onSave()
@@ -46,7 +46,6 @@ struct BookInfoEditor: View {
 struct BookInfoView: View {
     let book: Book
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.dismiss) private var dismiss
     @State private var details: BookDetails?
 
     var body: some View {
@@ -64,9 +63,6 @@ struct BookInfoView: View {
             .textSelection(.enabled)
             .navigationTitle("简介")
             .toolbarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarButton(title: "确认") { dismiss() }
-            }
         }
         .presentationDetents([.medium, .large])
         .task {
