@@ -286,7 +286,7 @@ struct ReaderProgressBar: View {
     }
 
     private var displayProgress: Double {
-        dragProgress ?? pendingProgress ?? liveProgress
+        pendingProgress ?? liveProgress
     }
 
     private var canScrub: Bool {
@@ -331,6 +331,13 @@ struct ReaderProgressBar: View {
         }
         guard let chapter = activePreviewTarget?.chapter else { return nil }
         return ChapterPreviewKey(chapter: chapter, offset: nil)
+    }
+
+    private var previewChapterRange: Range<Double>? {
+        guard snappedBookmark == nil, let target = activePreviewTarget,
+              let start = index.progress(chapter: target.chapter, offset: 0),
+              let end = index.progress(chapter: target.chapter, offset: target.total) else { return nil }
+        return start..<end
     }
 
     var body: some View {
@@ -473,8 +480,7 @@ struct ReaderProgressBar: View {
             let currentThumb = dragProgress != nil ? activeThumbDiameter : thumbDiameter
             let ticks = index.visibleTicks(for: trackWidth)
             let bookmarksOnTrack = visibleBookmarks
-            let effectiveHover = dragProgress == nil ? (snappedBookmark?.progress ?? snappedTick?.progress ?? hoverProgress) : nil
-            let showHoverMarker = effectiveHover != nil && snappedBookmark == nil
+            let chapterRange = previewChapterRange
 
             ZStack(alignment: .leading) {
                 Canvas { context, size in
@@ -483,56 +489,32 @@ struct ReaderProgressBar: View {
                     let endX = radius + trackWidth
                     let gap: CGFloat = 2
                     let boundaries = [startX] + ticks.map { radius + trackWidth * $0.progress } + [endX]
-                    let fillEndX = radius + trackWidth * clamped
-                    let hoverX = effectiveHover.map { radius + trackWidth * $0 }
+                    var track = Path()
+                    var highlight = Path()
 
                     for i in 0..<(boundaries.count - 1) {
-                        let rawLeft = boundaries[i]
-                        let rawRight = boundaries[i + 1]
-                        let segLeft = i == 0 ? rawLeft : rawLeft + gap / 2
-                        let segRight = i == boundaries.count - 2 ? rawRight : rawRight - gap / 2
+                        let segLeft = boundaries[i] + (i == 0 ? 0 : gap / 2)
+                        let segRight = boundaries[i + 1] - (i == boundaries.count - 2 ? 0 : gap / 2)
                         let segWidth = segRight - segLeft
                         guard segWidth > 0.5 else { continue }
 
-                        let isHoveredSegment = !ticks.isEmpty && hoverX.map { $0 >= rawLeft && $0 <= rawRight } == true
-                        let height: CGFloat = isHoveredSegment ? 5 : 3.5
-                        let rect = CGRect(x: segLeft, y: midY - height / 2, width: segWidth, height: height)
-                        let path = Path(roundedRect: rect, cornerRadius: height / 2)
+                        let rect = CGRect(x: segLeft, y: midY - 1.75, width: segWidth, height: 3.5)
+                        track.addRoundedRect(in: rect, cornerSize: CGSize(width: 1.75, height: 1.75))
 
-                        context.fill(path, with: .color(.primary.opacity(isHoveredSegment ? 0.22 : 0.14)))
-
-                        if let hoverX, hoverX > segLeft {
-                            let hoverWidth = min(hoverX, segRight) - segLeft
-                            if hoverWidth > 0 {
-                                var clipped = context
-                                clipped.clip(to: path)
-                                clipped.fill(
-                                    Path(CGRect(x: segLeft, y: midY - height / 2, width: hoverWidth, height: height)),
-                                    with: .color(.primary.opacity(0.14))
-                                )
-                            }
-                        }
-
-                        if fillEndX > segLeft {
-                            let activeWidth = min(fillEndX, segRight) - segLeft
-                            if activeWidth > 0 {
-                                var clipped = context
-                                clipped.clip(to: path)
-                                clipped.fill(
-                                    Path(CGRect(x: segLeft, y: midY - height / 2, width: activeWidth, height: height)),
-                                    with: .color(Color.accentColor.opacity(0.85))
-                                )
-                            }
+                        if let chapterRange {
+                            let left = max(segLeft, radius + trackWidth * chapterRange.lowerBound)
+                            let right = min(segRight, radius + trackWidth * chapterRange.upperBound)
+                            guard right > left else { continue }
+                            let rect = CGRect(x: left, y: midY - 2.5, width: right - left, height: 5)
+                            highlight.addRoundedRect(in: rect, cornerSize: CGSize(width: 2.5, height: 2.5))
                         }
                     }
 
-                    if showHoverMarker, let hoverX {
-                        let marker = Path(
-                            roundedRect: CGRect(x: hoverX - 1, y: midY - 4.5, width: 2, height: 9),
-                            cornerRadius: 1
-                        )
-                        context.fill(marker, with: .color(.primary.opacity(0.45)))
-                    }
+                    track.addPath(highlight)
+                    context.fill(track, with: .color(.primary.opacity(0.14)))
+                    context.fill(highlight, with: .color(.primary.opacity(0.18)))
+                    context.clip(to: Path(CGRect(x: 0, y: 0, width: thumbX, height: size.height)))
+                    context.fill(track, with: .color(Color.accentColor.opacity(0.85)))
                 }
 
                 ForEach(bookmarksOnTrack) { mark in
@@ -541,6 +523,7 @@ struct ReaderProgressBar: View {
                         .fill(Color.red.opacity(isSnapped ? 1 : 0.8))
                         .frame(width: isSnapped ? 3 : 2.5, height: isSnapped ? 10 : 7)
                         .position(x: radius + trackWidth * mark.progress, y: geo.size.height / 2)
+                        .zIndex(isSnapped ? 1 : 0)
                         .animation(.easeOut(duration: 0.12), value: isSnapped)
                 }
 
@@ -600,6 +583,7 @@ struct ReaderProgressBar: View {
                         if dragCancelled { return }
                         if !didDrag && abs(value.translation.width) >= 4 {
                             didDrag = true
+                            hoverProgress = nil
                             installEscMonitor()
                         }
                         if didDrag {
