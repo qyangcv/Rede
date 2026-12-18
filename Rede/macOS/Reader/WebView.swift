@@ -6,7 +6,6 @@ final class ReaderWebView: WKWebView {
     var onContextMenu: ((NSMenu) -> Void)?
     weak var swipeTurner: SwipePageTurner?
 
-    private var trackingSwipe = false
     private var lastWheelTurnTime: TimeInterval = 0
     private var lastWheelEventTime: TimeInterval = 0
     private var lastWheelDirection: PageDirection?
@@ -66,7 +65,7 @@ final class ReaderWebView: WKWebView {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        if trackingSwipe { return }
+        if swipeTurner?.slide != nil, event.phase != .began { return }
         if event.phase != [] || event.momentumPhase != [] {
             guard event.phase == .began, event.hasPreciseScrollingDeltas,
                   abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY),
@@ -75,20 +74,32 @@ final class ReaderWebView: WKWebView {
                 return
             }
             let direction: PageDirection = event.scrollingDeltaX < 0 ? .next : .prev
-            guard let swipeTurner, swipeTurner.beginSwipe(direction) else {
+            guard let swipeTurner, let slide = swipeTurner.beginSwipe(direction) else {
                 super.scrollWheel(with: event)
                 return
             }
 
-            trackingSwipe = true
+            let customRelease = SwipePageTurner.customRelease
+            var samples: [(time: CFTimeInterval, progress: CGFloat)] = []
             event.trackSwipeEvent(options: [.lockDirection, .clampGestureAmount],
-                                  dampenAmountThresholdMin: -1, max: 1) { [weak self, weak swipeTurner] amount, _, complete, stop in
-                guard let self else {
+                                  dampenAmountThresholdMin: -1, max: 1) { [weak swipeTurner, weak slide] amount, phase, complete, stop in
+                guard let swipeTurner, let slide, swipeTurner.slide === slide else {
                     stop.pointee = true
                     return
                 }
-                if complete { self.trackingSwipe = false }
-                swipeTurner?.updateSwipe(abs(amount), complete: complete)
+                let progress = abs(amount)
+                var velocity: CGFloat?
+                if customRelease && !complete {
+                    let now = CACurrentMediaTime()
+                    samples.removeAll { now - $0.time > 0.05 }
+                    if phase == .ended || phase == .cancelled {
+                        stop.pointee = true
+                        velocity = samples.first.map { (progress - $0.progress) / (now - $0.time) } ?? 0
+                    } else {
+                        samples.append((now, progress))
+                    }
+                }
+                swipeTurner.updateSwipe(progress, phase: phase, complete: complete, velocity: velocity)
             }
             return
         }

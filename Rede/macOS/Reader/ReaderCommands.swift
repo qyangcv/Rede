@@ -30,12 +30,31 @@ extension FocusedValues {
 struct ReaderMenuCommands: View {
     @FocusedValue(\.readerMenuContext) private var context
     @Bindable private var settings = Settings.shared
+    #if DEBUG
+    @AppStorage(SwipePageTurner.customReleaseKey) private var customRelease = true
+    @AppStorage(SwipePageTurner.releaseSpeedKey) private var releaseSpeed = SwipePageTurner.ReleaseSpeed.slow
+    #endif
 
     var body: some View {
         Button("上一页") { context?.turn(.prev) }
             .disabled(context?.canTurnBack != true)
         Button("下一页") { context?.turn(.next) }
             .disabled(context?.canTurnForward != true)
+        #if DEBUG
+        Toggle("使用自定义松手动画", isOn: $customRelease)
+            .keyboardShortcut("j", modifiers: [.command, .option])
+            .disabled(context == nil)
+        Menu("松手动画速度") {
+            Picker("松手动画速度", selection: $releaseSpeed) {
+                Text("慢").tag(SwipePageTurner.ReleaseSpeed.slower)
+                Text("标准").tag(SwipePageTurner.ReleaseSpeed.slow)
+                Text("快").tag(SwipePageTurner.ReleaseSpeed.fast)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        }
+        .disabled(context == nil || !customRelease)
+        #endif
         Button("后退") { context?.goBack() }
             .keyboardShortcut("[", modifiers: .command)
             .disabled(context?.canGoBack != true)
