@@ -3,63 +3,16 @@ import SwiftUI
 import AppKit
 #endif
 
-private enum AIConnectionState: Equatable {
-    case idle
-    case testing
-    case success
-    case failure(String)
-
-    @MainActor
-    static func test(
-        provider: any AIProvider,
-        endpoint: AIProviderEndpoint,
-        key: String,
-        state: Binding<AIConnectionState>
-    ) -> Task<Void, Never> {
-        state.wrappedValue = .testing
-        return Task {
-            let catalog = AIModelCatalog.shared
-            do {
-                if catalog.allModels(for: provider, endpoint: endpoint).isEmpty {
-                    await catalog.refresh(provider: provider, endpoint: endpoint, apiKey: key)
-                }
-                try Task.checkCancellation()
-                guard let model = catalog.currentModel(
-                    for: provider, selectedID: Settings.shared.aiModelID, endpoint: endpoint
-                ) ?? catalog.allModels(for: provider, endpoint: endpoint).first else {
-                    throw AIClientError.invalidResponse
-                }
-                try await AIClient.shared.testConnection(
-                    provider: provider, endpoint: endpoint, apiKey: key, model: model.id
-                )
-                guard !Task.isCancelled else { return }
-                state.wrappedValue = .success
-            } catch {
-                guard !Task.isCancelled else { return }
-                state.wrappedValue = .failure(error.localizedDescription)
-            }
-        }
-    }
-}
-
 struct AIPresetProviderDetailView: View {
     let provider: any AIProvider
 
     @Bindable private var settings = Settings.shared
-    @State private var apiKeyInput = ""
-    @State private var savedKey = ""
+    @State private var editor = AIKeyEditor()
     #if os(macOS)
     @State private var clipboardKey: String?
     #endif
-    @State private var isEditingKey = false
-    @State private var revealKey = false
-    @State private var hoveringReveal = false
-    @State private var hoveringRefresh = false
-    @State private var justSaved = false
     @State private var modelFilter = ""
     @State private var loadedStorageKey = ""
-    @State private var connectionState: AIConnectionState = .idle
-    @State private var testTask: Task<Void, Never>?
     @FocusState private var keyFieldFocused: Bool
 
     private var catalog: AIModelCatalog { AIModelCatalog.shared }
@@ -76,18 +29,6 @@ struct AIPresetProviderDetailView: View {
         catalog.allModels(for: provider, endpoint: endpoint)
     }
 
-    private var filteredModels: [AIModelOption] {
-        let query = modelFilter.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return allModels }
-        return allModels.filter {
-            $0.name.localizedCaseInsensitiveContains(query) || $0.id.localizedCaseInsensitiveContains(query)
-        }
-    }
-
-    private var showModelFilter: Bool {
-        !allModels.isEmpty && (allModels.count > 8 || !modelFilter.isEmpty)
-    }
-
     private var isRefreshing: Bool {
         catalog.isRefreshing(for: provider, endpoint: endpoint)
     }
@@ -96,20 +37,8 @@ struct AIPresetProviderDetailView: View {
         catalog.lastError(for: provider, endpoint: endpoint)
     }
 
-    private var showKeyEditor: Bool {
-        isEditingKey || savedKey.isEmpty
-    }
-
-    private var trimmedInput: String {
-        apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var hasUnsavedChanges: Bool {
-        trimmedInput != savedKey
-    }
-
     private var effectiveKey: String? {
-        let candidate = showKeyEditor ? trimmedInput : savedKey
+        let candidate = editor.showKeyEditor ? editor.trimmedInput : editor.savedKey
         return candidate.isEmpty ? nil : candidate
     }
 
@@ -133,7 +62,7 @@ struct AIPresetProviderDetailView: View {
     var body: some View {
         Form {
             Section {
-                if !savedKey.isEmpty {
+                if !editor.savedKey.isEmpty {
                     Toggle("启用", isOn: enabledBinding)
                 }
 
@@ -148,7 +77,7 @@ struct AIPresetProviderDetailView: View {
                 keyRow
                 keyActionRow
 
-                if case .failure(let message) = connectionState {
+                if case .failure(let message) = editor.connectionState {
                     AIErrorInlineBanner(message: message)
                 }
             } header: {
@@ -159,13 +88,17 @@ struct AIPresetProviderDetailView: View {
                 keyFooterText
             }
 
-            if !savedKey.isEmpty || !allModels.isEmpty || isRefreshing || lastError != nil {
+            if !editor.savedKey.isEmpty || !allModels.isEmpty || isRefreshing || lastError != nil {
                 Section {
-                    #if os(iOS)
-                    modelsSectionRows
-                    #else
-                    modelsSection
-                    #endif
+                    AIModelSection(
+                        provider: provider, endpoint: endpoint, allModels: allModels,
+                        isRefreshing: isRefreshing, lastError: lastError,
+                        canRefresh: effectiveKey != nil, source: .preset, modelFilter: $modelFilter
+                    ) {
+                        Task {
+                            await catalog.refresh(provider: provider, endpoint: endpoint, apiKey: effectiveKey)
+                        }
+                    }
                 }
             }
         }
@@ -184,17 +117,14 @@ struct AIPresetProviderDetailView: View {
             }
         }
         .onDisappear {
-            testTask?.cancel()
-            revealKey = false
+            editor.testTask?.cancel()
+            editor.revealKey = false
         }
         .onChange(of: storageKey) {
             syncEndpointStateIfNeeded()
         }
-        .onChange(of: apiKeyInput) {
-            testTask?.cancel()
-            if connectionState != .idle {
-                connectionState = .idle
-            }
+        .onChange(of: editor.apiKeyInput) {
+            editor.resetTest()
         }
         .onChange(of: allModels.count) {
             if allModels.isEmpty {
@@ -203,120 +133,35 @@ struct AIPresetProviderDetailView: View {
         }
     }
 
-    @ViewBuilder
     private var keyRow: some View {
-        if showKeyEditor {
-            LabeledContent("API Key") {
-                HStack(spacing: 8) {
-                    Group {
-                        if revealKey {
-                            TextField("", text: $apiKeyInput, prompt: Text(provider.apiKeyPlaceholder))
-                        } else {
-                            SecureField("", text: $apiKeyInput, prompt: Text(provider.apiKeyPlaceholder))
-                        }
-                    }
-                    .labelsHidden()
-                    .multilineTextAlignment(.trailing)
-                    .textContentType(.password)
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    .focused($keyFieldFocused)
-                    #if os(macOS)
-                    .focusEffectDisabled()
-                    .frame(maxWidth: 160)
-                    #endif
-                    .onSubmit {
-                        if hasUnsavedChanges, !trimmedInput.isEmpty {
-                            saveKey()
-                        }
-                    }
-
-                    if !apiKeyInput.isEmpty {
-                        AIRevealKeyButton(revealKey: $revealKey, hovering: $hoveringReveal)
-                    }
-
-                    #if os(macOS)
-                    if let clipboardKey, clipboardKey != trimmedInput {
-                        Button("粘贴") {
-                            apiKeyInput = clipboardKey
-                            saveKey()
-                        }
-                        .aiActionStyle()
-                        .controlSize(.small)
-                    }
-                    #endif
-                }
+        AIKeyRow(
+            editor: $editor,
+            placeholder: provider.apiKeyPlaceholder, fieldWidth: 160,
+            focus: $keyFieldFocused
+        ) {
+            if editor.canSave {
+                saveKey()
             }
-        } else {
-            LabeledContent("API Key") {
-                HStack(spacing: 8) {
-                    Text(revealKey ? savedKey : AISettingsHelpers.maskedKey(savedKey))
-                        .font(AISettingsTypography.itemMono)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.trailing)
-                        .textSelection(.enabled)
-
-                    AIRevealKeyButton(revealKey: $revealKey, hovering: $hoveringReveal)
+        } accessory: {
+            #if os(macOS)
+            if let clipboardKey, clipboardKey != editor.trimmedInput {
+                Button("粘贴") {
+                    editor.apiKeyInput = clipboardKey
+                    saveKey()
                 }
+                .aiActionStyle()
+                .controlSize(.small)
             }
+            #endif
         }
     }
 
     private var keyActionRow: some View {
-        HStack(spacing: 8) {
-            AIKeyStatusView(
-                connectionState: connectionState,
-                justSaved: justSaved,
-                showKeyEditor: showKeyEditor,
-                hasSavedKey: !savedKey.isEmpty,
-                emptyPlaceholder: "未配置密钥"
-            )
-
-            Spacer(minLength: 8)
-
-            if showKeyEditor {
-                if !savedKey.isEmpty {
-                    Button("移除密钥", role: .destructive, action: removeKey)
-                        .aiActionStyle()
-                        .controlSize(.small)
-                        #if os(iOS)
-                        .font(.footnote)
-                        #endif
-
-                    Button("取消", action: cancelEditing)
-                        .aiActionStyle()
-                        .controlSize(.small)
-                        #if os(iOS)
-                        .font(.footnote)
-                        #endif
-                }
-
-                Button("保存", action: saveKey)
-                    .aiActionStyle(prominent: true)
-                    .disabled(!hasUnsavedChanges || trimmedInput.isEmpty)
-                    .controlSize(.small)
-                    #if os(iOS)
-                    .font(.footnote)
-                    #endif
-            } else {
-                Button("测试连接", action: runConnectionTest)
-                    .aiActionStyle()
-                    .disabled(connectionState == .testing)
-                    .controlSize(.small)
-                    #if os(iOS)
-                    .font(.footnote)
-                    #endif
-
-                Button("修改", action: beginEditing)
-                    .aiActionStyle()
-                    .controlSize(.small)
-                    #if os(iOS)
-                    .font(.footnote)
-                    #endif
-            }
-        }
+        AIKeyActions(
+            editor: editor, requiresKey: true, canTest: true,
+            remove: removeKey, cancel: cancelEditing, save: saveKey,
+            test: runConnectionTest, edit: beginEditing
+        )
     }
 
     @ViewBuilder
@@ -329,167 +174,12 @@ struct AIPresetProviderDetailView: View {
         }
     }
 
-    private var modelsHeaderBar: some View {
-        let visibleTotal = allModels.filter { !catalog.isModelHidden($0.id, for: provider, endpoint: endpoint) }.count
-        let filteredVisible = filteredModels.filter { !catalog.isModelHidden($0.id, for: provider, endpoint: endpoint) }.count
-        let allFilteredSelected = !filteredModels.isEmpty && filteredVisible == filteredModels.count
-        let hasFilter = !modelFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-
-        return HStack(spacing: 8) {
-            Text(allModels.isEmpty ? "模型" : "模型（\(visibleTotal)/\(allModels.count)）")
-                .font(AISettingsTypography.metaMedium)
-                .foregroundStyle(.secondary)
-
-            Spacer()
-
-            if !filteredModels.isEmpty {
-                AISelectAllModelsButton(
-                    allSelected: allFilteredSelected,
-                    partiallySelected: filteredVisible > 0 && !allFilteredSelected,
-                    filteredCount: hasFilter ? filteredModels.count : nil
-                ) {
-                    catalog.setModelsHidden(
-                        allFilteredSelected,
-                        modelIDs: filteredModels.map(\.id),
-                        for: provider,
-                        endpoint: endpoint
-                    )
-                }
-            }
-
-            let refreshDisabled = effectiveKey == nil || isRefreshing
-            AIRefreshModelsButton(
-                isRefreshing: isRefreshing,
-                disabled: refreshDisabled,
-                hovering: $hoveringRefresh
-            ) {
-                Task {
-                    await catalog.refresh(provider: provider, endpoint: endpoint, apiKey: effectiveKey)
-                }
-            }
-        }
-    }
-
-    #if os(iOS)
-    @ViewBuilder
-    private var modelsSectionRows: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            modelsHeaderBar
-
-            if showModelFilter {
-                AIModelFilterField(text: $modelFilter)
-            }
-        }
-        .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 10, trailing: 16))
-
-        if allModels.isEmpty {
-            Group {
-                if isRefreshing {
-                    HStack(spacing: 6) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("正在获取模型…")
-                            .font(AISettingsTypography.meta)
-                            .foregroundStyle(.secondary)
-                    }
-                } else {
-                    Text("暂无可用模型")
-                        .font(AISettingsTypography.meta)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .listRowSeparator(.hidden)
-        } else if filteredModels.isEmpty {
-            Text("未找到匹配的模型")
-                .font(AISettingsTypography.meta)
-                .foregroundStyle(.secondary)
-                .listRowSeparator(.hidden)
-        } else {
-            ForEach(filteredModels) { model in
-                AIModelToggleRow(
-                    model: model,
-                    isVisible: !catalog.isModelHidden(model.id, for: provider, endpoint: endpoint),
-                    onToggle: { visible in
-                        catalog.setModelHidden(!visible, modelID: model.id, for: provider, endpoint: endpoint)
-                    }
-                )
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-            }
-        }
-
-        if let error = lastError {
-            Text(error)
-                .font(AISettingsTypography.meta)
-                .foregroundStyle(.red)
-        }
-    }
-    #else
-    private var modelsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            modelsHeaderBar
-
-            if showModelFilter {
-                AIModelFilterField(text: $modelFilter)
-            }
-
-            if allModels.isEmpty {
-                if isRefreshing {
-                    HStack(spacing: 6) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("正在获取模型…")
-                            .font(AISettingsTypography.meta)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 2)
-                } else {
-                    Text("暂无可用模型")
-                        .font(AISettingsTypography.meta)
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 2)
-                }
-            } else if filteredModels.isEmpty {
-                Text("未找到匹配的模型")
-                    .font(AISettingsTypography.meta)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 2)
-            } else {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(filteredModels.enumerated()), id: \.element.id) { index, model in
-                        if index > 0 {
-                            Rectangle()
-                                .fill(Color.primary.opacity(0.06))
-                                .frame(height: 1)
-                        }
-
-                        AIModelToggleRow(
-                            model: model,
-                            isVisible: !catalog.isModelHidden(model.id, for: provider, endpoint: endpoint),
-                            onToggle: { visible in
-                                catalog.setModelHidden(!visible, modelID: model.id, for: provider, endpoint: endpoint)
-                            }
-                        )
-                    }
-                }
-            }
-
-            if let error = lastError {
-                Text(error)
-                    .font(AISettingsTypography.meta)
-                    .foregroundStyle(.red)
-            }
-        }
-        .padding(.vertical, 2)
-    }
-    #endif
-
     private func syncEndpointStateIfNeeded() {
         let current = storageKey
         guard loadedStorageKey != current else { return }
         loadedStorageKey = current
-        testTask?.cancel()
-        connectionState = .idle
-        justSaved = false
+        editor.resetTest()
+        editor.justSaved = false
         modelFilter = ""
         loadKey()
         #if os(macOS)
@@ -499,18 +189,11 @@ struct AIPresetProviderDetailView: View {
     }
 
     private func loadKey() {
-        let key = AIKeychain.apiKey(for: storageKey) ?? ""
-        savedKey = key
-        apiKeyInput = key
-        isEditingKey = key.isEmpty
-        revealKey = false
+        editor.load(AIKeychain.apiKey(for: storageKey) ?? "")
     }
 
     private func beginEditing() {
-        testTask?.cancel()
-        connectionState = .idle
-        apiKeyInput = savedKey
-        isEditingKey = true
+        editor.beginEditing()
         #if os(macOS)
         checkClipboard()
         #endif
@@ -520,67 +203,41 @@ struct AIPresetProviderDetailView: View {
     }
 
     private func cancelEditing() {
-        apiKeyInput = savedKey
-        isEditingKey = false
-        revealKey = false
+        editor.cancelEditing()
         keyFieldFocused = false
     }
 
     private func saveKey() {
-        let trimmed = trimmedInput
-        guard !trimmed.isEmpty else { return }
-        let keySlot = storageKey
-        testTask?.cancel()
-        guard AIKeychain.save(apiKey: trimmed, for: keySlot) else {
-            justSaved = false
-            connectionState = .failure("无法将密钥保存到钥匙串")
-            return
-        }
-        catalog.markKeyUpdated(for: keySlot, hasKey: true)
-        savedKey = trimmed
-        apiKeyInput = trimmed
+        guard let trimmed = editor.save(for: storageKey) else { return }
         #if os(macOS)
         clipboardKey = nil
         #endif
-        isEditingKey = false
-        revealKey = false
         keyFieldFocused = false
-        connectionState = .idle
-        justSaved = true
         let targetEndpoint = endpoint
         Task {
             await catalog.refresh(provider: provider, endpoint: targetEndpoint, apiKey: trimmed)
             try? await Task.sleep(for: .seconds(2))
-            justSaved = false
+            editor.justSaved = false
         }
     }
 
     private func removeKey() {
-        testTask?.cancel()
-        let keySlot = storageKey
-        AIKeychain.delete(for: keySlot)
-        catalog.markKeyUpdated(for: keySlot, hasKey: false, clearModels: true)
-        savedKey = ""
-        apiKeyInput = ""
+        editor.remove(for: storageKey, clearModels: true)
         #if os(macOS)
         clipboardKey = nil
         #endif
-        isEditingKey = true
-        revealKey = false
         keyFieldFocused = false
-        connectionState = .idle
-        justSaved = false
     }
 
     private func runConnectionTest() {
         guard let key = effectiveKey else { return }
-        testTask?.cancel()
-        testTask = AIConnectionState.test(provider: provider, endpoint: endpoint, key: key, state: $connectionState)
+        editor.testTask?.cancel()
+        editor.testTask = AIConnectionState.test(provider: provider, endpoint: endpoint, key: key, state: $editor.connectionState)
     }
 
     #if os(macOS)
     private func checkClipboard() {
-        guard let candidate = AISettingsHelpers.clipboardString(),
+        guard let candidate = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
               provider.matchesClipboardAPIKey(candidate) else {
             clipboardKey = nil
             return
@@ -599,19 +256,10 @@ struct AICustomProviderDetailView: View {
     @Bindable private var settings = Settings.shared
     @State private var activeProviderID: String?
     @State private var draft = AICustomProviderConfig()
-    @State private var apiKeyInput = ""
-    @State private var savedKey = ""
+    @State private var editor = AIKeyEditor()
     @State private var confirmedKeyHost: String?
     @State private var pendingHostChangeKey: String?
-    @State private var isEditingKey = false
-    @State private var revealKey = false
-    @State private var hoveringReveal = false
-    @State private var hoveringRefresh = false
-    @State private var justSaved = false
     @State private var modelFilter = ""
-    @State private var loadedStorageKey = ""
-    @State private var connectionState: AIConnectionState = .idle
-    @State private var testTask: Task<Void, Never>?
     @FocusState private var keyFieldFocused: Bool
 
     init(
@@ -652,18 +300,6 @@ struct AICustomProviderDetailView: View {
         return catalog.allModels(for: provider, endpoint: endpoint)
     }
 
-    private var filteredModels: [AIModelOption] {
-        let query = modelFilter.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return allModels }
-        return allModels.filter {
-            $0.name.localizedCaseInsensitiveContains(query) || $0.id.localizedCaseInsensitiveContains(query)
-        }
-    }
-
-    private var showModelFilter: Bool {
-        !allModels.isEmpty && (allModels.count > 8 || !modelFilter.isEmpty)
-    }
-
     private var isRefreshing: Bool {
         activeProviderID != nil && catalog.isRefreshing(for: provider, endpoint: endpoint)
     }
@@ -680,20 +316,8 @@ struct AICustomProviderDetailView: View {
         config.parsedBaseURL != nil
     }
 
-    private var showKeyEditor: Bool {
-        isEditingKey || savedKey.isEmpty
-    }
-
-    private var trimmedInput: String {
-        apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var hasUnsavedChanges: Bool {
-        trimmedInput != savedKey
-    }
-
     private var effectiveKey: String {
-        showKeyEditor ? trimmedInput : savedKey
+        editor.showKeyEditor ? editor.trimmedInput : editor.savedKey
     }
 
     private var nameBinding: Binding<String> {
@@ -775,7 +399,7 @@ struct AICustomProviderDetailView: View {
                 }
                 keyActionRow
 
-                if case .failure(let message) = connectionState {
+                if case .failure(let message) = editor.connectionState {
                     AIErrorInlineBanner(message: message)
                 }
             } header: {
@@ -787,11 +411,12 @@ struct AICustomProviderDetailView: View {
             }
 
             Section {
-                #if os(iOS)
-                modelsSectionRows
-                #else
-                modelsSection
-                #endif
+                AIModelSection(
+                    provider: provider, endpoint: endpoint, allModels: allModels,
+                    isRefreshing: isRefreshing, lastError: lastError,
+                    canRefresh: !isCreating && hasValidBaseURL, source: .custom(emptyHint: emptyModelsHint),
+                    modelFilter: $modelFilter, refresh: refreshModels
+                )
             }
 
             if activeProviderID != nil {
@@ -810,38 +435,30 @@ struct AICustomProviderDetailView: View {
             loadKey()
         }
         .onDisappear {
-            testTask?.cancel()
-            revealKey = false
+            editor.testTask?.cancel()
+            editor.revealKey = false
         }
         .onChange(of: config.baseURL) {
-            testTask?.cancel()
-            connectionState = .idle
+            editor.resetTest()
             catalog.reconcileActiveSelectionIfNeeded()
         }
         .onChange(of: config.serviceHostKey) { _, newHost in
             guard !isCreating,
-                  !savedKey.isEmpty,
+                  !editor.savedKey.isEmpty,
                   let confirmedKeyHost,
                   let newHost,
                   newHost != confirmedKeyHost else { return }
             AIKeychain.delete(for: storageKey)
             catalog.markKeyUpdated(for: storageKey, hasKey: false)
-            pendingHostChangeKey = savedKey
-            savedKey = ""
-            apiKeyInput = ""
-            isEditingKey = true
-            revealKey = false
-            justSaved = false
+            pendingHostChangeKey = editor.savedKey
+            editor.load("")
+            editor.justSaved = false
         }
         .onChange(of: config.wireProtocol) {
-            testTask?.cancel()
-            connectionState = .idle
+            editor.resetTest()
         }
-        .onChange(of: apiKeyInput) {
-            testTask?.cancel()
-            if connectionState != .idle {
-                connectionState = .idle
-            }
+        .onChange(of: editor.apiKeyInput) {
+            editor.resetTest()
         }
         .onChange(of: allModels.count) {
             if allModels.isEmpty {
@@ -868,57 +485,21 @@ struct AICustomProviderDetailView: View {
         }
     }
 
-    @ViewBuilder
     private var keyRow: some View {
-        if showKeyEditor {
-            LabeledContent("API Key") {
-                HStack(spacing: 8) {
-                    Group {
-                        if revealKey {
-                            TextField("", text: $apiKeyInput, prompt: Text(provider.apiKeyPlaceholder))
-                        } else {
-                            SecureField("", text: $apiKeyInput, prompt: Text(provider.apiKeyPlaceholder))
-                        }
-                    }
-                    .labelsHidden()
-                    .multilineTextAlignment(.trailing)
-                    .textContentType(.password)
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    .focused($keyFieldFocused)
-                    #if os(macOS)
-                    .focusEffectDisabled()
-                    .frame(maxWidth: 180)
-                    #endif
-                    .onSubmit {
-                        if isCreating {
-                            if hasValidBaseURL {
-                                createProvider()
-                            }
-                        } else if hasUnsavedChanges, !trimmedInput.isEmpty {
-                            saveKey()
-                        }
-                    }
-
-                    if !apiKeyInput.isEmpty {
-                        AIRevealKeyButton(revealKey: $revealKey, hovering: $hoveringReveal)
-                    }
+        AIKeyRow(
+            editor: $editor,
+            placeholder: provider.apiKeyPlaceholder, fieldWidth: 180,
+            focus: $keyFieldFocused
+        ) {
+            if isCreating {
+                if hasValidBaseURL {
+                    createProvider()
                 }
+            } else if editor.canSave {
+                saveKey()
             }
-        } else {
-            LabeledContent("API Key") {
-                HStack(spacing: 8) {
-                    Text(revealKey ? savedKey : AISettingsHelpers.maskedKey(savedKey))
-                        .font(AISettingsTypography.itemMono)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.trailing)
-                        .textSelection(.enabled)
-
-                    AIRevealKeyButton(revealKey: $revealKey, hovering: $hoveringReveal)
-                }
-            }
+        } accessory: {
+            EmptyView()
         }
     }
 
@@ -958,7 +539,7 @@ struct AICustomProviderDetailView: View {
     private var keyActionRow: some View {
         HStack(spacing: 8) {
             if isCreating {
-                Text(trimmedInput.isEmpty ? "未配置密钥" : "已输入密钥")
+                Text(editor.trimmedInput.isEmpty ? "未配置密钥" : "已输入密钥")
                     .font(AISettingsTypography.meta)
                     .foregroundStyle(.secondary)
 
@@ -972,226 +553,14 @@ struct AICustomProviderDetailView: View {
                     .font(.footnote)
                     #endif
             } else {
-                AIKeyStatusView(
-                    connectionState: connectionState,
-                    justSaved: justSaved,
-                    showKeyEditor: showKeyEditor,
-                    hasSavedKey: !savedKey.isEmpty,
-                    emptyPlaceholder: "未配置密钥"
+                AIKeyActions(
+                    editor: editor, requiresKey: false, canTest: hasValidBaseURL,
+                    remove: removeKey, cancel: cancelEditing, save: saveKey,
+                    test: runConnectionTest, edit: beginEditing
                 )
-
-                Spacer(minLength: 8)
-
-                if showKeyEditor {
-                    if !savedKey.isEmpty {
-                        Button("移除密钥", role: .destructive, action: removeKey)
-                            .aiActionStyle()
-                            .controlSize(.small)
-                            #if os(iOS)
-                            .font(.footnote)
-                            #endif
-
-                        Button("取消", action: cancelEditing)
-                            .aiActionStyle()
-                            .controlSize(.small)
-                            #if os(iOS)
-                            .font(.footnote)
-                            #endif
-
-                        Button("保存", action: saveKey)
-                            .aiActionStyle(prominent: true)
-                            .disabled(!hasUnsavedChanges || trimmedInput.isEmpty)
-                            .controlSize(.small)
-                            #if os(iOS)
-                            .font(.footnote)
-                            #endif
-                    } else if !trimmedInput.isEmpty {
-                        Button("保存", action: saveKey)
-                            .aiActionStyle(prominent: true)
-                            .controlSize(.small)
-                            #if os(iOS)
-                            .font(.footnote)
-                            #endif
-                    } else {
-                        Button("测试连接", action: runConnectionTest)
-                            .aiActionStyle()
-                            .disabled(!hasValidBaseURL || connectionState == .testing)
-                            .controlSize(.small)
-                            #if os(iOS)
-                            .font(.footnote)
-                            #endif
-                    }
-                } else {
-                    Button("测试连接", action: runConnectionTest)
-                        .aiActionStyle()
-                        .disabled(!hasValidBaseURL || connectionState == .testing)
-                        .controlSize(.small)
-                        #if os(iOS)
-                        .font(.footnote)
-                        #endif
-
-                    Button("修改", action: beginEditing)
-                        .aiActionStyle()
-                        .controlSize(.small)
-                        #if os(iOS)
-                        .font(.footnote)
-                        #endif
-                }
             }
         }
     }
-
-    private var modelsHeaderBar: some View {
-        let visibleTotal = allModels.filter { !catalog.isModelHidden($0.id, for: provider, endpoint: endpoint) }.count
-        let filteredVisible = filteredModels.filter { !catalog.isModelHidden($0.id, for: provider, endpoint: endpoint) }.count
-        let allFilteredSelected = !filteredModels.isEmpty && filteredVisible == filteredModels.count
-        let hasFilter = !modelFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-
-        return HStack(spacing: 8) {
-            Text(allModels.isEmpty ? "模型" : "模型（\(visibleTotal)/\(allModels.count)）")
-                .font(AISettingsTypography.metaMedium)
-                .foregroundStyle(.secondary)
-
-            Spacer()
-
-            if !filteredModels.isEmpty {
-                AISelectAllModelsButton(
-                    allSelected: allFilteredSelected,
-                    partiallySelected: filteredVisible > 0 && !allFilteredSelected,
-                    filteredCount: hasFilter ? filteredModels.count : nil
-                ) {
-                    catalog.setModelsHidden(
-                        allFilteredSelected,
-                        modelIDs: filteredModels.map(\.id),
-                        for: provider,
-                        endpoint: endpoint
-                    )
-                }
-            }
-
-            let refreshDisabled = isCreating || !hasValidBaseURL || isRefreshing
-            AIRefreshModelsButton(
-                isRefreshing: isRefreshing,
-                disabled: refreshDisabled,
-                hovering: $hoveringRefresh,
-                action: refreshModels
-            )
-        }
-    }
-
-    #if os(iOS)
-    @ViewBuilder
-    private var modelsSectionRows: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            modelsHeaderBar
-
-            if showModelFilter {
-                AIModelFilterField(text: $modelFilter)
-            }
-        }
-        .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 10, trailing: 16))
-
-        if allModels.isEmpty {
-            Group {
-                if isRefreshing {
-                    HStack(spacing: 6) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("正在获取模型…")
-                            .font(AISettingsTypography.meta)
-                            .foregroundStyle(.secondary)
-                    }
-                } else if let error = lastError {
-                    modelsErrorRow(error)
-                } else {
-                    Text(emptyModelsHint)
-                        .font(AISettingsTypography.meta)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .listRowSeparator(.hidden)
-        } else if filteredModels.isEmpty {
-            Text("未找到匹配的模型")
-                .font(AISettingsTypography.meta)
-                .foregroundStyle(.secondary)
-                .listRowSeparator(.hidden)
-        } else {
-            ForEach(filteredModels) { model in
-                AIModelToggleRow(
-                    model: model,
-                    isVisible: !catalog.isModelHidden(model.id, for: provider, endpoint: endpoint),
-                    onToggle: { visible in
-                        catalog.setModelHidden(!visible, modelID: model.id, for: provider, endpoint: endpoint)
-                    }
-                )
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-            }
-        }
-
-        if !allModels.isEmpty, let error = lastError {
-            modelsErrorRow(error)
-        }
-    }
-    #else
-    private var modelsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            modelsHeaderBar
-
-            if showModelFilter {
-                AIModelFilterField(text: $modelFilter)
-            }
-
-            if allModels.isEmpty {
-                if isRefreshing {
-                    HStack(spacing: 6) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("正在获取模型…")
-                            .font(AISettingsTypography.meta)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 2)
-                } else if let error = lastError {
-                    modelsErrorRow(error)
-                        .padding(.vertical, 2)
-                } else {
-                    Text(emptyModelsHint)
-                        .font(AISettingsTypography.meta)
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 2)
-                }
-            } else if filteredModels.isEmpty {
-                Text("未找到匹配的模型")
-                    .font(AISettingsTypography.meta)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 2)
-            } else {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(filteredModels.enumerated()), id: \.element.id) { index, model in
-                        if index > 0 {
-                            Rectangle()
-                                .fill(Color.primary.opacity(0.06))
-                                .frame(height: 1)
-                        }
-
-                        AIModelToggleRow(
-                            model: model,
-                            isVisible: !catalog.isModelHidden(model.id, for: provider, endpoint: endpoint),
-                            onToggle: { visible in
-                                catalog.setModelHidden(!visible, modelID: model.id, for: provider, endpoint: endpoint)
-                            }
-                        )
-                    }
-                }
-            }
-
-            if !allModels.isEmpty, let error = lastError {
-                modelsErrorRow(error)
-            }
-        }
-        .padding(.vertical, 2)
-    }
-    #endif
 
     private var emptyModelsHint: String {
         if !hasValidBaseURL {
@@ -1201,25 +570,6 @@ struct AICustomProviderDetailView: View {
             return "添加提供商后将自动获取模型列表"
         }
         return "刷新以获取模型"
-    }
-
-    private func modelsErrorRow(_ error: String) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            Text(error)
-                .font(AISettingsTypography.meta)
-                .foregroundStyle(.red)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            if !isCreating && hasValidBaseURL {
-                Button("重试", action: refreshModels)
-                    .aiActionStyle()
-                    .disabled(isRefreshing)
-                    .controlSize(.small)
-                    #if os(iOS)
-                    .font(.footnote)
-                    #endif
-            }
-        }
     }
 
     private func refreshModels() {
@@ -1235,23 +585,13 @@ struct AICustomProviderDetailView: View {
     private func createProvider() {
         guard isCreating, hasValidBaseURL else { return }
         let created = draft
-        let trimmedKey = trimmedInput
+        let trimmedKey = editor.trimmedInput
         settings.aiCustomProviders.append(created)
         activeProviderID = created.id
         onCreated?(created.id)
-        let keySlot = storageKey
-        if !trimmedKey.isEmpty {
-            if AIKeychain.save(apiKey: trimmedKey, for: keySlot) {
-                catalog.markKeyUpdated(for: keySlot, hasKey: true)
-                savedKey = trimmedKey
-                apiKeyInput = trimmedKey
-                confirmedKeyHost = created.serviceHostKey
-                isEditingKey = false
-                revealKey = false
-                keyFieldFocused = false
-            } else {
-                connectionState = .failure("无法将密钥保存到钥匙串")
-            }
+        if !trimmedKey.isEmpty, editor.store(trimmedKey, for: storageKey) {
+            confirmedKeyHost = created.serviceHostKey
+            keyFieldFocused = false
         }
         refreshModels()
     }
@@ -1267,7 +607,7 @@ struct AICustomProviderDetailView: View {
 
     private func deleteProvider() {
         guard let id = activeProviderID else { return }
-        testTask?.cancel()
+        editor.testTask?.cancel()
         catalog.removeCustomProvider(id: id)
         if let onDeleted {
             onDeleted()
@@ -1277,62 +617,30 @@ struct AICustomProviderDetailView: View {
     }
 
     private func loadKey() {
-        guard activeProviderID != nil else {
-            savedKey = ""
-            apiKeyInput = ""
-            confirmedKeyHost = nil
-            pendingHostChangeKey = nil
-            isEditingKey = true
-            revealKey = false
-            return
-        }
-        let key = AIKeychain.apiKey(for: storageKey) ?? ""
-        savedKey = key
-        apiKeyInput = key
+        let key = activeProviderID == nil ? "" : (AIKeychain.apiKey(for: storageKey) ?? "")
+        editor.load(key)
         confirmedKeyHost = key.isEmpty ? nil : config.serviceHostKey
         pendingHostChangeKey = nil
-        isEditingKey = key.isEmpty
-        revealKey = false
     }
 
     private func beginEditing() {
-        testTask?.cancel()
-        connectionState = .idle
-        apiKeyInput = savedKey
-        isEditingKey = true
+        editor.beginEditing()
         DispatchQueue.main.async {
             keyFieldFocused = true
         }
     }
 
     private func cancelEditing() {
-        apiKeyInput = savedKey
-        isEditingKey = false
-        revealKey = false
+        editor.cancelEditing()
         keyFieldFocused = false
     }
 
     private func saveKey() {
         guard activeProviderID != nil else { return }
-        let trimmed = trimmedInput
-        guard !trimmed.isEmpty else { return }
-        let keySlot = storageKey
-        testTask?.cancel()
-        guard AIKeychain.save(apiKey: trimmed, for: keySlot) else {
-            justSaved = false
-            connectionState = .failure("无法将密钥保存到钥匙串")
-            return
-        }
-        catalog.markKeyUpdated(for: keySlot, hasKey: true)
-        savedKey = trimmed
-        apiKeyInput = trimmed
+        guard let trimmed = editor.save(for: storageKey) else { return }
         confirmedKeyHost = config.serviceHostKey
         pendingHostChangeKey = nil
-        isEditingKey = false
-        revealKey = false
         keyFieldFocused = false
-        connectionState = .idle
-        justSaved = true
         let targetProvider = provider
         let targetEndpoint = endpoint
         Task {
@@ -1340,13 +648,13 @@ struct AICustomProviderDetailView: View {
                 await catalog.refresh(provider: targetProvider, endpoint: targetEndpoint, apiKey: trimmed)
             }
             try? await Task.sleep(for: .seconds(2))
-            justSaved = false
+            editor.justSaved = false
         }
     }
 
     private func confirmReuseKey() {
         guard activeProviderID != nil, let pending = pendingHostChangeKey, !pending.isEmpty else { return }
-        apiKeyInput = pending
+        editor.apiKeyInput = pending
         saveKey()
     }
 
@@ -1357,29 +665,20 @@ struct AICustomProviderDetailView: View {
 
     private func removeKey() {
         guard activeProviderID != nil else { return }
-        testTask?.cancel()
-        let keySlot = storageKey
-        AIKeychain.delete(for: keySlot)
-        catalog.markKeyUpdated(for: keySlot, hasKey: false)
-        savedKey = ""
-        apiKeyInput = ""
+        editor.remove(for: storageKey, clearModels: false)
         confirmedKeyHost = nil
         pendingHostChangeKey = nil
-        isEditingKey = true
-        revealKey = false
         keyFieldFocused = false
-        connectionState = .idle
-        justSaved = false
     }
 
     private func runConnectionTest() {
         guard hasValidBaseURL else { return }
-        testTask?.cancel()
-        testTask = AIConnectionState.test(provider: provider, endpoint: endpoint, key: effectiveKey, state: $connectionState)
+        editor.testTask?.cancel()
+        editor.testTask = AIConnectionState.test(provider: provider, endpoint: endpoint, key: effectiveKey, state: $editor.connectionState)
     }
 }
 
-private extension View {
+extension View {
     @ViewBuilder
     func aiActionStyle(prominent: Bool = false) -> some View {
         #if os(macOS)
@@ -1416,234 +715,6 @@ private struct AIActionButtonStyle: ButtonStyle {
 }
 #endif
 
-private struct AIModelFilterField: View {
-    @Binding var text: String
-
-    var body: some View {
-        #if os(iOS)
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .font(AISettingsTypography.meta)
-                .foregroundStyle(.secondary)
-
-            TextField("", text: $text, prompt: Text("搜索模型…"))
-                .labelsHidden()
-                .font(AISettingsTypography.item)
-                .textFieldStyle(.plain)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-
-            if !text.isEmpty {
-                Button {
-                    text = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(AISettingsTypography.meta)
-                        .foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 12)
-        .frame(height: AISettingsTypography.inlineControlHeight)
-        .background(Color.primary.opacity(0.05), in: Capsule())
-        #else
-        HStack(spacing: 4) {
-            TextField("", text: $text, prompt: Text("搜索模型…"))
-                .labelsHidden()
-                .textFieldStyle(.plain)
-                .controlSize(.regular)
-                .focusEffectDisabled()
-
-            if !text.isEmpty {
-                Button {
-                    text = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(AISettingsTypography.meta)
-                        .foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 7)
-        .frame(height: AISettingsTypography.inlineControlHeight)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
-        #endif
-    }
-}
-
-private struct AIRevealKeyButton: View {
-    @Binding var revealKey: Bool
-    @Binding var hovering: Bool
-
-    var body: some View {
-        Button {
-            revealKey.toggle()
-        } label: {
-            Image(systemName: revealKey ? "eye.slash" : "eye")
-                .font(AISettingsTypography.item)
-                .foregroundStyle(hovering ? .primary : .secondary)
-                .frame(width: AISettingsTypography.iconButtonSize, height: AISettingsTypography.iconButtonSize)
-                .background(
-                    hovering ? Color.primary.opacity(0.07) : .clear,
-                    in: RoundedRectangle(cornerRadius: 6)
-                )
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovering)
-        .help(revealKey ? "隐藏密钥" : "显示密钥")
-    }
-}
-
-private struct AISelectAllModelsButton: View {
-    let allSelected: Bool
-    let partiallySelected: Bool
-    let filteredCount: Int?
-    let action: () -> Void
-
-    @State private var hovering = false
-
-    private var iconName: String {
-        if allSelected { return "checkmark.circle.fill" }
-        if partiallySelected { return "minus.circle.fill" }
-        return "circle"
-    }
-
-    private var title: String {
-        if let filteredCount {
-            return "全选（\(filteredCount)）"
-        }
-        return "全选"
-    }
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: iconName)
-                    .font(AISettingsTypography.meta)
-                    .foregroundStyle(allSelected || partiallySelected ? Color.accentColor : .secondary)
-                Text(title)
-                    .font(AISettingsTypography.metaMedium)
-                    .foregroundStyle(hovering ? .primary : .secondary)
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(
-                hovering ? Color.primary.opacity(0.07) : .clear,
-                in: RoundedRectangle(cornerRadius: 5)
-            )
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovering)
-    }
-}
-
-private struct AIRefreshModelsButton: View {
-    let isRefreshing: Bool
-    let disabled: Bool
-    @Binding var hovering: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                if isRefreshing {
-                    ProgressView()
-                        .controlSize(.mini)
-                        .frame(width: 12, height: 12)
-                } else {
-                    Image(systemName: "arrow.clockwise")
-                        .font(AISettingsTypography.metaMedium)
-                }
-                Text("刷新")
-                    .font(AISettingsTypography.metaMedium)
-            }
-            .foregroundStyle(disabled ? Color.primary.opacity(0.3) : (hovering ? .primary : .secondary))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(
-                !disabled && hovering ? Color.primary.opacity(0.07) : .clear,
-                in: RoundedRectangle(cornerRadius: 5)
-            )
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .disabled(disabled)
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovering)
-        .padding(.trailing, -6)
-        .help("刷新可用模型")
-    }
-}
-
-private struct AIKeyStatusView: View {
-    let connectionState: AIConnectionState
-    let justSaved: Bool
-    let showKeyEditor: Bool
-    let hasSavedKey: Bool
-    let emptyPlaceholder: String
-
-    var body: some View {
-        switch connectionState {
-        case .testing:
-            HStack(spacing: 6) {
-                ProgressView()
-                    .controlSize(.small)
-                Text("测试中…")
-                    .font(AISettingsTypography.meta)
-                    .foregroundStyle(.secondary)
-            }
-        case .success:
-            HStack(spacing: 5) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(AISettingsTypography.meta)
-                    .foregroundStyle(.green)
-                Text("连接正常")
-                    .font(AISettingsTypography.meta)
-                    .foregroundStyle(.secondary)
-            }
-        case .failure:
-            HStack(spacing: 5) {
-                Image(systemName: "exclamationmark.circle.fill")
-                    .font(AISettingsTypography.meta)
-                    .foregroundStyle(.red)
-                Text("连接失败")
-                    .font(AISettingsTypography.meta)
-                    .foregroundStyle(.red)
-            }
-        case .idle:
-            if justSaved {
-                HStack(spacing: 5) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(AISettingsTypography.meta)
-                        .foregroundStyle(.secondary)
-                    Text("已保存")
-                        .font(AISettingsTypography.meta)
-                        .foregroundStyle(.secondary)
-                }
-            } else if showKeyEditor {
-                Text(hasSavedKey ? "编辑中" : emptyPlaceholder)
-                    .font(AISettingsTypography.meta)
-                    .foregroundStyle(.secondary)
-            } else {
-                HStack(spacing: 5) {
-                    Image(systemName: "checkmark.shield")
-                        .font(AISettingsTypography.meta)
-                        .foregroundStyle(.secondary)
-                    Text("已存入钥匙串")
-                        .font(AISettingsTypography.meta)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-}
-
 private struct AIErrorInlineBanner: View {
     let message: String
 
@@ -1660,67 +731,7 @@ private struct AIErrorInlineBanner: View {
     }
 }
 
-private struct AIModelToggleRow: View {
-    let model: AIModelOption
-    let isVisible: Bool
-    let onToggle: (Bool) -> Void
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Button {
-                onToggle(!isVisible)
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: isVisible ? "checkmark.circle.fill" : "circle")
-                        .font(AISettingsTypography.itemIcon)
-                        .foregroundStyle(isVisible ? Color.accentColor : Color.secondary.opacity(0.5))
-
-                    Text(model.name)
-                        .font(AISettingsTypography.item)
-                        .foregroundStyle(isVisible ? .primary : .secondary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-
-            Spacer(minLength: 8)
-
-            HStack(spacing: 5) {
-                if model.supportsReasoningSelection {
-                    HStack(spacing: 3) {
-                        Image(systemName: "brain")
-                            .font(AISettingsTypography.badgeIcon)
-                        Text("思考")
-                            .font(AISettingsTypography.badge)
-                    }
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.primary.opacity(0.055), in: Capsule())
-                }
-
-                if let window = model.contextWindowDisplay {
-                    Text(window)
-                        .font(AISettingsTypography.badge)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.primary.opacity(0.055), in: Capsule())
-                }
-            }
-            .fixedSize()
-        }
-        #if os(macOS)
-        .padding(.vertical, 4)
-        #endif
-        .frame(minHeight: AISettingsTypography.modelRowMinHeight)
-    }
-}
-
-private enum AISettingsTypography {
+enum AISettingsTypography {
     #if os(iOS)
     static let item: Font = .subheadline
     static let itemMono: Font = .subheadline.monospaced()
@@ -1745,22 +756,5 @@ private enum AISettingsTypography {
     static let modelRowMinHeight: CGFloat = 28
     static let iconButtonSize: CGFloat = 24
     static let inlineControlHeight: CGFloat = 22
-    #endif
-}
-
-private enum AISettingsHelpers {
-    static func maskedKey(_ key: String) -> String {
-        guard key.count > 10 else {
-            return String(repeating: "•", count: max(key.count, 8))
-        }
-        let prefix = key.prefix(3)
-        let suffix = key.suffix(4)
-        return "\(prefix)••••••\(suffix)"
-    }
-
-    #if os(macOS)
-    static func clipboardString() -> String? {
-        NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
     #endif
 }
