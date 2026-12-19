@@ -155,21 +155,31 @@ final class Settings {
             aiSettingsDidChange()
         }
     }
-    var aiProviderID: String {
-        didSet {
-            if aiProviderID != oldValue { aiSettingsDidChange() }
-        }
+
+    private struct AISelection: Equatable {
+        let providerID: String
+        let modelID: String
+        var effort: AIReasoningEffort
     }
-    var aiModelID: String {
-        didSet {
-            if aiModelID != oldValue { aiSettingsDidChange() }
-        }
+
+    private var aiSelection: AISelection {
+        didSet { aiSettingsDidChange() }
     }
+
+    var aiProviderID: String { aiSelection.providerID }
+    var aiModelID: String { aiSelection.modelID }
     var aiReasoningEffort: AIReasoningEffort {
-        didSet {
-            if aiReasoningEffort != oldValue { aiSettingsDidChange() }
+        get { aiSelection.effort }
+        set {
+            if newValue != aiSelection.effort { aiSelection.effort = newValue }
         }
     }
+
+    func setAISelection(providerID: String, modelID: String, effort: AIReasoningEffort? = nil) {
+        let selection = AISelection(providerID: providerID, modelID: modelID, effort: effort ?? aiReasoningEffort)
+        if selection != aiSelection { aiSelection = selection }
+    }
+
     var aiFontSize: AIFontSize {
         didSet {
             if aiFontSize != oldValue { aiSettingsDidChange() }
@@ -330,9 +340,11 @@ final class Settings {
         librarySorting = LibrarySorting(key: snapshot?.librarySort ?? .imported, order: snapshot?.libraryOrder)
         iCloudSync = snapshot?.iCloudSync ?? Self.defaultICloudSync
         aiEnabled = snapshot?.aiEnabled ?? false
-        aiProviderID = snapshot?.aiProviderID ?? AIProviderRegistry.deepseek.id
-        aiModelID = snapshot?.aiModelID ?? ""
-        aiReasoningEffort = snapshot?.aiReasoningEffort ?? .high
+        aiSelection = AISelection(
+            providerID: snapshot?.aiProviderID ?? AIProviderRegistry.deepseek.id,
+            modelID: snapshot?.aiModelID ?? "",
+            effort: snapshot?.aiReasoningEffort ?? .high
+        )
         aiFontSize = snapshot?.aiFontSize ?? .follow
         aiProviderEndpoints = snapshot?.aiProviderEndpoints ?? [:]
         aiHiddenModelIDs = snapshot?.aiHiddenModelIDs ?? [:]

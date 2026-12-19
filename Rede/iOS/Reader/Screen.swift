@@ -314,14 +314,11 @@ struct ReaderScreen: View {
     }
 
     private func chooseHit(_ row: Int) {
-        guard let index = search.index, search.hits.indices.contains(row) else { return }
-        let hit = search.hits[row]
-        let range = index.range(of: hit, length: search.length)
-        search.select(row)
+        guard let (chapter, range) = search.chooseHit(row) else { return }
         directPanel = nil
         toolbarVisible = false
         navigatingSearch = true
-        session.jump(toSearchHit: hit.chapter, start: range.lowerBound, end: range.upperBound)
+        session.jump(toSearchHit: chapter, start: range.lowerBound, end: range.upperBound)
     }
 
     private var bottomBar: some View {

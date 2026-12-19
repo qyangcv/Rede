@@ -30,34 +30,12 @@ struct AIChatView: View {
 
     private var catalog: AIModelCatalog { AIModelCatalog.shared }
 
-    private var modelGroups: [AIModelGroup] {
-        catalog.configuredModelGroups()
-    }
-
-    #if os(iOS)
-    private var totalVisibleModels: Int {
-        modelGroups.reduce(0) { $0 + $1.models.count }
-    }
-    #endif
-
-    private var activeSelection: (provider: any AIProvider, endpoint: AIProviderEndpoint, model: AIModelOption)? {
-        catalog.activeSelection()
-    }
-
-    private var currentModel: AIModelOption? {
-        activeSelection?.model
-    }
-
-    private var activeEffort: AIReasoningEffort? {
-        currentModel?.resolvedEffort(settings.aiReasoningEffort)
-    }
-
     private var hasConfiguredProvider: Bool {
         catalog.hasAnyActiveProvider()
     }
 
-    private var modelTriggerTitle: String {
-        guard let selection = activeSelection else { return "选择模型" }
+    private func triggerTitle(for selection: AIModelCatalog.Selection?, in modelGroups: [AIModelGroup]) -> String {
+        guard let selection else { return "选择模型" }
         let duplicateCount = modelGroups.filter { group in
             group.models.contains { $0.id == selection.model.id }
         }.count
@@ -257,13 +235,18 @@ struct AIChatView: View {
                 #endif
 
                 HStack(alignment: .center, spacing: 6) {
+                    let modelGroups = catalog.configuredModelGroups()
+                    let selection = catalog.activeSelection(in: modelGroups)
+                    let currentModel = selection?.model
+                    let activeEffort = currentModel?.resolvedEffort(settings.aiReasoningEffort)
+                    let modelTriggerTitle = triggerTitle(for: selection, in: modelGroups)
                     #if os(macOS)
                     if !modelGroups.isEmpty {
                         AIMenuTrigger(
                             title: modelTriggerTitle,
                             chevron: "chevron.up.chevron.down"
                         ) {
-                            modelMenuContent
+                            modelMenuContent(groups: modelGroups, selection: selection)
                         }
                         .help(modelTriggerTitle)
                     }
@@ -393,7 +376,7 @@ struct AIChatView: View {
         Group {
             if ai.draft.isStreaming {
                 Button {
-                    ai.draft.task?.cancel()
+                    ai.stopGenerating()
                 } label: {
                     Image(systemName: "stop.fill")
                         .font(.system(size: sendButtonSize * 0.36, weight: .semibold))
@@ -426,25 +409,24 @@ struct AIChatView: View {
 
     #if os(macOS)
     @ViewBuilder
-    private var modelMenuContent: some View {
-        let groups = modelGroups
+    private func modelMenuContent(groups: [AIModelGroup], selection: AIModelCatalog.Selection?) -> some View {
         let showGroupHeaders = groups.count > 1
         ForEach(groups) { group in
             if showGroupHeaders {
                 Section(group.provider.name) {
-                    modelMenuItems(for: group)
+                    modelMenuItems(for: group, selection: selection)
                 }
             } else {
-                modelMenuItems(for: group)
+                modelMenuItems(for: group, selection: selection)
             }
         }
     }
 
     @ViewBuilder
-    private func modelMenuItems(for group: AIModelGroup) -> some View {
+    private func modelMenuItems(for group: AIModelGroup, selection: AIModelCatalog.Selection?) -> some View {
         ForEach(group.models) { model in
-            let isSelected = activeSelection?.provider.id == group.provider.id
-                && activeSelection?.model.id == model.id
+            let isSelected = selection?.provider.id == group.provider.id
+                && selection?.model.id == model.id
             Toggle(isOn: Binding(
                 get: { isSelected },
                 set: { _ in catalog.select(providerID: group.provider.id, modelID: model.id) }
@@ -468,7 +450,7 @@ struct AIChatView: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
     #else
-    private var filteredModelGroups: [AIModelGroup] {
+    private func filteredModelGroups(_ modelGroups: [AIModelGroup]) -> [AIModelGroup] {
         let query = modelSearch.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return modelGroups }
         return modelGroups.compactMap { group in
@@ -486,7 +468,10 @@ struct AIChatView: View {
     }
 
     private var modelPickerSheet: some View {
-        let groups = filteredModelGroups
+        let modelGroups = catalog.configuredModelGroups()
+        let selection = catalog.activeSelection(in: modelGroups)
+        let groups = filteredModelGroups(modelGroups)
+        let totalVisibleModels = modelGroups.reduce(0) { $0 + $1.models.count }
         let showGroupHeaders = modelGroups.count > 1
         return NavigationStack {
             Group {
@@ -498,8 +483,8 @@ struct AIChatView: View {
                             ForEach(groups) { group in
                                 Section {
                                     ForEach(group.models) { model in
-                                        let isSelected = activeSelection?.provider.id == group.provider.id
-                                            && activeSelection?.model.id == model.id
+                                        let isSelected = selection?.provider.id == group.provider.id
+                                            && selection?.model.id == model.id
                                         Button {
                                             catalog.select(providerID: group.provider.id, modelID: model.id)
                                             showModelPicker = false
@@ -546,7 +531,7 @@ struct AIChatView: View {
                         }
                         .listStyle(.insetGrouped)
                         .onAppear {
-                            guard let selection = activeSelection else { return }
+                            guard let selection else { return }
                             proxy.scrollTo(
                                 modelRowID(providerID: selection.provider.id, modelID: selection.model.id),
                                 anchor: .center

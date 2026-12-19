@@ -355,9 +355,10 @@ struct LibraryView: View {
         panel.canCreateDirectories = true
         panel.prompt = "导出"
         guard panel.runModal() == .OK, let folder = panel.url else { return }
+        var batch = BookExport(folder: folder)
         for file in files {
             do {
-                try file.data.write(to: folder.appending(component: file.name))
+                try batch.write(file.data, named: file.name)
             } catch {
                 errors.append("\(file.name)：\(error.localizedDescription)")
             }

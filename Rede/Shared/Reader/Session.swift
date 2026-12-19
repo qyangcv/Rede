@@ -376,12 +376,11 @@ final class ReaderSession {
     func aiBookSnapshot() -> AIBookSnapshot? {
         guard let book, let reader, let data = try? book.epubData() else { return nil }
         let spine = reader.book.model.spine
-        let spineByPath = Dictionary(uniqueKeysWithValues: spine.enumerated().map { ($1.path, $0) })
         let tocEntries: [AIBookSnapshot.TOCEntry] = toc.map { item in
             AIBookSnapshot.TOCEntry(
                 title: item.entry.title,
                 depth: item.depth,
-                chapterIndex: spineByPath[item.entry.path],
+                chapterIndex: reader.spineIndex[item.entry.path],
                 fragment: item.entry.fragment
             )
         }
@@ -401,7 +400,6 @@ final class ReaderSession {
             bookID: book.id,
             title: displayText(book.name),
             author: displayText(book.author),
-            chapterLengths: book.chapterLengths,
             toc: tocEntries,
             currentBreadcrumb: breadcrumb,
             currentChapter: position?.chapter,
@@ -446,16 +444,6 @@ final class ReaderSession {
     func goForward() {
         guard let reader, let target = history.goForward(from: currentJumpEntry()) else { return }
         cancelQuoteHighlight()
-        reader.go(to: target.position)
-    }
-
-    func goBack(to id: JumpEntry.ID) {
-        guard let reader, let target = history.goBack(to: id, from: currentJumpEntry()) else { return }
-        reader.go(to: target.position)
-    }
-
-    func goForward(to id: JumpEntry.ID) {
-        guard let reader, let target = history.goForward(to: id, from: currentJumpEntry()) else { return }
         reader.go(to: target.position)
     }
 

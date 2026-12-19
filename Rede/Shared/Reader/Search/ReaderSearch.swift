@@ -78,8 +78,9 @@ final class ReaderSearch {
                                uniquingKeysWith: { first, _ in first })
         let spine = reader.book.model.spine
         titles = spine.enumerated().map { i, item in
-            let raw = names[item.path].flatMap { $0.isEmpty ? nil : $0 } ?? "第 \(i + 1) 节"
-            return conversion?.convert(raw) ?? raw
+            if let title = names[item.path], !title.isEmpty { return title }
+            let fallback = "第 \(i + 1) 节"
+            return conversion?.convert(fallback) ?? fallback
         }
     }
 
@@ -125,6 +126,13 @@ final class ReaderSearch {
         guard !hits.isEmpty else { return nil }
         guard let selected else { return step > 0 ? 0 : hits.count - 1 }
         return (selected + step + hits.count) % hits.count
+    }
+
+    func chooseHit(_ row: Int) -> (chapter: Int, range: Range<Int>)? {
+        guard let index, hits.indices.contains(row) else { return nil }
+        select(row)
+        let hit = hits[row]
+        return (hit.chapter, index.range(of: hit, length: length))
     }
 
     func select(_ row: Int) {

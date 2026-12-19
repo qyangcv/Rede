@@ -29,7 +29,45 @@ final class SyncMonitor {
 
     private init() {}
 
-    var isImporting: Bool { running.values.contains(.import) }
+    enum ImportPhase {
+        case syncing, done, problem
+
+        var title: String {
+            switch self {
+            case .syncing: "正在从 iCloud 同步"
+            case .done: "已同步"
+            case .problem: "iCloud 同步出错"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .syncing: "arrow.trianglehead.2.clockwise.rotate.90.icloud"
+            case .done: "checkmark.icloud"
+            case .problem: "exclamationmark.icloud"
+            }
+        }
+    }
+
+    var importActivity: ImportPhase? {
+        if hasProblem { return .problem }
+        return running.values.contains(.import) ? .syncing : nil
+    }
+
+    func updateImportIndicator(from phase: ImportPhase?, show: (ImportPhase?) -> Void) async {
+        if let activity = importActivity {
+            show(activity)
+            return
+        }
+        guard phase == .syncing else { show(nil); return }
+        do {
+            try await Task.sleep(for: .seconds(1))
+            guard importActivity == nil else { return }
+            show(.done)
+            try await Task.sleep(for: .seconds(2))
+            show(nil)
+        } catch {}
+    }
 
     var status: Status {
         guard CloudSync.isActive else { return .off }

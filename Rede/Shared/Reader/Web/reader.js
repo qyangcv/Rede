@@ -55,8 +55,6 @@ let canonicalEntries = null;
 let selectionBounds = null;  // 当前屏的 DOM Range，有选区时才计算
 let hadSelectionOnMouseDown = false;  // 按下鼠标前是否已有选区，用于区分取消选区和直接点击/右键高亮
 
-const CONVERSION_BLOCKS = "p,div,li,h1,h2,h3,h4,h5,h6,td,th,blockquote,section,article,pre,figcaption";
-
 function toDisplay(offset, boundary = "start") {
   return offset < 0 ? offset : offsetMap.toDisplay(offset, boundary);
 }
@@ -258,39 +256,8 @@ async function applyConversion(doc, token) {
   canonicalEntries = null;
   if (!state.conversion || !window.webkit?.messageHandlers?.chinese_convert) return;
 
-  const rawUnits = units(doc);
   const snapshot = [];
-  const blocks = [];
-  const breaks = doc.querySelectorAll("br,hr");
-  let nextBreak = 0, owner = null, current = null;
-
-  for (const unit of rawUnits) {
-    while (nextBreak < breaks.length
-           && (breaks[nextBreak].compareDocumentPosition(unit.node) & Node.DOCUMENT_POSITION_FOLLOWING)) {
-      current = null;
-      nextBreak++;
-    }
-    if (!unit.text) {
-      current = null;
-      continue;
-    }
-    snapshot.push({ start: unit.start, length: unit.length, data: unit.node.data });
-    const parent = unit.node.parentElement;
-    if (!parent || parent.closest("script,style,template,[hidden],rt")) {
-      current = null;
-      continue;
-    }
-    const block = parent.closest(CONVERSION_BLOCKS);
-    if (!current || block !== owner) {
-      current = { start: unit.start, text: "", nodes: [] };
-      blocks.push(current);
-      owner = block;
-    }
-    const localStart = current.text.length;
-    current.text += unit.node.data;
-    current.nodes.push({ node: unit.node, localStart, localEnd: current.text.length });
-  }
-
+  const blocks = textBlocks(doc, { skipRT: true, collectNodes: true, snapshot });
   const activeBlocks = blocks.filter((b) => /\S/.test(b.text));
   if (activeBlocks.length === 0) return;
   const reply = await window.webkit.messageHandlers.chinese_convert.postMessage({

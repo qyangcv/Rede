@@ -456,6 +456,19 @@ struct ReaderProgressBar: View {
             let bookmarksOnTrack = visibleBookmarks
             let chapterRange = previewChapterRange
 
+            let updatePreview = { (x: CGFloat) in
+                let bookmark = nearestBookmark(to: x, bookmarks: bookmarksOnTrack, radius: radius, trackWidth: trackWidth)
+                let tick = bookmark == nil ? nearestTick(to: x, ticks: ticks, radius: radius, trackWidth: trackWidth) : nil
+                let progress = bookmark?.progress ?? tick?.progress ?? fraction(for: x, radius: radius, trackWidth: trackWidth)
+                snappedBookmark = bookmark
+                snappedTick = tick
+                if didDrag {
+                    dragProgress = progress
+                } else {
+                    hoverProgress = progress
+                }
+            }
+
             ZStack(alignment: .leading) {
                 Canvas { context, size in
                     let midY = size.height / 2
@@ -515,21 +528,7 @@ struct ReaderProgressBar: View {
                 switch phase {
                 case .active(let location):
                     guard dragProgress == nil else { return }
-                    let raw = fraction(for: location.x, radius: radius, trackWidth: trackWidth)
-                    if let bookmark = nearestBookmark(to: location.x, bookmarks: bookmarksOnTrack,
-                                                      radius: radius, trackWidth: trackWidth) {
-                        snappedBookmark = bookmark
-                        snappedTick = nil
-                        hoverProgress = bookmark.progress
-                    } else if let tick = nearestTick(to: location.x, ticks: ticks, radius: radius, trackWidth: trackWidth) {
-                        snappedBookmark = nil
-                        snappedTick = tick
-                        hoverProgress = tick.progress
-                    } else {
-                        snappedBookmark = nil
-                        snappedTick = nil
-                        hoverProgress = raw
-                    }
+                    updatePreview(location.x)
                 case .ended:
                     if dragProgress == nil {
                         hoverProgress = nil
@@ -561,21 +560,7 @@ struct ReaderProgressBar: View {
                             installEscMonitor()
                         }
                         if didDrag {
-                            let raw = fraction(for: value.location.x, radius: radius, trackWidth: trackWidth)
-                            if let bookmark = nearestBookmark(to: value.location.x, bookmarks: bookmarksOnTrack,
-                                                              radius: radius, trackWidth: trackWidth) {
-                                snappedBookmark = bookmark
-                                snappedTick = nil
-                                dragProgress = bookmark.progress
-                            } else if let tick = nearestTick(to: value.location.x, ticks: ticks, radius: radius, trackWidth: trackWidth) {
-                                snappedBookmark = nil
-                                snappedTick = tick
-                                dragProgress = tick.progress
-                            } else {
-                                snappedBookmark = nil
-                                snappedTick = nil
-                                dragProgress = raw
-                            }
+                            updatePreview(value.location.x)
                         }
                     }
                     .onEnded { value in

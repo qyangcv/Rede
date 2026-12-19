@@ -143,7 +143,7 @@ final class Reader: NSObject,  WKNavigationDelegate {
     private let rawToc: [TOCItem]
     let tocAnchors: [[String]]
     private(set) var toc: [TOCItem]
-    private let spineIndex: [String: Int]
+    let spineIndex: [String: Int]
 
     private let bridge: JSBridge
     private var shellNavigation: WKNavigation?
@@ -407,17 +407,19 @@ final class Reader: NSObject,  WKNavigationDelegate {
 
     private static func convertTOC(_ items: [TOCItem], using conversion: ChineseConversion?) -> [TOCItem] {
         guard let conversion else { return items }
-        func convertEntry(_ entry: EpubTocEntry) -> EpubTocEntry {
-            EpubTocEntry(
+        var path: [EpubTocEntry] = []
+        return items.map { item in
+            let entry = item.entry
+            let converted = EpubTocEntry(
                 id: entry.id,
                 title: conversion.convert(entry.title),
                 path: entry.path,
                 fragment: entry.fragment,
                 children: []
             )
-        }
-        return items.map { item in
-            TOCItem(entry: convertEntry(item.entry), path: item.path.map(convertEntry))
+            path.removeLast(path.count - item.depth)
+            path.append(converted)
+            return TOCItem(entry: converted, path: path)
         }
     }
 }

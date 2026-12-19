@@ -47,6 +47,43 @@ function units(doc) {
   return entries;
 }
 
+const TEXT_BLOCKS = "p,div,li,h1,h2,h3,h4,h5,h6,td,th,blockquote,section,article,pre,figcaption";
+
+function textBlocks(doc, { skipRT = false, collectNodes = false, snapshot } = {}) {
+  const excluded = "script,style,template,[hidden]" + (skipRT ? ",rt" : "");
+  const blocks = [];
+  const breaks = doc.querySelectorAll("br,hr");
+  let nextBreak = 0, owner = null, current = null;
+
+  for (const unit of units(doc)) {
+    while (nextBreak < breaks.length
+           && (breaks[nextBreak].compareDocumentPosition(unit.node) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      current = null;
+      nextBreak++;
+    }
+    if (!unit.text) {
+      current = null;
+      continue;
+    }
+    snapshot?.push({ start: unit.start, length: unit.length, data: unit.node.data });
+    const parent = unit.node.parentElement;
+    if (!parent || parent.closest(excluded)) {
+      current = null;
+      continue;
+    }
+    const block = parent.closest(TEXT_BLOCKS);
+    if (!current || block !== owner) {
+      current = { start: unit.start, text: "", nodes: collectNodes ? [] : null };
+      blocks.push(current);
+      owner = block;
+    }
+    const localStart = current.text.length;
+    current.text += unit.node.data;
+    current.nodes?.push({ node: unit.node, localStart, localEnd: current.text.length });
+  }
+  return blocks;
+}
+
 function* unitsFrom(doc, offset) {
   const entries = units(doc);
   let lo = 0, hi = entries.length;

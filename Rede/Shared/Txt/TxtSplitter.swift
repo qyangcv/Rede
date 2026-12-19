@@ -111,8 +111,7 @@ nonisolated enum TxtSplitter {
         let firstLocation = matches[0].range.location
         if firstLocation > 0 {
             let preface = nsText.substring(with: NSRange(location: 0, length: firstLocation))
-            let paragraphs = extractParagraphs(from: preface)
-            if !paragraphs.isEmpty {
+            if !preface.trimmingCharacters(in: trimCharacterSet).isEmpty {
                 chapters.append(contentsOf: splitLongChapter(title: "前言", rawBody: preface))
             }
         }

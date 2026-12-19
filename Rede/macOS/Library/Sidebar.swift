@@ -44,23 +44,16 @@ struct LibrarySidebar: View {
 }
 
 private struct SidebarSyncStatus: View {
-    private enum Phase {
-        case syncing, done
-
-        var title: String { self == .syncing ? "正在从 iCloud 同步" : "已同步" }
-        var symbol: String { self == .syncing ? "arrow.trianglehead.2.clockwise.rotate.90.icloud" : "checkmark.icloud" }
-    }
-
-    @State private var phase: Phase?
+    @State private var phase: SyncMonitor.ImportPhase?
     @State private var isPresented = false
 
     private var monitor: SyncMonitor { .shared }
 
     var body: some View {
         ZStack {
-            if monitor.hasProblem {
+            if phase == .problem {
                 Button { isPresented.toggle() } label: {
-                    Label("iCloud 同步出错", systemImage: "exclamationmark.icloud")
+                    Label(SyncMonitor.ImportPhase.problem.title, systemImage: SyncMonitor.ImportPhase.problem.symbol)
                         .labelStyle(.iconOnly)
                         .frame(width: 28, height: 28)
                         .contentShape(.rect)
@@ -86,21 +79,11 @@ private struct SidebarSyncStatus: View {
         }
         .frame(width: 28, height: 28)
         .animation(.default, value: phase)
-        .animation(.default, value: monitor.hasProblem)
         .onChange(of: monitor.hasProblem) { _, hasProblem in
             if !hasProblem { isPresented = false }
         }
-        .task(id: monitor.isImporting) {
-            if monitor.isImporting { phase = .syncing; return }
-            guard phase == .syncing else { return }
-            guard !monitor.hasProblem else { phase = nil; return }
-            do {
-                try await Task.sleep(for: .seconds(1))
-                guard !monitor.hasProblem else { phase = nil; return }
-                phase = .done
-                try await Task.sleep(for: .seconds(2))
-                phase = nil
-            } catch {}
+        .task(id: monitor.importActivity) {
+            await monitor.updateImportIndicator(from: phase) { phase = $0 }
         }
     }
 }

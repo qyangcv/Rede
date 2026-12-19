@@ -709,12 +709,9 @@ private struct ReaderWindowContent: View {
     }
 
     private func chooseHit(_ row: Int) {
-        guard let index = search.index, search.hits.indices.contains(row) else { return }
-        search.select(row)
-        let hit = search.hits[row]
-        let range = index.range(of: hit, length: search.length)
+        guard let (chapter, range) = search.chooseHit(row) else { return }
         drawer = nil
-        session.jump(toSearchHit: hit.chapter, start: range.lowerBound, end: range.upperBound)
+        session.jump(toSearchHit: chapter, start: range.lowerBound, end: range.upperBound)
     }
 
     private func historyHelp(_ action: String, entry: JumpEntry?, shortcut: String) -> String {

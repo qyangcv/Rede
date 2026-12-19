@@ -95,6 +95,33 @@ final class Book {
     }
 }
 
+struct BookExport {
+    let folder: URL
+    private var writtenNames: Set<String> = []
+
+    init(folder: URL) {
+        self.folder = folder
+    }
+
+    mutating func write(_ data: Data, named name: String) throws {
+        let stem = (name as NSString).deletingPathExtension
+        var number = 1
+        while true {
+            let candidate = number == 1 ? name : "\(stem) (\(number)).epub"
+            number += 1
+            let key = candidate.lowercased()
+            guard !writtenNames.contains(key) else { continue }
+            do {
+                try data.write(to: folder.appending(component: candidate), options: .withoutOverwriting)
+                writtenNames.insert(key)
+                return
+            } catch CocoaError.fileWriteFileExists {
+                continue
+            }
+        }
+    }
+}
+
 struct BookDetails {
     struct Field: Identifiable {
         let label: String

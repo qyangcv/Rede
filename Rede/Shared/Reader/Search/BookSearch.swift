@@ -6,11 +6,13 @@ import ZIPFoundation
 nonisolated struct BookSearch {
     struct Passage: Codable {
         let start: Int
+        let canonicalLength: Int
         let units: [UInt16]
         let offsetMap: OffsetMap
 
-        init(start: Int, units: [UInt16], offsetMap: OffsetMap = OffsetMap()) {
+        init(start: Int, canonicalLength: Int, units: [UInt16], offsetMap: OffsetMap) {
             self.start = start
+            self.canonicalLength = canonicalLength
             self.units = units
             self.offsetMap = offsetMap
         }
@@ -19,6 +21,7 @@ nonisolated struct BookSearch {
             var values = try decoder.unkeyedContainer()
             start = try values.decode(Int.self)
             units = Array(try values.decode(String.self).utf16)
+            canonicalLength = units.count
             offsetMap = OffsetMap()
         }
 
@@ -62,6 +65,7 @@ nonisolated struct BookSearch {
     private struct CachedIndex: Codable {
         let chapters: [[Passage]]
         let anchors: [[String: Int]]
+        let attemptedAnchors: [Set<String>]?
     }
 
     private let chapters: [[Passage]]
@@ -77,7 +81,7 @@ nonisolated struct BookSearch {
     func chapterLength(_ chapter: Int) -> Int {
         guard chapter >= 0, chapter < chapters.count else { return 0 }
         guard let last = chapters[chapter].last else { return 0 }
-        return last.start + last.units.count
+        return last.start + last.canonicalLength
     }
 
     func readChapter(_ chapter: Int, offset: Int = 0, length: Int = 8000) -> TextSlice? {
@@ -95,18 +99,20 @@ nonisolated struct BookSearch {
         var actualEnd = clampedStart
         for passage in passages {
             let pStart = passage.start
-            let pEnd = passage.start + passage.units.count
+            let pEnd = pStart + passage.canonicalLength
             if pEnd <= clampedStart { continue }
             if pStart >= clampedEnd { break }
-            var lo = max(0, clampedStart - pStart)
-            var hi = min(passage.units.count, clampedEnd - pStart)
+            let local = (max(pStart, clampedStart) - pStart)..<(min(pEnd, clampedEnd) - pStart)
+            let display = passage.offsetMap.canonicalRangeToDisplay(local)
+            guard !display.isEmpty else { continue }
+            var lo = display.lowerBound
+            var hi = display.upperBound
             if lo > 0, UTF16.isTrailSurrogate(passage.units[lo]) { lo -= 1 }
             if hi < passage.units.count, UTF16.isTrailSurrogate(passage.units[hi]) { hi += 1 }
-            if lo < hi {
-                if actualStart == nil { actualStart = pStart + lo }
-                actualEnd = max(actualEnd, pStart + hi)
-                parts.append(String(decoding: passage.units[lo..<hi], as: UTF16.self))
-            }
+            let canonical = passage.offsetMap.displayRangeToCanonical(lo..<hi)
+            if actualStart == nil { actualStart = pStart + canonical.lowerBound }
+            actualEnd = pStart + canonical.upperBound
+            parts.append(String(decoding: passage.units[lo..<hi], as: UTF16.self))
         }
         return TextSlice(
             text: parts.joined(separator: "\n"),
@@ -168,6 +174,7 @@ nonisolated struct BookSearch {
                 let mapped = conversion.convertWithMapping(text)
                 convertedPassages.append(Passage(
                     start: passage.start,
+                    canonicalLength: passage.canonicalLength,
                     units: Array(mapped.text.utf16),
                     offsetMap: mapped.offsetMap
                 ))
@@ -247,15 +254,17 @@ nonisolated struct BookSearch {
                              tocAnchors: [[String]]) async throws -> BookSearch {
         try Task.checkCancellation()
         let decoder = JSONDecoder()
+        var requested = spine.indices.map { $0 < tocAnchors.count ? Set(tocAnchors[$0]) : [] }
         if let bytes = try? Data(contentsOf: cache, options: .mappedIfSafe),
            let cached = try? decoder.decode(CachedIndex.self, from: bytes),
            cached.chapters.count == spine.count,
            cached.anchors.count == spine.count {
-            let needsAnchors = tocAnchors.enumerated().contains { index, ids in
-                index < cached.anchors.count && ids.contains { cached.anchors[index][$0] == nil }
-            }
-            if !needsAnchors {
-                return BookSearch(chapters: cached.chapters, anchors: cached.anchors)
+            let attempted = cached.attemptedAnchors ?? cached.anchors.map { Set($0.keys) }
+            if attempted.count == spine.count {
+                if requested.indices.allSatisfy({ requested[$0].isSubset(of: attempted[$0]) }) {
+                    return BookSearch(chapters: cached.chapters, anchors: cached.anchors)
+                }
+                for i in requested.indices { requested[i].formUnion(attempted[i]) }
             }
         }
 
@@ -279,8 +288,7 @@ nonisolated struct BookSearch {
                 }
                 source = text
             }
-            let ids = i < tocAnchors.count ? tocAnchors[i] : []
-            batch.append(BatchItem(type: type, source: source, anchors: ids))
+            batch.append(BatchItem(type: type, source: source, anchors: Array(requested[i])))
             if batch.count == 32 || i + 1 == spine.count {
                 let json = try await extractor.extract(batch)
                 let decoded = try decoder.decode([ExtractedChapter].self, from: Data(json.utf8))
@@ -290,7 +298,7 @@ nonisolated struct BookSearch {
             }
         }
         try Task.checkCancellation()
-        let encoded = try JSONEncoder().encode(CachedIndex(chapters: chapters, anchors: anchors))
+        let encoded = try JSONEncoder().encode(CachedIndex(chapters: chapters, anchors: anchors, attemptedAnchors: requested))
         try cacheLock.withLock {
             try Task.checkCancellation()
             try FileManager.default.createDirectory(at: cache.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -309,33 +317,11 @@ private final class SearchTextExtractor {
         let offsets = try AppResourceSchemeHandler.data(named: "offsets.js")
         script = String(decoding: offsets, as: UTF8.self) + "\n" + """
         const parser = new DOMParser();
-        const blocks = "p,div,li,h1,h2,h3,h4,h5,h6,td,th,blockquote,section,article,pre,figcaption";
         return JSON.stringify(batch.map(({type, source, anchors}) => {
           if (!source) return { passages: [], anchors: {} };
           const chapter = parser.parseFromString(source, type);
           if (!chapter.body) throw new Error("Invalid EPUB chapter");
-          const passages = [];
-          const breaks = chapter.querySelectorAll("br,hr");
-          let nextBreak = 0, owner, current;
-          for (const unit of units(chapter)) {
-            while (nextBreak < breaks.length &&
-                   breaks[nextBreak].compareDocumentPosition(unit.node) & Node.DOCUMENT_POSITION_FOLLOWING) {
-              current = null;
-              nextBreak++;
-            }
-            const parent = unit.node.parentElement;
-            if (!unit.text || parent.closest("script,style,template,[hidden]")) {
-              current = null;
-              continue;
-            }
-            const block = parent.closest(blocks);
-            if (!current || block !== owner) {
-              current = [unit.start, ""];
-              passages.push(current);
-              owner = block;
-            }
-            current[1] += unit.node.data;
-          }
+          const passages = textBlocks(chapter).map(({ start, text }) => [start, text]);
           const resolvedAnchors = anchors && anchors.length ? anchorOffsets(chapter, anchors) : {};
           return { passages, anchors: resolvedAnchors };
         }));

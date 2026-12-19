@@ -145,9 +145,11 @@ final class AIConfigSync {
             if winner.updatedAt > settings.aiSettingsUpdatedAt {
                 settings.performCloudSyncUpdate {
                     settings.aiEnabled = winner.aiEnabled
-                    settings.aiProviderID = winner.aiProviderID
-                    settings.aiModelID = winner.aiModelID
-                    settings.aiReasoningEffort = AIReasoningEffort(rawValue: winner.aiReasoningEffortRaw)
+                    settings.setAISelection(
+                        providerID: winner.aiProviderID,
+                        modelID: winner.aiModelID,
+                        effort: AIReasoningEffort(rawValue: winner.aiReasoningEffortRaw)
+                    )
                     settings.aiFontSize = AIFontSize(rawValue: winner.aiFontSizeRaw) ?? .follow
                     settings.aiSettingsUpdatedAt = winner.updatedAt
                 }

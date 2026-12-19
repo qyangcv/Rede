@@ -26,7 +26,6 @@ struct AIBookSnapshot: Sendable {
     let bookID: String
     let title: String
     let author: String
-    let chapterLengths: [Int]
     let toc: [TOCEntry]
     let currentBreadcrumb: String?
     let currentChapter: Int?
@@ -41,7 +40,7 @@ struct AIBookSnapshot: Sendable {
 
 actor AIBookToolbox {
     private var snapshot: AIBookSnapshot
-    private var index: BookSearch?
+    private var indexTask: Task<BookSearch, Error>?
 
     init(snapshot: AIBookSnapshot) {
         self.snapshot = snapshot
@@ -49,22 +48,34 @@ actor AIBookToolbox {
 
     func update(_ snapshot: AIBookSnapshot) {
         if self.snapshot.bookID != snapshot.bookID || self.snapshot.conversion != snapshot.conversion {
-            index = nil
+            indexTask?.cancel()
+            indexTask = nil
         }
         self.snapshot = snapshot
     }
 
     func ensureIndex() async throws -> BookSearch {
-        if let index { return index }
-        let prepared = try await BookSearch.prepare(
-            id: snapshot.bookID,
-            data: snapshot.epubData,
-            spine: snapshot.spine,
-            tocAnchors: snapshot.tocAnchors
-        )
-        let converted = try await prepared.applying(snapshot.conversion)
-        index = converted
-        return converted
+        try Task.checkCancellation()
+        let task: Task<BookSearch, Error>
+        if let indexTask {
+            task = indexTask
+        } else {
+            task = Task { [snapshot] in
+                let prepared = try await BookSearch.prepare(
+                    id: snapshot.bookID,
+                    data: snapshot.epubData,
+                    spine: snapshot.spine,
+                    tocAnchors: snapshot.tocAnchors
+                )
+                return try await prepared.applying(snapshot.conversion)
+            }
+            indexTask = task
+        }
+        let result = await task.result
+        guard indexTask == task else { throw CancellationError() }
+        if case .failure = result { indexTask = nil }
+        try Task.checkCancellation()
+        return try result.get()
     }
 
     static let webSearchInstructions = """
@@ -260,8 +271,7 @@ actor AIBookToolbox {
 
         if snapshot.toc.isEmpty {
             let total = index.chapterCount
-            let end = min(offset + limit, total)
-            let items: [[String: Any]] = (offset..<end).map { idx in
+            let items: [[String: Any]] = (0..<total).dropFirst(offset).prefix(limit).map { idx in
                 [
                     "title": "第 \(idx + 1) 章",
                     "depth": 0,
@@ -278,9 +288,7 @@ actor AIBookToolbox {
         }
 
         let total = snapshot.toc.count
-        let end = min(offset + limit, total)
-        let items: [[String: Any]] = (offset..<end).map { i in
-            let entry = snapshot.toc[i]
+        let items: [[String: Any]] = snapshot.toc.dropFirst(offset).prefix(limit).map { entry in
             var dict: [String: Any] = [
                 "title": entry.title,
                 "depth": entry.depth,
@@ -327,9 +335,7 @@ actor AIBookToolbox {
         let limit = min(max(1, args["limit"] as? Int ?? 30), 200)
         let index = try await ensureIndex()
         let hits = try await index.search(query)
-        let end = min(offset + limit, hits.count)
-        let items: [[String: Any]] = (offset..<end).map { i in
-            let hit = hits[i]
+        let items: [[String: Any]] = hits.dropFirst(offset).prefix(limit).map { hit in
             let range = index.range(of: hit, length: query.utf16.count)
             let snippet = index.snippet(hit, length: query.utf16.count)
             return [

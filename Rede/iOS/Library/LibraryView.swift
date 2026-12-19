@@ -437,12 +437,14 @@ private struct ShareItem: Identifiable {
         let content = books.count == 1 ? folder : folder.appending(component: "Rede 分享", directoryHint: .isDirectory)
         do {
             try FileManager.default.createDirectory(at: content, withIntermediateDirectories: true)
-            for book in books {
-                try book.epubData().write(to: content.appending(component: book.exportName))
-            }
             if books.count == 1 {
                 url = content.appending(component: first.exportName)
+                try first.epubData().write(to: url)
             } else {
+                var batch = BookExport(folder: content)
+                for book in books {
+                    try batch.write(book.epubData(), named: book.exportName)
+                }
                 url = folder.appending(component: content.lastPathComponent + ".zip")
                 try FileManager.default.zipItem(at: content, to: url, compressionMethod: .none)
             }

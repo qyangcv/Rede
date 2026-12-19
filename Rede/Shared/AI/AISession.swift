@@ -14,7 +14,7 @@ final class AISession {
         var inputText = ""
         var quote: AIQuoteAnchor?
         var errorMessage: String?
-        var task: Task<Void, Never>?
+        fileprivate var task: Task<Void, Never>?
         var isStreaming: Bool { task != nil }
 
         var preview: String {
@@ -94,11 +94,14 @@ final class AISession {
     }
 
     func refreshFromStore() {
-        guard let store else { return }
-        let latest = store.conversations()
+        guard let latest = store?.conversations() else { return }
+        let ids = Set(latest.map(\.id))
+        for id in drafts.keys where !ids.contains(id) {
+            drafts.removeValue(forKey: id)?.task?.cancel()
+        }
         conversations = latest
-        if let currentID = currentConversation?.id {
-            if let matched = latest.first(where: { $0.id == currentID }) {
+        if currentConversation != nil {
+            if let matched = latest.first(where: { drafts[$0.id] === draft }) {
                 currentConversation = matched
                 reloadMessages()
             } else {
@@ -150,14 +153,19 @@ final class AISession {
         let id = conversation.id
         let selected = currentConversation?.id == id
         drafts.removeValue(forKey: id)?.task?.cancel()
+        conversations.removeAll { $0.id == id }
         store.deleteConversation(conversation)
-        conversations = store.conversations()
+        if let latest = store.conversations() { conversations = latest }
         if selected { open(conversations.first) }
     }
 
     func attachQuote(_ quote: AIQuoteAnchor) {
         draft.quote = quote
         quoteRequest += 1
+    }
+
+    func stopGenerating() {
+        draft.task?.cancel()
     }
 
     func cancelAll() {
@@ -182,12 +190,7 @@ final class AISession {
             resolvedProvider = active.provider
             resolvedEndpoint = active.endpoint
             modelOption = active.model
-            if settings.aiProviderID != resolvedProvider.id {
-                settings.aiProviderID = resolvedProvider.id
-            }
-            if settings.aiModelID != modelOption.id {
-                settings.aiModelID = modelOption.id
-            }
+            settings.setAISelection(providerID: resolvedProvider.id, modelID: modelOption.id)
         } else {
             if !catalog.hasAnyConfiguredProvider() {
                 let fallbackProvider = AIProviderRegistry.provider(id: settings.aiProviderID)
@@ -231,7 +234,7 @@ final class AISession {
             quote: quote,
             orderIndex: nextOrder
         )
-        conversations = store.conversations()
+        if let latest = store.conversations() { conversations = latest }
         reloadMessages()
 
         let historySnapshot: [(AIMessage.Role, String, String?)] = messages.dropLast().map {
@@ -430,6 +433,11 @@ final class AISession {
         }
 
         guard drafts[conversationID] === draft, let store else { return }
+        guard conversation.modelContext != nil, !conversation.isDeleted else {
+            draft.reset()
+            refreshFromStore()
+            return
+        }
         idleToolbox = toolbox
         draft.errorMessage = failureMessage
 
@@ -447,7 +455,7 @@ final class AISession {
         }
 
         draft.reset()
-        conversations = store.conversations()
+        if let latest = store.conversations() { conversations = latest }
         if self.draft === draft { reloadMessages() }
     }
 

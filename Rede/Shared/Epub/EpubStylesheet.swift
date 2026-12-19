@@ -50,7 +50,7 @@ nonisolated enum EpubStylesheet {
                     continue
                 }
                 if keyword == "import" {
-                    let ruleEnd = findStatementEnd(in: css, from: nameEnd)
+                    let ruleEnd = nextTopLevel(";", in: css, from: nameEnd) ?? css.endIndex
                     let prelude = String(css[nameEnd..<ruleEnd])
                     if let rawURL = extractImportURL(from: prelude),
                        !isReachableURL(rawURL, relativeTo: cssPath, hasEntry: hasEntry) {
@@ -83,7 +83,7 @@ nonisolated enum EpubStylesheet {
         for rawDecl in declarations {
             let trimmed = stripCommentsAndWhitespace(rawDecl)
             guard !trimmed.isEmpty else { continue }
-            guard let colon = findTopLevelColon(in: rawDecl) else {
+            guard let colon = nextTopLevel(":", in: rawDecl, from: rawDecl.startIndex) else {
                 kept.append(rawDecl)
                 continue
             }
@@ -220,34 +220,18 @@ nonisolated enum EpubStylesheet {
 
     private static func splitTopLevel(_ text: String, separator: Character) -> [String] {
         var result: [String] = []
-        var depth = 0
         var start = text.startIndex
-        var i = text.startIndex
-        while i < text.endIndex {
-            let ch = text[i]
-            if ch == "/" && nextChar(in: text, after: i) == "*" {
-                i = skipComment(in: text, from: i)
-                continue
-            }
-            if ch == "\"" || ch == "'" {
-                i = skipString(in: text, from: i)
-                continue
-            }
-            if ch == "(" { depth += 1 }
-            else if ch == ")" && depth > 0 { depth -= 1 }
-            else if ch == separator && depth == 0 {
-                result.append(String(text[start..<i]))
-                start = text.index(after: i)
-            }
-            i = text.index(after: i)
+        while let end = nextTopLevel(separator, in: text, from: start) {
+            result.append(String(text[start..<end]))
+            start = text.index(after: end)
         }
-        result.append(String(text[start..<text.endIndex]))
+        result.append(String(text[start...]))
         return result
     }
 
-    private static func findTopLevelColon(in text: String) -> String.Index? {
+    private static func nextTopLevel(_ separator: Character, in text: String, from start: String.Index) -> String.Index? {
         var depth = 0
-        var i = text.startIndex
+        var i = start
         while i < text.endIndex {
             let ch = text[i]
             if ch == "/" && nextChar(in: text, after: i) == "*" {
@@ -260,7 +244,7 @@ nonisolated enum EpubStylesheet {
             }
             if ch == "(" { depth += 1 }
             else if ch == ")" && depth > 0 { depth -= 1 }
-            else if ch == ":" && depth == 0 { return i }
+            else if ch == separator && depth == 0 { return i }
             i = text.index(after: i)
         }
         return nil
@@ -372,26 +356,5 @@ nonisolated enum EpubStylesheet {
             i = text.index(after: i)
         }
         return nil
-    }
-
-    private static func findStatementEnd(in text: String, from start: String.Index) -> String.Index {
-        var depth = 0
-        var i = start
-        while i < text.endIndex {
-            let ch = text[i]
-            if ch == "/" && nextChar(in: text, after: i) == "*" {
-                i = skipComment(in: text, from: i)
-                continue
-            }
-            if ch == "\"" || ch == "'" {
-                i = skipString(in: text, from: i)
-                continue
-            }
-            if ch == "(" { depth += 1 }
-            else if ch == ")" && depth > 0 { depth -= 1 }
-            else if ch == ";" && depth == 0 { return i }
-            i = text.index(after: i)
-        }
-        return text.endIndex
     }
 }

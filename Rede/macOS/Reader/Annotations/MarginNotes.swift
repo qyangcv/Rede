@@ -131,41 +131,39 @@ struct MarginNotesOverlay: View {
 
     @State private var heights: [String: CGFloat] = [:]
 
-    private var occupiedRects: [CGRect] {
-        guard !items.isEmpty else { return [] }
-        let columns = layout.split(items)
-        var rects: [CGRect] = []
-        if layout.hasLeading, !columns.leading.isEmpty {
-            rects.append(contentsOf: columnRects(items: columns.leading, x: layout.leadingX, width: layout.leadingWidth))
-        }
-        if !columns.trailing.isEmpty {
-            rects.append(contentsOf: columnRects(items: columns.trailing, x: layout.trailingX, width: layout.trailingWidth))
-        }
-        return rects
+    private struct Column {
+        let items: [MarginNoteItem]
+        let side: MarginSide
+        let frame: CGRect
+        let offsets: [CGFloat]
+        let contentHeight: CGFloat
+        let needsScroll: Bool
+        let occupiedRects: [CGRect]
     }
 
-    private func columnRects(items: [MarginNoteItem], x: CGFloat, width: CGFloat) -> [CGRect] {
+    private func placeColumn(_ items: [MarginNoteItem], side: MarginSide) -> Column? {
+        guard !items.isEmpty else { return nil }
+        let x = side == .leading ? layout.leadingX : layout.trailingX
+        let width = side == .leading ? layout.leadingWidth : layout.trailingWidth
+        let frame = CGRect(x: x, y: layout.top, width: width, height: layout.height)
         let measured = items.map { heights[$0.id] ?? ($0.id == editingID ? 116 : 36) }
         let placement = layout.place(anchors: items.map(\.anchorMidY), heights: measured)
-        if placement.contentHeight > layout.height + 1 {
-            return [CGRect(x: x, y: layout.top, width: width, height: layout.height)]
-        }
-        return zip(placement.offsets, measured).map { offset, height in
+        let needsScroll = placement.contentHeight > layout.height + 1
+        let rects = needsScroll ? [frame] : zip(placement.offsets, measured).map { offset, height in
             CGRect(x: x, y: layout.top + offset, width: width, height: height)
         }
+        return Column(items: items, side: side, frame: frame, offsets: placement.offsets,
+                      contentHeight: placement.contentHeight, needsScroll: needsScroll, occupiedRects: rects)
     }
 
     var body: some View {
+        let columns = layout.split(items)
+        let leading = placeColumn(columns.leading, side: .leading)
+        let trailing = placeColumn(columns.trailing, side: .trailing)
+        let occupiedRects = (leading?.occupiedRects ?? []) + (trailing?.occupiedRects ?? [])
         ZStack {
-            if !items.isEmpty {
-                let columns = layout.split(items)
-                if layout.hasLeading, !columns.leading.isEmpty {
-                    column(items: columns.leading, side: .leading, x: layout.leadingX, width: layout.leadingWidth)
-                }
-                if !columns.trailing.isEmpty {
-                    column(items: columns.trailing, side: .trailing, x: layout.trailingX, width: layout.trailingWidth)
-                }
-            }
+            if let leading { column(leading) }
+            if let trailing { column(trailing) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: items.map(\.id)) { _, ids in
@@ -180,34 +178,29 @@ struct MarginNotesOverlay: View {
         }
     }
 
-    private func column(items: [MarginNoteItem], side: MarginSide, x: CGFloat, width: CGFloat) -> some View {
-        let measured = items.map { heights[$0.id] ?? ($0.id == editingID ? 116 : 36) }
-        let placement = layout.place(anchors: items.map(\.anchorMidY), heights: measured)
-        let needsScroll = placement.contentHeight > layout.height + 1
-
-        return Group {
-            if needsScroll {
+    private func column(_ column: Column) -> some View {
+        Group {
+            if column.needsScroll {
                 ScrollView(.vertical) {
-                    cardsStack(items: items, side: side, width: width,
-                               offsets: placement.offsets, contentHeight: placement.contentHeight)
+                    cardsStack(column)
                 }
                 .scrollIndicators(.automatic)
             } else {
-                cardsStack(items: items, side: side, width: width,
-                           offsets: placement.offsets, contentHeight: layout.height)
+                cardsStack(column)
             }
         }
-        .frame(width: width, height: layout.height, alignment: .topLeading)
-        .position(x: x + width / 2, y: layout.top + layout.height / 2)
+        .frame(width: column.frame.width, height: column.frame.height, alignment: .topLeading)
+        .position(x: column.frame.midX, y: column.frame.midY)
     }
 
-    private func cardsStack(items: [MarginNoteItem], side: MarginSide, width: CGFloat,
-                            offsets: [CGFloat], contentHeight: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+    private func cardsStack(_ column: Column) -> some View {
+        let width = column.frame.width
+        let contentHeight = column.needsScroll ? column.contentHeight : column.frame.height
+        return ZStack(alignment: .topLeading) {
+            ForEach(Array(column.items.enumerated()), id: \.element.id) { index, item in
                 MarginNoteCard(
                     item: item,
-                    side: side,
+                    side: column.side,
                     availableWidth: width,
                     isEditing: editingID == item.id,
                     draft: $editingDraft,
@@ -237,7 +230,7 @@ struct MarginNotesOverlay: View {
                         heights[item.id] = height
                     }
                 }
-                .offset(y: offsets[index])
+                .offset(y: column.offsets[index])
             }
         }
         .frame(width: width, height: contentHeight, alignment: .topLeading)

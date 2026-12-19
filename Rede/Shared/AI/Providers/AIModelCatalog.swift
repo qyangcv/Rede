@@ -185,9 +185,14 @@ final class AIModelCatalog {
         return groups
     }
 
-    func activeSelection() -> (provider: any AIProvider, endpoint: AIProviderEndpoint, model: AIModelOption)? {
+    typealias Selection = (provider: any AIProvider, endpoint: AIProviderEndpoint, model: AIModelOption)
+
+    func activeSelection() -> Selection? {
+        activeSelection(in: configuredModelGroups())
+    }
+
+    func activeSelection(in groups: [AIModelGroup]) -> Selection? {
         let settings = Settings.shared
-        let groups = configuredModelGroups()
         if let group = groups.first(where: { $0.provider.id == settings.aiProviderID }) {
             let model = group.models.first(where: { $0.id == settings.aiModelID }) ?? group.models[0]
             return (group.provider, group.endpoint, model)
@@ -202,12 +207,12 @@ final class AIModelCatalog {
         let settings = Settings.shared
         let provider = AIProviderRegistry.provider(id: providerID)
         let endpoint = activeEndpoint(for: provider)
-        settings.aiProviderID = provider.id
-        settings.aiModelID = modelID
-        if let model = visibleModels(for: provider, endpoint: endpoint).first(where: { $0.id == modelID }),
-           let resolved = model.resolvedEffort(settings.aiReasoningEffort) {
-            settings.aiReasoningEffort = resolved
-        }
+        let model = visibleModels(for: provider, endpoint: endpoint).first { $0.id == modelID }
+        settings.setAISelection(
+            providerID: provider.id,
+            modelID: modelID,
+            effort: model?.resolvedEffort(settings.aiReasoningEffort)
+        )
     }
 
     func markKeyUpdated(for storageKey: String, hasKey: Bool, clearModels: Bool = false) {
@@ -310,16 +315,11 @@ final class AIModelCatalog {
     func reconcileActiveSelectionIfNeeded() {
         let settings = Settings.shared
         guard let resolved = activeSelection() else { return }
-        if settings.aiProviderID != resolved.provider.id {
-            settings.aiProviderID = resolved.provider.id
-        }
-        if settings.aiModelID != resolved.model.id {
-            settings.aiModelID = resolved.model.id
-        }
-        if let effort = resolved.model.resolvedEffort(settings.aiReasoningEffort),
-           settings.aiReasoningEffort != effort {
-            settings.aiReasoningEffort = effort
-        }
+        settings.setAISelection(
+            providerID: resolved.provider.id,
+            modelID: resolved.model.id,
+            effort: resolved.model.resolvedEffort(settings.aiReasoningEffort)
+        )
     }
 
     private func loadCache() {

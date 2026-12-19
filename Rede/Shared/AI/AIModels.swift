@@ -180,7 +180,7 @@ final class AIStore {
         self.context = context
     }
 
-    func conversations() -> [AIConversation] {
+    func conversations() -> [AIConversation]? {
         let id = bookID
         let descriptor = FetchDescriptor<AIConversation>(
             predicate: #Predicate { $0.bookID == id },
@@ -190,7 +190,7 @@ final class AIStore {
             return try context.fetch(descriptor)
         } catch {
             Self.log.error("加载 AI 会话失败：\(error.localizedDescription, privacy: .public)")
-            return []
+            return nil
         }
     }
 

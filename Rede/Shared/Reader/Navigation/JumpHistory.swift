@@ -1,20 +1,11 @@
 import Foundation
 import Observation
 
-struct JumpEntry: Identifiable, Equatable {
-    let id: UUID
+struct JumpEntry {
     let position: ReadingPosition
     let chapterTitle: String?
     let page: Int?
     let pageCount: Int?
-
-    init(id: UUID = UUID(), position: ReadingPosition, chapterTitle: String?, page: Int?, pageCount: Int?) {
-        self.id = id
-        self.position = position
-        self.chapterTitle = chapterTitle
-        self.page = page
-        self.pageCount = pageCount
-    }
 }
 
 @Observable
@@ -43,28 +34,6 @@ final class JumpHistory {
     func goForward(from current: JumpEntry?) -> JumpEntry? {
         guard let target = forwardStack.popLast() else { return nil }
         if let current { push(current, onto: &backStack) }
-        return target
-    }
-
-    func goBack(to id: JumpEntry.ID, from current: JumpEntry?) -> JumpEntry? {
-        guard let index = backStack.lastIndex(where: { $0.id == id }) else { return nil }
-        if let current { push(current, onto: &forwardStack) }
-        for entry in backStack[(index + 1)...].reversed() {
-            push(entry, onto: &forwardStack)
-        }
-        let target = backStack[index]
-        backStack.removeSubrange(index...)
-        return target
-    }
-
-    func goForward(to id: JumpEntry.ID, from current: JumpEntry?) -> JumpEntry? {
-        guard let index = forwardStack.lastIndex(where: { $0.id == id }) else { return nil }
-        if let current { push(current, onto: &backStack) }
-        for entry in forwardStack[(index + 1)...].reversed() {
-            push(entry, onto: &backStack)
-        }
-        let target = forwardStack[index]
-        forwardStack.removeSubrange(index...)
         return target
     }
 
