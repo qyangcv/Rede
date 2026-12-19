@@ -91,34 +91,7 @@ TAG="v$VERSION"
 BUILD=build
 DMG=dist/Rede-$VERSION.dmg
 
-# Review the same notes for Sparkle and GitHub before any release side effects.
-DRAFT=$(python3 - "${LATEST:+$LATEST..}HEAD" <<'PY'
-import re
-import subprocess
-import sys
-
-subjects = subprocess.check_output([
-    "git", "log", "--no-merges", "--format=%s", sys.argv[1],
-    "--", ".", ":(exclude)Rede/iOS/**",
-], encoding="utf-8")
-groups = {"feat": "新增功能", "perf": "体验优化", "fix": "问题修复"}
-entries = {kind: [] for kind in groups}
-for subject in subjects.splitlines():
-    match = re.fullmatch(r"(feat|perf|fix)(?:\(mac\))?[:：]\s*(\S.*)", subject, re.I)
-    if match:
-        kind, title = match.groups()
-        entries[kind.lower()].append("- " + title)
-
-print("\n\n".join(
-    "### " + heading + "\n\n" + "\n".join(entries[kind])
-    for kind, heading in groups.items() if entries[kind]
-))
-PY
-)
-NOTES=$(gum write --height 15 --value="$DRAFT" \
-  --header "macOS $TAG · Sparkle & GitHub · ### 标题 / - 条目" \
-  --placeholder "没有匹配的提交，请填写本次更新内容")
-[[ $NOTES =~ [^[:space:]] ]] || { echo "Empty release notes. Cancelled."; exit 1; }
+NOTES=$(bash scripts/release-notes.sh mac "$LATEST" "$TAG")
 
 # 1b. Generate the CloudKit schema from the models, commit it if changed, and deploy it to Production
 if [[ "${SKIP_CLOUDKIT_CHECK:-0}" != "1" ]]; then

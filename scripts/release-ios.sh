@@ -84,18 +84,13 @@ else
 fi
 BUILD=build/ios
 
+if ! $BETA; then
+  NOTES=$(bash scripts/release-notes.sh ios "$LATEST" "$TAG")
+fi
+
 # 1b. Generate the CloudKit schema from the models, commit it if changed, and deploy it to Production
 if [[ "${SKIP_CLOUDKIT_CHECK:-0}" != "1" ]]; then
   bash scripts/cloudkit-schema.sh release
-fi
-
-# 1c. Test Message for external TestFlight testers
-if ! $BETA; then
-  NOTES_FILE=$(mktemp -t rede-what-to-test)
-  zsh -f scripts/what-to-test.zsh "$NOTES_FILE" "$(git log --format='- %s' --no-merges -E --grep='^(feat|fix|perf)(\(ios\))?:' "${LATEST:+$LATEST..}HEAD")"
-  NOTES=$(<"$NOTES_FILE")
-  rm "$NOTES_FILE"
-  [[ -n $NOTES ]] || { echo "Test Message cannot be empty"; exit 1; }
 fi
 
 # 2. Archive (= Xcode → Product → Archive)
