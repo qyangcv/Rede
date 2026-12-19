@@ -132,23 +132,23 @@ struct LibraryView: View {
                             .overlay(alignment: .trailing) { LibrarySyncStatus() }
                     }
                     .sharedBackgroundVisibility(.hidden)
+                    ToolbarItem(placement: .topBarLeading) {
+                        ZStack {
+                            if let progress = importProgress {
+                                ImportProgressRing(progress: progress)
+                                    .transition(.opacity)
+                            }
+                        }
+                        .frame(width: 44, height: 44)
+                        .animation(.easeInOut(duration: 0.25), value: importProgress != nil)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
                     ToolbarItem(placement: .topBarTrailing) {
-                        HStack(spacing: 0) {
-                            ZStack {
-                                if let progress = importProgress {
-                                    ImportProgressRing(progress: progress)
-                                        .transition(.opacity)
-                                }
-                            }
-                            .frame(width: 28, height: 44)
-                            .animation(.easeInOut(duration: 0.25), value: importProgress != nil)
-
-                            DropdownButton(item: LibraryDropdown.more, alignment: .trailing, size: .standard(244)) { _ in
-                                Label("更多", systemImage: "ellipsis")
-                                    .labelStyle(.iconOnly)
-                                    .frame(width: 44, height: 44)
-                                    .contentShape(.rect)
-                            }
+                        DropdownButton(item: LibraryDropdown.more, alignment: .trailing, size: .standard(244)) { _ in
+                            Label("更多", systemImage: "ellipsis")
+                                .labelStyle(.iconOnly)
+                                .frame(width: 44, height: 44)
+                                .contentShape(.rect)
                         }
                     }
                     .sharedBackgroundVisibility(.hidden)
@@ -239,7 +239,14 @@ struct LibraryView: View {
 
     @ViewBuilder
     private var shelfHeading: some View {
-        let title = Text(shelfTitle).font(.headline).lineLimit(1)
+        let name = Text(shelfTitle)
+        let title = ViewThatFits(in: .horizontal) {
+            name.font(.headline).lineLimit(1)
+            name.font(.subheadline.weight(.semibold))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         if categories.isEmpty {
             title.accessibilityAddTraits(.isHeader)
         } else {
