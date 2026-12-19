@@ -271,7 +271,7 @@ const marks = (() => {
     draw();
     const sel = doc.getSelection();
     setSelection(sel && !sel.isCollapsed && sel.rangeCount > 0 ? sel.getRangeAt(0) : null);
-    if (visibleMarks.length === 0) clearHoverHighlight();
+    if (visibleMarks.length === 0) clearHover();
   }
 
   function sync(renderNow = true) {
@@ -338,8 +338,16 @@ const marks = (() => {
     return result;
   }
 
-  function hasVisible() {
-    return visibleMarks.length > 0;
+  function clearHover() {
+    doc?.documentElement?.classList.remove("over-highlight");
+  }
+
+  function updateHover(event) {
+    if (event.pointerType === "touch") return;
+    const over = visibleMarks.length > 0 && event.buttons === 0
+      && !event.target.closest("a[href]")
+      && Boolean(hitTest(event.clientX, event.clientY));
+    doc.documentElement.classList.toggle("over-highlight", over);
   }
 
   function crossPageMerge(start, end, canonicalStart, canonicalEnd) {
@@ -387,7 +395,8 @@ const marks = (() => {
     getSearchHit,
     hitTest,
     pageAnchors,
-    hasVisible,
+    clearHover,
+    updateHover,
     crossPageMerge,
   };
 })();

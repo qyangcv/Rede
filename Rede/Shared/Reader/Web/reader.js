@@ -50,10 +50,10 @@ const state = {
 let doc = null;  // 当前章节文档
 let pad = null;  // 当前章节的补白列，见 measure()
 let pendingReflow = null;
+let fitting = null;
 let offsetMap = createOffsetMap();
 let canonicalEntries = null;
 let selectionBounds = null;  // 当前屏的 DOM Range，有选区时才计算
-let hadSelectionOnMouseDown = false;  // 按下鼠标前是否已有选区，用于区分取消选区和直接点击/右键高亮
 
 function toDisplay(offset, boundary = "start") {
   return offset < 0 ? offset : offsetMap.toDisplay(offset, boundary);
@@ -84,7 +84,7 @@ const reader = {
     applyStyle();
     window.addEventListener("resize", reflow);
     watchGestures(document);
-    goto(start ? start.chapter : 0, start ?? 0);
+    return goto(start ? start.chapter : 0, start ?? 0);
   },
 
   setConversion(mode) {
@@ -186,7 +186,7 @@ const reader = {
 async function turn(delta, silent = false) {
   const token = state.navId;
   if (pendingReflow) await pendingReflow;
-  if (token !== state.navId || frame.classList.contains("loading")) return false;
+  if (!doc || token !== state.navId || frame.classList.contains("loading")) return false;
   reader.clearSearchHit();
   const spread = state.spread + delta;
   if (spread >= 0 && spread < state.spreadCount) {
@@ -204,50 +204,76 @@ async function goto(chapter, at, { searchHit = null, silent = false, forceReload
   publicationNotes.dismiss();
   const token = ++state.navId;
 
-  if (chapter !== state.chapterId || state.loadedConversion !== state.conversion
-      || forceReload || frame.classList.contains("loading")) {
-    pendingReflow = null;
-    if (retain) {
-      outgoing = frame;
-      frame = outgoing.cloneNode(false);
-      outgoing.id = "outgoing";
-      outgoing.inert = true;
+  try {
+    if (!doc || chapter !== state.chapterId || state.loadedConversion !== state.conversion
+        || forceReload || frame.classList.contains("loading")) {
+      pendingReflow = null;
+      if (retain) {
+        outgoing = frame;
+        frame = outgoing.cloneNode(false);
+        outgoing.id = "outgoing";
+        outgoing.inert = true;
+      }
+      frame.classList.add("loading");
+      if (!outgoing) clearJustification();
+      marks.clear();
+      const loaded = await load(new URL(path.split("/").map(encodeURIComponent).join("/"), ROOT));
+      if (token !== state.navId) return false;
+
+      if (!loaded?.body) throw new Error("Invalid chapter document");
+      doc = loaded;
+      state.chapterId = chapter;
+      await prepare(doc, token);
+      if (token !== state.navId) return false;
+      state.loadedConversion = state.conversion;
+      state.total = contentLength(doc);
+      marks.sync(false);
+    } else if (pendingReflow) {
+      await pendingReflow;
+      if (token !== state.navId) return false;
     }
-    frame.classList.add("loading");
-    if (!outgoing) clearJustification();
-    marks.clear();
-    const loaded = await load(new URL(path.split("/").map(encodeURIComponent).join("/"), ROOT));
-    if (token !== state.navId) return false;
 
-    doc = loaded;
-    state.chapterId = chapter;
-    await prepare(doc, token);
+    if (outgoing) clearJustification(outgoing.contentDocument);
+    clearJustification(doc);
+    measure();
+    // 从保存的位置恢复时沿用原锚点，不重新测量，避免多次恢复逐页回退
+    settle(locate(at), isPosition(at) ? at.offset : null, { silent, source });
+    return true;
+  } catch (error) {
     if (token !== state.navId) return false;
-    state.loadedConversion = state.conversion;
-    state.total = contentLength(doc);
-    marks.sync(false);
-  } else if (pendingReflow) {
-    await pendingReflow;
-    if (token !== state.navId) return false;
+    if (frame.classList.contains("loading")) {
+      doc = null;
+      pad = null;
+      fitting = null;
+      selectionBounds = null;
+      canonicalEntries = null;
+      state.range = null;
+    }
+    throw error;
+  } finally {
+    if (token === state.navId) {
+      frame.classList.remove("loading");
+      outgoing?.remove();
+      outgoing = null;
+    }
   }
-
-  if (outgoing) clearJustification(outgoing.contentDocument);
-  clearJustification(doc);
-  measure();
-  // 从保存的位置恢复时沿用原锚点，不重新测量，避免多次恢复逐页回退
-  settle(locate(at), isPosition(at) ? at.offset : null, { silent, source });
-  frame.classList.remove("loading");
-  outgoing?.remove();
-  outgoing = null;
-  return true;
 }
 
 // 把章节载入 iframe；被后续导航打断时由下一次 load 事件唤醒，交给 navId 丢弃
 function load(url) {
-  return new Promise((resolve) => {
-    frame.addEventListener("load", () => resolve(frame.contentDocument), { once: true });
-    frame.src = url.href;
-    if (!frame.isConnected) outgoing.after(frame);
+  const target = frame;
+  return new Promise((resolve, reject) => {
+    const events = new AbortController();
+    target.addEventListener("load", () => {
+      events.abort();
+      resolve(target.contentDocument);
+    }, { signal: events.signal });
+    target.addEventListener("error", () => {
+      events.abort();
+      reject(new Error("Chapter load failed"));
+    }, { signal: events.signal });
+    target.src = url.href;
+    if (!target.isConnected) outgoing.after(target);
   });
 }
 
@@ -264,18 +290,20 @@ async function applyConversion(doc, token) {
     mode: state.conversion,
     texts: activeBlocks.map((b) => b.text),
   });
-  if (token !== state.navId || !reply) return;
+  if (token !== state.navId) return;
 
-  const convertedTexts = reply.texts;
-  const blockSpansList = reply.spans;
-  if (!Array.isArray(convertedTexts) || convertedTexts.length !== activeBlocks.length) return;
+  const { texts: convertedTexts, spans: blockSpansList } = reply;
+  if (!Array.isArray(convertedTexts) || convertedTexts.length !== activeBlocks.length ||
+      !Array.isArray(blockSpansList) || blockSpansList.length !== activeBlocks.length) {
+    throw new Error("Invalid conversion response");
+  }
 
   const globalSpans = [];
   let delta = 0;
   for (let i = 0; i < activeBlocks.length; i++) {
     const block = activeBlocks[i];
     const converted = convertedTexts[i];
-    const localSpans = Array.isArray(blockSpansList?.[i]) ? blockSpansList[i] : [];
+    const localSpans = blockSpansList[i];
     const blockCanonStart = block.start;
     const blockDispStart = blockCanonStart + delta;
 
@@ -379,16 +407,16 @@ async function prepare(doc, token) {
   root.append(pad);
 
   applyStyle();
-  doc.addEventListener("click", onClick);
-  watchGestures(doc);
   await waitAssets(doc, [fonts, before, ...after], conversionTask);
   if (token !== state.navId) return;
   doc.addEventListener("load", (event) => {
+    if (doc !== frame.contentDocument) return;
     if (event.target.localName === "link" || doc.body.contains(event.target)) reflow();
   }, true);
   liftBodyBackground(doc);
-  fitTargets = doc.querySelectorAll("ol, table, :is(p, div) > img:first-child");
-  fitChapter();
+  fitting = chapterFit(doc);
+  fitting.apply();
+  watchGestures(doc);
 }
 
 // 按 CSS 规范，根元素没有背景时 body 背景提升到画布、按根元素盒子（即一屏）定位，body 自身不再绘制。
@@ -495,7 +523,7 @@ function mediaLimits() {
 // 把用户设置和版面变量写到外壳页和章节文档的 :root；
 // 章节只认 --USER__* / --RS__* / --rede-media-* / --reader-highlight / --reader-note，外壳页只认 --reader-bg，互不干扰
 function applyStyle() {
-  clearFit();
+  fitting?.clear();
   publicationNotes.resetFontSize();
   paper.configure(state.style["--reader-paper"]);
   for (const [name, value] of Object.entries(state.style)) {
@@ -515,48 +543,53 @@ function applyStyle() {
   }
 }
 
-let fitted = [];
-let fitTargets = [];
+function chapterFit(doc) {
+  const fitTargets = doc.querySelectorAll("ol, table, :is(p, div) > img:first-child");
+  let fitted = [];
 
-function clearFit() {
-  for (const [el, name, variable] of fitted) {
-    el.removeAttribute(name);
-    if (variable) el.style.removeProperty(variable);
+  function clear() {
+    for (const [el, name, variable] of fitted) {
+      el.removeAttribute(name);
+      if (variable) el.style.removeProperty(variable);
+    }
+    fitted = [];
   }
-  fitted = [];
-}
 
-function fitChapter() {
-  if (!fitTargets.length) return;
-  const scale = fontScale();
-  const view = doc.defaultView;
-  const width = (stride() / state.columns - columnGapPx(state.columns)) / scale;
-  const changes = [];
-  const fit = (el, key, value = "", variable, px) => {
-    changes.push([el, "data-rede-" + key, variable, value, px]);
-  };
-  for (const el of fitTargets) {
-    if (el.localName === "ol") {
-      fitList(el, width, fit);
-    } else if (el.localName === "table") {
-      if (el.offsetWidth > width + 0.5) fit(el, "fit-table");
-    } else {
-      const p = el.parentElement;
-      if (el.previousSibling?.textContent.trim()) continue;
-      const space = Math.max(0, p.clientWidth - el.offsetWidth);
-      if (parseFloat(view.getComputedStyle(p).textIndent) > space + 0.5) {
-        fit(p, "indent", "", "--rede-indent", space);
+  function apply() {
+    if (!fitTargets.length) return;
+    const scale = fontScale();
+    const view = doc.defaultView;
+    const width = (stride() / state.columns - columnGapPx(state.columns)) / scale;
+    const changes = [];
+    const fit = (el, key, value = "", variable, px) => {
+      changes.push([el, "data-rede-" + key, variable, value, px]);
+    };
+    for (const el of fitTargets) {
+      if (el.localName === "ol") {
+        fitList(el, width, fit);
+      } else if (el.localName === "table") {
+        if (el.offsetWidth > width + 0.5) fit(el, "fit-table");
+      } else {
+        const p = el.parentElement;
+        if (el.previousSibling?.textContent.trim()) continue;
+        const space = Math.max(0, p.clientWidth - el.offsetWidth);
+        if (parseFloat(view.getComputedStyle(p).textIndent) > space + 0.5) {
+          fit(p, "indent", "", "--rede-indent", space);
+        }
       }
     }
+    for (const [el, name, variable, value, px] of changes) {
+      fitted.push([el, name, variable]);
+      el.setAttribute(name, value);
+      if (variable) el.style.setProperty(variable, px + "px");
+    }
   }
-  for (const [el, name, variable, value, px] of changes) {
-    fitted.push([el, name, variable]);
-    el.setAttribute(name, value);
-    if (variable) el.style.setProperty(variable, px + "px");
-  }
+
+  return { clear, apply, get active() { return fitted.length > 0; } };
 }
 
 function fitList(list, width, fit) {
+  const doc = list.ownerDocument;
   const style = el => doc.defaultView.getComputedStyle(el);
   const items = Array.from(list.children).filter(el => el.localName === "li");
   if (!items.length || style(list).direction !== "ltr") return;
@@ -625,10 +658,10 @@ function settle(page, offset, { silent, source }) {
   clearJustification(doc);
   scrollToSpread(page);
   updatePageRange();
-  applyJustification(doc);
+  applyJustification(doc, fitting.active);
   if (state.spread !== previousSpread) {
     publicationNotes.dismiss();
-    clearHoverHighlight();
+    marks.clearHover();
     marks.setActive(null);
     doc.getSelection().removeAllRanges();
   } else {
@@ -831,12 +864,12 @@ function layoutAtAnchor(savedSelection) {
     pendingReflow = task;
     return task;
   }
-  fitChapter();
+  fitting.apply();
   measure();
   const spread = spreadAt(toDisplay(state.offset, "start"));
   scrollToSpread(spread >= 0 ? spread : state.spread);
   updatePageRange();
-  applyJustification(doc);
+  applyJustification(doc, fitting.active);
   paper.render();
   if (savedSelection) {
     const sel = doc.getSelection();
@@ -849,215 +882,16 @@ function layoutAtAnchor(savedSelection) {
   report();
 }
 
-const publicationNotes = (() => {
-  let noteRequest = 0;
-  let noteActive = false;
-  let noteDocument = null;
-  let chapterFontSize = null;
-
-  function mainTextFontSize() {
-    if (chapterFontSize !== null) return chapterFontSize;
-
-    const counts = new Map();
-    for (const { node, text } of units(doc)) {
-      if (!text) continue;
-      const length = node.data.replace(/\s+/gu, "").length;
-      if (!length) continue;
-      const element = node.parentElement;
-      if (element.closest("sup, sub, rt, rp") ||
-          !element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
-      if (ancestor(element, el => noteGroup(el) || noteEntry(el) || hasMeaning(el, "noteref", "biblioref"))) continue;
-      const size = parseFloat(doc.defaultView.getComputedStyle(element).fontSize);
-      if (size > 0) counts.set(size, (counts.get(size) ?? 0) + length);
-    }
-
-    let dominant = parseFloat(doc.defaultView.getComputedStyle(doc.body).fontSize);
-    let maxCount = 0;
-    for (const [size, count] of counts) {
-      if (count > maxCount) {
-        dominant = size;
-        maxCount = count;
-      }
-    }
-    chapterFontSize = dominant * fontScale();
-    return chapterFontSize;
-  }
-
-  function dismiss() {
-    ++noteRequest;
-    if (noteActive) {
-      noteActive = false;
-      window.webkit.messageHandlers.gesture.postMessage({ type: "dismissPublicationNote" });
-    }
-  }
-
-  function hasMeaning(element, ...names) {
-    const types = element.getAttributeNS("http://www.idpf.org/2007/ops", "type") || element.getAttribute("epub:type");
-    const tokens = ((types || "") + " " + (element.getAttribute("role") || "")).split(/\s+/);
-    return names.some(name => tokens.includes(name) || tokens.includes("doc-" + name));
-  }
-
-  function noteGroup(element) {
-    return hasMeaning(element, "footnotes", "endnotes", "bibliography");
-  }
-
-  function noteEntry(element) {
-    return hasMeaning(element, "footnote", "endnote", "biblioentry");
-  }
-
-  function ancestor(element, matches) {
-    for (let node = element; node; node = node.parentElement) {
-      if (matches(node)) return node;
-    }
-    return null;
-  }
-
-  async function documentForNote(path) {
-    if (path === state.spinePaths[state.chapterId]) return doc;
-    if (noteDocument?.path === path) return noteDocument.document;
-    const resource = await window.webkit.messageHandlers.publicationDocument.postMessage(path);
-    if (!resource) return null;
-    const document = new DOMParser().parseFromString(resource.source, resource.type);
-    if (document.querySelector("parsererror")) return null;
-    noteDocument = { path, document };
-    return document;
-  }
-
-  function noteRuns(root) {
-    const runs = [];
-    let lineBreak = false;
-    function visit(node, bold, italic, link) {
-      if (node.nodeType === Node.TEXT_NODE) {
-        let text = node.data.replace(/[\t\r\n ]+/g, " ");
-        if (lineBreak || !runs.length) text = text.trimStart();
-        if (!text) return;
-        if (lineBreak && runs.length) text = "\n" + text;
-        runs.push({ text, bold, italic, link });
-        lineBreak = false;
-        return;
-      }
-      if (node.nodeType !== Node.ELEMENT_NODE || node.matches("script,style,template")) return;
-      const block = node.matches("p,div,li,blockquote,br");
-      if (block) lineBreak = true;
-      if (node.matches("a[href]") && /^(https?:|mailto:)/i.test(node.getAttribute("href"))) {
-        link = node.getAttribute("href");
-      }
-      for (const child of node.childNodes) {
-        visit(child, bold || node.matches("b,strong"), italic || node.matches("em,i"), link);
-      }
-      if (block) lineBreak = true;
-    }
-    visit(root, false, false, null);
-    return runs;
-  }
-
-  function linksBackToSource(root, url, link) {
-    const sourcePath = new URL(doc.URL).pathname;
-    for (const a of root.querySelectorAll("a[href]")) {
-      const back = URL.parse(a.getAttribute("href"), url);
-      if (!back?.hash || back.protocol !== ROOT.protocol || back.host !== ROOT.host ||
-          back.pathname !== sourcePath) continue;
-      let source;
-      try { source = findAnchor(doc, decodeURIComponent(back.hash.slice(1))); }
-      catch { continue; }
-      if (source && (source.contains(link) || link.contains(source))) return true;
-    }
-    return false;
-  }
-
-  function resolveNote(link, target, url, chapter, explicit, marker) {
-    const entry = ancestor(target, noteEntry);
-    const group = ancestor(target, noteGroup);
-    const root = entry || (group && target.closest("li")) || target.closest("li,aside,p,dd,div");
-    if (!root || root === group || noteGroup(root) || root.matches("body,section") ||
-        root.querySelector("table,math,svg,img,video,audio,figure,h1,h2,h3,h4,h5,h6,li")) return null;
-    if (!entry && root.matches("div") && (root !== target || !explicit || root.querySelectorAll("p").length > 1)) return null;
-    if (!entry && root.matches("aside") && root.querySelectorAll("p[id]").length > 1) return null;
-    if (!explicit && !entry && !group) {
-      if (!marker || target.closest("sup") || target.querySelector("sup")) return null;
-      if (chapter >= 0 && chapter < state.chapterId) return null;
-      if (chapter === state.chapterId && !(link.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING)) return null;
-      if (!linksBackToSource(root, url, link)) return null;
-    }
-    const runs = noteRuns(root);
-    if (!runs.length) return null;
-    const bibliography = hasMeaning(link, "biblioref") || hasMeaning(root, "biblioentry") ||
-      (group && hasMeaning(group, "bibliography"));
-    return { runs, title: bibliography ? "参考文献" : null };
-  }
-
-  function noteMarkerRects(link, image) {
-    if (image) return [...image.getClientRects()].filter(hasArea);
-    const range = doc.createRange();
-    range.selectNodeContents(link);
-    return lineRects(range).map(({ left, top, right, bottom }) =>
-      new DOMRect(left, top, right - left, bottom - top));
-  }
-
-  function reference(link, anchor) {
-    if (!anchor || hasMeaning(link, "backlink") || link.closest("nav") ||
-        ancestor(link, noteGroup) || ancestor(link, noteEntry)) return null;
-    const explicit = hasMeaning(link, "noteref", "biblioref");
-    const label = link.textContent.trim();
-    const image = link.querySelector("img");
-    const marker = (!label && image) || link.closest("sup") || link.querySelector("sup") ||
-      /^(?:[①-⑳㉑-㉟㊱-㊿]|[\[【〔（(]?(?:注|註)?[0-9一二三四五六七八九十百]+[\]】〕）)]?|[*†‡]+)$/u.test(label);
-    if (!explicit && !marker && !/^(?:fn|note|endnote|footnote)[-_\d]/i.test(anchor)) return null;
-    return { link, anchor, explicit, marker, image };
-  }
-
-  async function open(event, reference, { url, path, chapter }) {
-    const { link, anchor, explicit, marker, image } = reference;
-    const id = noteRequest;
-    const targetDoc = await documentForNote(path);
-    if (id !== noteRequest) return;
-    const target = targetDoc && findAnchor(targetDoc, anchor);
-    const note = target ? resolveNote(link, target, url, chapter, explicit, marker) : null;
-    const rects = noteMarkerRects(link, image);
-    const rect = rects.find(r => r.left <= event.clientX && r.right >= event.clientX &&
-      r.top <= event.clientY && r.bottom >= event.clientY) || rects[0];
-
-    let content;
-    if (rect && note) {
-      content = {
-        ...note,
-        chapter: chapter >= 0 && (targetDoc !== doc || target.getClientRects().length) ? chapter : null,
-        converted: targetDoc === doc && !!state.loadedConversion,
-      };
-    } else if (rect && !target && (explicit || targetDoc)) {
-      content = {
-        title: "无法定位引用",
-        runs: [{ text: "书中未找到对应的内容。", bold: false, italic: false }],
-        converted: true,
-      };
-    } else {
-      followLink(chapter, anchor);
-      return;
-    }
-
-    noteActive = true;
-    window.webkit.messageHandlers.gesture.postMessage({
-      type: "publicationNote", id, rect: shellRect(rect), anchor, textFontSize: mainTextFontSize(), ...content,
-    });
-  }
-
-  return {
-    reference, open, dismiss,
-    cancelPending() { ++noteRequest; },
-    resetFontSize() { chapterFontSize = null; },
-  };
-})();
-
 function followLink(chapter, anchor) {
   if (chapter >= 0) {
     window.webkit.messageHandlers.gesture.postMessage({ type: "link", chapter, anchor });
   }
 }
 
-function onClick(event) {
+async function onClick(event, hadSelection) {
   const link = event.target.closest("a[href]");
   if (!link) return;
-  if (hadSelectionOnMouseDown || !doc.getSelection().isCollapsed) {
+  if (hadSelection || !doc.getSelection().isCollapsed) {
     event.preventDefault();
     return;
   }
@@ -1077,7 +911,12 @@ function onClick(event) {
   event.preventDefault();
   const chapter = state.spinePaths.indexOf(path);
   const reference = publicationNotes.reference(link, anchor);
-  if (reference) return publicationNotes.open(event, reference, { url, path, chapter });
+  if (reference) {
+    const result = await publicationNotes.open(event, reference,
+      { url, path, chapter },
+      { chapter: state.chapterId, path: state.spinePaths[state.chapterId], converted: !!state.loadedConversion });
+    if (result !== "follow") return;
+  }
   followLink(chapter, anchor);
 }
 
@@ -1116,12 +955,20 @@ function pageSelection() {
 
 // 外壳页和每个章节文档各自绑定：iframe 里的事件不会冒泡到外壳页，上下页边距上的点击落在外壳页
 function watchGestures(target) {
-  target.addEventListener("click", onTap);
-  target.addEventListener("contextmenu", onContextMenu);
+  let hadSelection = false;
+  target.addEventListener("click", event => {
+    if (target !== document) onClick(event, hadSelection).catch(error => console.error(error));
+    onTap(event, hadSelection);
+    hadSelection = false;
+  });
+  target.addEventListener("contextmenu", event => {
+    onContextMenu(event, hadSelection);
+    hadSelection = false;
+  });
   if (target !== document) {
-    target.addEventListener("mousedown", onMouseDown);
-    target.addEventListener("pointermove", onPointerMove);
-    target.addEventListener("pointerleave", clearHoverHighlight);
+    target.addEventListener("mousedown", () => { hadSelection = !target.getSelection().isCollapsed; });
+    target.addEventListener("pointermove", marks.updateHover);
+    target.addEventListener("pointerleave", marks.clearHover);
   }
   target.addEventListener("selectionchange", () => {
     if (target !== document && target !== doc) return;
@@ -1129,22 +976,6 @@ function watchGestures(target) {
   });
   // 换章后旧文档里的选区随之消失，不会再触发 selectionchange
   reportSelection(target);
-}
-
-function clearHoverHighlight() {
-  doc?.documentElement?.classList.remove("over-highlight");
-}
-
-function onPointerMove(event) {
-  if (event.pointerType === "touch") return;
-  const over = marks.hasVisible() && event.buttons === 0
-    && !event.target.closest("a[href]")
-    && Boolean(marks.hitTest(event.clientX, event.clientY));
-  doc.documentElement.classList.toggle("over-highlight", over);
-}
-
-function onMouseDown() {
-  hadSelectionOnMouseDown = !doc.getSelection().isCollapsed;
 }
 
 function selectionRect(selection) {
@@ -1180,10 +1011,8 @@ function reportSelection(target) {
 // 原生侧在右键菜单打开时同步补充菜单项，所以在 contextmenu 事件里先上报命中的高亮和选区状态。
 // 事件派发在菜单交给原生侧之前，两条消息走同一 IPC 通道，菜单打开时原生侧已收到本消息；
 // 右键未选中的高亮时清除 WebKit 自动选中的局部词，原生侧直接拷贝完整高亮文本
-function onContextMenu(event) {
+function onContextMenu(event, hadSelection) {
   const hit = event.view === window ? null : marks.hitTest(event.clientX, event.clientY);
-  const hadSelection = hadSelectionOnMouseDown;
-  hadSelectionOnMouseDown = false;
   if (hit && !hadSelection) doc.getSelection().removeAllRanges();
   const selection = event.currentTarget === doc ? pageSelection() : event.view.getSelection();
   window.webkit?.messageHandlers?.gesture?.postMessage({
@@ -1195,9 +1024,7 @@ function onContextMenu(event) {
 
 // 点在链接上交给 onClick 和原生导航；有选区时这次点击是在取消选中，都不上报。
 // 点在高亮上上报高亮及其行矩形（外壳页坐标，即 WebView 坐标），不再当作翻页点击
-function onTap(event) {
-  const hadSelection = hadSelectionOnMouseDown;
-  hadSelectionOnMouseDown = false;
+function onTap(event, hadSelection) {
   if (event.detail > 1 || hadSelection || event.target.closest("a[href]") || !event.view.getSelection().isCollapsed) return;
   publicationNotes.cancelPending();
   const inChapter = event.view !== window;

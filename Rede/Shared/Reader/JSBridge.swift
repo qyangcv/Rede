@@ -28,7 +28,7 @@ extension Decodable {
 extension JSBridge {
     func open(paths: [String], title: String, language: String, style: [String: String], start: ReadingPosition?,
               tocAnchors: [[String]], annotations: [AnnotationMark], conversion: ChineseConversion? = nil) async {
-        await call("reader.open(paths, language, style, start, tocAnchors, annotations, conversion, title)",
+        await call("return reader.open(paths, language, style, start, tocAnchors, annotations, conversion, title)",
                    ["paths": paths, "title": title, "language": language, "style": style,
                     "start": start?.jsObject ?? NSNull(), "tocAnchors": tocAnchors,
                     "annotations": annotations.map(\.jsObject),
@@ -38,7 +38,7 @@ extension JSBridge {
         await call("return reader.setConversion(mode)", ["mode": conversion?.rawValue ?? NSNull()])
     }
     func setStyle(_ vars: [String: String]) async {
-        await call("reader.setStyle(vars)", ["vars": vars])
+        await call("return reader.setStyle(vars)", ["vars": vars])
     }
     func setAnnotations(_ marks: [AnnotationMark]) async {
         await call("reader.setAnnotations(list)", ["list": marks.map(\.jsObject)])

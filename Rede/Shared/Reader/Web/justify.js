@@ -211,7 +211,7 @@ function vjClusterLines(runs) {
   return lines;
 }
 
-function applyJustification(chapterDoc = doc) {
+function applyJustification(chapterDoc, hasFittedContent) {
   if (!chapterDoc || !state.range) return;
   const view = chapterDoc.defaultView;
   const body = chapterDoc.body;
@@ -386,7 +386,7 @@ function applyJustification(chapterDoc = doc) {
       const deltaY = i * adjustment;
       for (const run of lines[i].runs) {
         if (run.type === "text") {
-          if (fitted.length && run.start === 0) {
+          if (hasFittedContent && run.start === 0) {
             const label = run.node.parentElement.closest("[data-rede-label]");
             if (label && !labels.has(label) && label.getClientRects()[0]?.top >= lines[i].top - baseLineHeight / 2) {
               labels.set(label, deltaY);
