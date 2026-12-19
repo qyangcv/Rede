@@ -1,6 +1,6 @@
 #!/bin/bash
 # Usage:
-#   bash scripts/release.sh [--target macos|ios|both] [--beta]
+#   bash scripts/release.sh [--target mac|ios|both] [--beta]
 
 set -euo pipefail
 
@@ -10,7 +10,7 @@ TARGET=""
 BETA=false
 
 usage() {
-  echo "Usage: bash scripts/release.sh [--target macos|ios|both] [--beta]"
+  echo "Usage: bash scripts/release.sh [--target mac|ios|both] [--beta]"
 }
 
 while [[ $# -gt 0 ]]; do
@@ -40,12 +40,12 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z $TARGET ]]; then
-  TARGET=$(gum choose --header "Choose release target" "macos" "ios" "both")
+  TARGET=$(gum choose --header "Choose release target" "mac" "ios" "both")
 fi
 
 case $TARGET in
-  macos|ios|both) ;;
-  *) echo "Invalid target: $TARGET (expected macos, ios, or both)"; exit 64 ;;
+  mac|ios|both) ;;
+  *) echo "Invalid target: $TARGET (expected mac, ios, or both)"; exit 64 ;;
 esac
 
 BRANCH=$(git branch --show-current)
@@ -70,7 +70,7 @@ run_target() {
 }
 
 case $TARGET in
-  macos)
+  mac)
     run_target scripts/release-macos.sh
     ;;
   ios)

@@ -91,6 +91,35 @@ TAG="v$VERSION"
 BUILD=build
 DMG=dist/Rede-$VERSION.dmg
 
+# Review the same notes for Sparkle and GitHub before any release side effects.
+DRAFT=$(python3 - "${LATEST:+$LATEST..}HEAD" <<'PY'
+import re
+import subprocess
+import sys
+
+subjects = subprocess.check_output([
+    "git", "log", "--no-merges", "--format=%s", sys.argv[1],
+    "--", ".", ":(exclude)Rede/iOS/**",
+], encoding="utf-8")
+groups = {"feat": "新增功能", "perf": "体验优化", "fix": "问题修复"}
+entries = {kind: [] for kind in groups}
+for subject in subjects.splitlines():
+    match = re.fullmatch(r"(feat|perf|fix)(?:\(mac\))?[:：]\s*(\S.*)", subject, re.I)
+    if match:
+        kind, title = match.groups()
+        entries[kind.lower()].append("- " + title)
+
+print("\n\n".join(
+    "### " + heading + "\n\n" + "\n".join(entries[kind])
+    for kind, heading in groups.items() if entries[kind]
+))
+PY
+)
+NOTES=$(gum write --height 15 --value="$DRAFT" \
+  --header "macOS $TAG · Sparkle & GitHub · ### 标题 / - 条目" \
+  --placeholder "没有匹配的提交，请填写本次更新内容")
+[[ $NOTES =~ [^[:space:]] ]] || { echo "Empty release notes. Cancelled."; exit 1; }
+
 # 1b. Generate the CloudKit schema from the models, commit it if changed, and deploy it to Production
 if [[ "${SKIP_CLOUDKIT_CHECK:-0}" != "1" ]]; then
   bash scripts/cloudkit-schema.sh release
@@ -137,15 +166,37 @@ xcrun stapler staple "$DMG"
 # 4. Generate appcast (signs the dmg with the EdDSA key in Keychain)
 rm -rf $BUILD/appcast && mkdir -p $BUILD/appcast
 cp "$DMG" $BUILD/appcast/
-APPCAST_ARGS=(--download-url-prefix "https://github.com/qyangcv/Rede/releases/download/$TAG/")
+python3 - "$NOTES" > "$BUILD/appcast/Rede-$VERSION.html" <<'PY'
+from html import escape
+import sys
+
+in_list = False
+for line in sys.argv[1].splitlines():
+    line = line.strip()
+    if not line:
+        continue
+    if line.startswith("- "):
+        if not in_list:
+            print("<ul>")
+            in_list = True
+        print(f"<li>{escape(line[2:])}</li>")
+    else:
+        if in_list:
+            print("</ul>")
+            in_list = False
+        if line.startswith("### "):
+            print(f"<h3>{escape(line[4:])}</h3>")
+        else:
+            print(f"<p>{escape(line)}</p>")
+if in_list:
+    print("</ul>")
+PY
+APPCAST_ARGS=(--embed-release-notes --download-url-prefix "https://github.com/qyangcv/Rede/releases/download/$TAG/")
 $BETA && APPCAST_ARGS+=(--channel beta)
 $BUILD/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast \
   $BUILD/appcast "${APPCAST_ARGS[@]}"
 
 # 5. Publish to GitHub (GitHub creates the tag together with the release)
-CHANGES=$(git log ${LATEST:+$LATEST..}HEAD --no-merges --pretty='- %s')
-NOTES=$(printf '### 更新内容\n\n%s' "$CHANGES")
-
 git push --quiet origin "$BRANCH"
 echo "Pushed branch $BRANCH -> origin/$BRANCH"
 
@@ -154,14 +205,12 @@ if $BETA; then
     --prerelease \
     --target "$(git rev-parse HEAD)" \
     --title "Rede $VERSION" \
-    --notes "$NOTES" \
-    --generate-notes > /dev/null
+    --notes "$NOTES" > /dev/null
 else
   gh release create "$TAG" "$DMG" $BUILD/appcast/appcast.xml \
     --target "$(git rev-parse HEAD)" \
     --title "Rede $VERSION" \
-    --notes "$NOTES" \
-    --generate-notes > /dev/null
+    --notes "$NOTES" > /dev/null
 fi
 echo "Created tag $TAG on origin"
 git fetch --tags --quiet

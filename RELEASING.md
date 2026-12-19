@@ -1,13 +1,13 @@
-统一入口脚本发布（支持 `--target macos|ios|both` 与 `--beta`）：
+统一入口脚本发布（支持 `--target mac|ios|both` 与 `--beta`）：
 
 ```bash
 # 正式发布（仅限 main 分支）
-bash scripts/release.sh --target macos
+bash scripts/release.sh --target mac
 bash scripts/release.sh --target ios
 bash scripts/release.sh --target both
 
 # Beta 发布（允许在功能/beta 分支执行）
-bash scripts/release.sh --target macos --beta
+bash scripts/release.sh --target mac --beta
 bash scripts/release.sh --target ios --beta
 bash scripts/release.sh --target both --beta
 ```
