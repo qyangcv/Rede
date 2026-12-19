@@ -1,139 +1,9 @@
 import SwiftUI
 import AppKit
 
-@Observable
-final class ReaderSearch {
-    var query = ""
-    private(set) var index: BookSearch?
-    private(set) var hits: [BookSearch.Hit] = []
-    private(set) var titles: [String] = []
-    private(set) var failure: String?
-    private(set) var searching = false
-    private(set) var length = 0
-    var selected: Int?
-    var page = 0
-    var scrollID: Int?
-    var focusRequest = 0
-    let pageSize = 50
-    @ObservationIgnored private var baseIndex: BookSearch?
-    @ObservationIgnored private var conversion: ChineseConversion?
-    @ObservationIgnored private var preparation: Task<Void, Never>?
-    @ObservationIgnored private var conversionTask: Task<Void, Never>?
-    @ObservationIgnored private var task: Task<Void, Never>?
-
-    func prepare(book: Book, reader: Reader, conversion: ChineseConversion?) {
-        self.conversion = conversion
-        if baseIndex != nil {
-            updateTitles(reader: reader, conversion: conversion)
-            return
-        }
-        guard preparation == nil else { return }
-        failure = nil
-        preparation = Task {
-            defer { preparation = nil }
-            guard !Task.isCancelled else { return }
-            await load(book: book, reader: reader)
-        }
-    }
-
-    func setConversion(_ conversion: ChineseConversion?, reader: Reader) {
-        guard self.conversion != conversion else { return }
-        self.conversion = conversion
-        if !titles.isEmpty {
-            updateTitles(reader: reader, conversion: conversion)
-        }
-        guard let baseIndex else { return }
-        conversionTask?.cancel()
-        task?.cancel()
-        conversionTask = Task {
-            do {
-                let active = try await baseIndex.applying(conversion)
-                try Task.checkCancellation()
-                index = active
-                runQuery()
-            } catch is CancellationError {
-            } catch {
-                failure = error.localizedDescription
-            }
-        }
-    }
-
-    private func updateTitles(reader: Reader, conversion: ChineseConversion?) {
-        let names = Dictionary(reader.toc.map { ($0.entry.path, $0.entry.title) },
-                               uniquingKeysWith: { first, _ in first })
-        let spine = reader.book.model.spine
-        titles = spine.enumerated().map { i, item in
-            let raw = names[item.path].flatMap { $0.isEmpty ? nil : $0 } ?? "第 \(i + 1) 节"
-            return conversion?.convert(raw) ?? raw
-        }
-    }
-
-    private func load(book: Book, reader: Reader) async {
-        updateTitles(reader: reader, conversion: conversion)
-        let spine = reader.book.model.spine
-        do {
-            let prepared = try await BookSearch.prepare(id: book.id, data: book.epubData(), spine: spine)
-            try Task.checkCancellation()
-            baseIndex = prepared
-            let currentConversion = conversion
-            let active = try await prepared.applying(currentConversion)
-            try Task.checkCancellation()
-            updateTitles(reader: reader, conversion: currentConversion)
-            index = active
-            runQuery()
-        } catch {
-            if !Task.isCancelled { failure = error.localizedDescription }
-        }
-    }
-
-    func update(_ text: String, reader: Reader) {
-        guard !text.utf16.elementsEqual(query.utf16) else { return }
-        query = text
-        reader.clearSearchHit()
-        runQuery()
-    }
-
-    private func runQuery() {
-        task?.cancel()
-        selected = nil
-        scrollID = nil
-        page = 0
-        hits = []
-        length = query.utf16.count
-        searching = false
-        guard let index, !query.isEmpty else { return }
-        searching = true
-        task = Task { [query] in
-            do {
-                let result = try await index.search(query)
-                try Task.checkCancellation()
-                hits = result
-                searching = false
-            } catch is CancellationError {
-            } catch {
-                failure = error.localizedDescription
-                searching = false
-            }
-        }
-    }
-
-    func cancel() {
-        preparation?.cancel()
-        conversionTask?.cancel()
-        task?.cancel()
-    }
-
-    func adjacent(_ step: Int) -> Int? {
-        guard !hits.isEmpty else { return nil }
-        guard let selected else { return step > 0 ? 0 : hits.count - 1 }
-        return (selected + step + hits.count) % hits.count
-    }
-
-    func select(_ row: Int) {
-        selected = row
-        page = row / pageSize
-        scrollID = row
-    }
+private extension ReaderSearch {
+    var pageSize: Int { 50 }
+    var page: Int { (selected ?? 0) / pageSize }
 }
 
 struct ReaderSearchView: View {
@@ -168,10 +38,7 @@ struct ReaderSearchView: View {
         if let failure = search.failure {
             ContentUnavailableView("无法搜索本书", systemImage: "exclamationmark.magnifyingglass",
                                    description: Text(failure))
-        } else if search.index == nil || search.searching {
-            ProgressView(search.index == nil ? "正在建立索引…" : "正在搜索…")
-                .controlSize(.small)
-        } else if search.query.isEmpty {
+        } else if search.query.isEmpty || search.index == nil || search.searching {
             Color.clear
         } else if search.hits.isEmpty {
             ContentUnavailableView.search(text: search.query)

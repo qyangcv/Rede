@@ -192,12 +192,60 @@ nonisolated struct BookSearch {
                        after: context(end..<to))
     }
 
-    @concurrent
+    @MainActor private static var pending: [URL: Task<BookSearch, Error>] = [:]
+    private static let cacheLock = NSLock()
+
+    private static func cacheURL(id: String, root: URL) -> URL {
+        root.appending(path: "Rede/BookSearch-v2", directoryHint: .isDirectory)
+            .appendingPathComponent(id)
+    }
+
+    @MainActor
+    static func prewarm(id: String, data: @autoclosure () -> Data?, spine: [EpubManifestItem],
+                        tocAnchors: [[String]], cacheRoot: URL = .cachesDirectory) {
+        let cache = cacheURL(id: id, root: cacheRoot)
+        guard pending[cache] == nil, !FileManager.default.fileExists(atPath: cache.path),
+              let data = data() else { return }
+        _ = start(cache: cache, data: data, spine: spine, tocAnchors: tocAnchors, priority: .background)
+    }
+
+    @MainActor
     static func prepare(id: String, data: Data, spine: [EpubManifestItem],
-                        tocAnchors: [[String]] = [],
-                        cacheRoot: URL = .cachesDirectory) async throws -> BookSearch {
-        let directory = cacheRoot.appending(path: "Rede/BookSearch-v2", directoryHint: .isDirectory)
-        let cache = directory.appendingPathComponent(id)
+                        tocAnchors: [[String]], cacheRoot: URL = .cachesDirectory) async throws -> BookSearch {
+        try Task.checkCancellation()
+        let cache = cacheURL(id: id, root: cacheRoot)
+        let task = pending[cache] ?? start(cache: cache, data: data, spine: spine,
+                                           tocAnchors: tocAnchors, priority: Task.currentPriority)
+        let index = try await task.value
+        try Task.checkCancellation()
+        return index
+    }
+
+    @MainActor
+    private static func start(cache: URL, data: Data, spine: [EpubManifestItem],
+                              tocAnchors: [[String]], priority: TaskPriority) -> Task<BookSearch, Error> {
+        let task = Task(priority: priority) {
+            defer { if !Task.isCancelled { pending[cache] = nil } }
+            return try await load(cache: cache, data: data, spine: spine, tocAnchors: tocAnchors)
+        }
+        pending[cache] = task
+        return task
+    }
+
+    @MainActor
+    static func removeCache(id: String, cacheRoot: URL = .cachesDirectory) {
+        guard !id.isEmpty else { return }
+        let cache = cacheURL(id: id, root: cacheRoot)
+        pending.removeValue(forKey: cache)?.cancel()
+        cacheLock.withLock {
+            try? FileManager.default.removeItem(at: cache)
+        }
+    }
+
+    @concurrent
+    private static func load(cache: URL, data: Data, spine: [EpubManifestItem],
+                             tocAnchors: [[String]]) async throws -> BookSearch {
+        try Task.checkCancellation()
         let decoder = JSONDecoder()
         if let bytes = try? Data(contentsOf: cache, options: .mappedIfSafe),
            let cached = try? decoder.decode(CachedIndex.self, from: bytes),
@@ -243,8 +291,11 @@ nonisolated struct BookSearch {
         }
         try Task.checkCancellation()
         let encoded = try JSONEncoder().encode(CachedIndex(chapters: chapters, anchors: anchors))
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try encoded.write(to: cache, options: .atomic)
+        try cacheLock.withLock {
+            try Task.checkCancellation()
+            try FileManager.default.createDirectory(at: cache.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try encoded.write(to: cache, options: .atomic)
+        }
         return BookSearch(chapters: chapters, anchors: anchors)
     }
 }

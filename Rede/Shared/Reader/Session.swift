@@ -84,6 +84,10 @@ final class ReaderSession {
                 self.page = report.page
                 self.chapter = chapter
                 self.progressRevision += 1
+                if self.progressRevision == 1 {
+                    BookSearch.prewarm(id: book.id, data: try? book.epubData(),
+                                       spine: reader.book.model.spine, tocAnchors: reader.tocAnchors)
+                }
             }
         }
         reader.onPageLayout = { [weak self] viewport, highlights in
@@ -373,19 +377,14 @@ final class ReaderSession {
         guard let book, let reader, let data = try? book.epubData() else { return nil }
         let spine = reader.book.model.spine
         let spineByPath = Dictionary(uniqueKeysWithValues: spine.enumerated().map { ($1.path, $0) })
-        var anchorsByPath: [String: [String]] = [:]
         let tocEntries: [AIBookSnapshot.TOCEntry] = toc.map { item in
-            if let fragment = item.entry.fragment {
-                anchorsByPath[item.entry.path, default: []].append(fragment)
-            }
-            return AIBookSnapshot.TOCEntry(
+            AIBookSnapshot.TOCEntry(
                 title: item.entry.title,
                 depth: item.depth,
                 chapterIndex: spineByPath[item.entry.path],
                 fragment: item.entry.fragment
             )
         }
-        let tocAnchors = spine.map { anchorsByPath[$0.path] ?? [] }
         let breadcrumb = chapter?.path.map(\.title).joined(separator: " > ")
         let annotationItems = annotations.compactMap { item -> AIBookSnapshot.AnnotationItem? in
             guard let kind = item.kind else { return nil }
@@ -410,7 +409,7 @@ final class ReaderSession {
             progressText: book.progressText,
             epubData: data,
             spine: spine,
-            tocAnchors: tocAnchors,
+            tocAnchors: reader.tocAnchors,
             conversion: chineseConversion,
             annotations: annotationItems
         )

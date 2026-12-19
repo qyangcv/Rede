@@ -5,7 +5,7 @@ struct ReaderScreen: View {
     private static let edge = 0.3
 
     private enum Panel: Identifiable, Hashable {
-        case toc, annotations, ai, style, settings
+        case toc, search, annotations, ai, style, settings
         case note(String)
         var id: Self { self }
     }
@@ -15,6 +15,7 @@ struct ReaderScreen: View {
     @Environment(\.colorScheme) private var colorScheme
     @Bindable private var settings = Settings.shared
     @State private var toolbarVisible = false
+    @State private var toolbarSearch = false
     @State private var tool: Panel?
     @State private var directPanel: Panel?
     @State private var highlightMenu: HighlightHit?
@@ -22,12 +23,15 @@ struct ReaderScreen: View {
     @State private var pendingSelectionRect: CGRect?
     @State private var annotationKind = Annotation.Kind.bookmark
     @State private var dismissal = Dismissal()
+    @State private var search = ReaderSearch()
+    @State private var searchDetent: PresentationDetent = .large
+    @State private var navigatingSearch = false
     @State private var ai = AISession()
     @State private var aiDetent: PresentationDetent = .medium
     @Environment(\.scenePhase) private var scenePhase
 
     private var toolbarExposed: Bool {
-        toolbarVisible && tool == nil
+        toolbarVisible && !toolbarSearch && tool == nil
     }
 
     private func dismissPanels() {
@@ -38,6 +42,7 @@ struct ReaderScreen: View {
     var body: some View {
         if let reader = session.reader, let turner = session.turner {
             ReaderView(reader: reader, pages: turner.pages)
+                .ignoresSafeArea(.keyboard, edges: .bottom)
                 .gesture(dismissal.gesture(for: reader.webView,
                                            shouldBegin: {
                                                session.publicationNote == nil && tool == nil && directPanel == nil &&
@@ -128,6 +133,20 @@ struct ReaderScreen: View {
                             .ignoresSafeArea()
                     }
                 }
+                .overlay(alignment: .bottom) {
+                    if navigatingSearch, let selected = search.selected {
+                        SearchNavigationBar(query: search.query, chapter: search.titles[search.hits[selected].chapter],
+                                            selected: selected, count: search.hits.count, onOpen: openSearch,
+                                            onMove: moveSearch, onClose: closeSearch)
+                            .background(ChromeStyle(background: settings.readerStyle.background, level: .panel), in: Capsule())
+                            .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
+                            .frame(maxWidth: 480)
+                            .padding(.horizontal, 20)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .animation(navigatingSearch ? .spring(duration: 0.38, bounce: 0.16) : .easeInOut(duration: 0.22),
+                           value: navigatingSearch)
                 .overlay { dimmer }
                 .animation(.easeInOut(duration: 0.2), value: toolbarExposed)
                 .animation(.easeOut(duration: 0.16), value: highlightMenu)
@@ -139,15 +158,21 @@ struct ReaderScreen: View {
                 .opacity(dismissal.isActive ? 0 : 1)
                 .presentationBackground(.clear)
                 .statusBarHidden(!toolbarExposed)
-                .sheet(isPresented: $toolbarVisible) {
-                    bottomBar
-                        .presentationDetents([.height(112)])
-                        .presentationBackgroundInteraction(.enabled)
-                        .presentationDragIndicator(.hidden)
-                        .presentationCompactAdaptation(.none)
-                        .presentationBackground(ChromeStyle(background: settings.readerStyle.background, level: .panel))
-                        .overlay { dimmer }
-                        .sheet(item: $tool, content: panelView)
+                .sheet(isPresented: $toolbarVisible, onDismiss: {
+                    toolbarSearch = false
+                }) {
+                    if toolbarSearch {
+                        panelView(.search)
+                    } else {
+                        bottomBar
+                            .presentationDetents([.height(112)])
+                            .presentationBackgroundInteraction(.enabled)
+                            .presentationDragIndicator(.hidden)
+                            .presentationCompactAdaptation(.none)
+                            .presentationBackground(ChromeStyle(background: settings.readerStyle.background, level: .panel))
+                            .overlay { dimmer }
+                            .sheet(item: $tool, content: panelView)
+                    }
                 }
                 .sheet(item: $directPanel, content: panelView)
                 .onAppear {
@@ -157,6 +182,7 @@ struct ReaderScreen: View {
                         highlightMenu = nil
                         clearSelectionMenu()
                         dismissPanels()
+                        navigatingSearch = false
                         toolbarVisible = false
                     }
                     reader.webView.onTouchChange = { touching in
@@ -172,10 +198,15 @@ struct ReaderScreen: View {
                     }
                 }
                 .onDisappear {
+                    search.cancel()
                     ai.cancelAll()
                     reader.webView.onTouchChange = nil
                     reader.onSelectionRect = nil
                     UIDevice.current.isBatteryMonitoringEnabled = false
+                }
+                .onChange(of: session.chineseConversion) { _, conversion in
+                    if navigatingSearch { closeSearch() }
+                    search.setConversion(conversion, reader: reader)
                 }
                 .onChange(of: dismissal.isActive) { _, active in
                     if active { toolbarVisible = false }
@@ -215,7 +246,7 @@ struct ReaderScreen: View {
     }
 
     private var historyControls: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             toolbarButton("后退", systemImage: "arrow.uturn.backward",
                           enabled: session.history.canGoBack, action: session.goBack)
             toolbarButton("前进", systemImage: "arrow.uturn.forward",
@@ -228,9 +259,9 @@ struct ReaderScreen: View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
                 .labelStyle(.iconOnly)
-                .fontWeight(.semibold)
+                .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(enabled ? .secondary : .quaternary)
-                .frame(width: 48)
+                .frame(width: 44)
                 .frame(maxHeight: .infinity)
                 .contentShape(.rect)
         }
@@ -261,13 +292,48 @@ struct ReaderScreen: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func closeSearch() {
+        navigatingSearch = false
+        session.reader?.clearSearchHit()
+    }
+
+    private func openSearch() {
+        guard let book = session.book, let reader = session.reader else { return }
+        search.prepare(book: book, reader: reader, conversion: session.chineseConversion)
+        searchDetent = navigatingSearch ? .medium : .large
+        if navigatingSearch {
+            search.scrollID = search.selected
+            directPanel = .search
+        } else {
+            toolbarSearch = true
+        }
+    }
+
+    private func moveSearch(_ step: Int) {
+        if let row = search.adjacent(step) { chooseHit(row) }
+    }
+
+    private func chooseHit(_ row: Int) {
+        guard let index = search.index, search.hits.indices.contains(row) else { return }
+        let hit = search.hits[row]
+        let range = index.range(of: hit, length: search.length)
+        search.select(row)
+        directPanel = nil
+        toolbarVisible = false
+        navigatingSearch = true
+        session.jump(toSearchHit: hit.chapter, start: range.lowerBound, end: range.upperBound)
+    }
+
     private var bottomBar: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 historyControls
                 readingInfo
                     .frame(maxWidth: .infinity)
-                toolbarButton("设置", systemImage: "gearshape") { tool = .settings }
+                HStack(spacing: 0) {
+                    toolbarButton("搜索", systemImage: "magnifyingglass") { openSearch() }
+                    toolbarButton("设置", systemImage: "gearshape") { tool = .settings }
+                }
             }
             .frame(height: 56)
             .padding(.horizontal, 16)
@@ -318,6 +384,20 @@ struct ReaderScreen: View {
     @ViewBuilder
     private func sheet(_ item: Panel) -> some View {
         switch item {
+        case .search:
+            if let reader = session.reader {
+                ReaderSearchSheet(search: search, reader: reader, onChoose: chooseHit) {
+                    if toolbarSearch { toolbarSearch = false }
+                    else { directPanel = nil }
+                }
+                    .presentationDetents([.medium, .large], selection: $searchDetent)
+                    .presentationContentInteraction(.scrolls)
+                    .presentationDragIndicator(.visible)
+                    .onChange(of: search.query) { _, _ in
+                        navigatingSearch = false
+                        searchDetent = .large
+                    }
+            }
         case .toc:
             VStack(spacing: 0) {
                 PanelHeader(title: "目录") { EmptyView() }
@@ -413,12 +493,14 @@ struct ReaderScreen: View {
             else if toolbarExposed { toolbarVisible = false }
             else if x < Self.edge { session.turner?.turn(settings.tapLeftToTurnNext ? .next : .prev) }
             else if x > 1 - Self.edge { session.turner?.turn(.next) }
+            else if navigatingSearch { closeSearch() }
             else if tool == .style { tool = nil }
             else { toolbarVisible = true }
         case .turn(let direction):
             highlightMenu = nil
             session.turner?.turn(direction)
         case .highlight(let hit):
+            if navigatingSearch { closeSearch(); return }
             if toolbarExposed { toolbarVisible = false; return }
             highlightMenu = highlightMenu?.id == hit.id ? nil : hit
         }

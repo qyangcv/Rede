@@ -488,6 +488,7 @@ enum BookRemover {
         try AIStore.removeAll(bookID: id, from: context)
         context.delete(book)
         try context.save()
+        BookSearch.removeCache(id: id)
     }
 }
 

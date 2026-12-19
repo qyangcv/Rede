@@ -141,6 +141,7 @@ final class Reader: NSObject,  WKNavigationDelegate {
     let book: EpubBook
     let webView: ReaderWebView
     private let rawToc: [TOCItem]
+    let tocAnchors: [[String]]
     private(set) var toc: [TOCItem]
     private let spineIndex: [String: Int]
 
@@ -183,6 +184,13 @@ final class Reader: NSObject,  WKNavigationDelegate {
         self.position = start
         self.conversion = conversion
         let flattened = TOCItem.flatten(book.model.toc)
+        var anchorsByPath: [String: [String]] = [:]
+        for item in flattened {
+            if let fragment = item.entry.fragment {
+                anchorsByPath[item.entry.path, default: []].append(fragment)
+            }
+        }
+        self.tocAnchors = book.model.spine.map { anchorsByPath[$0.path] ?? [] }
         self.rawToc = flattened
         self.toc = Self.convertTOC(flattened, using: conversion)
         self.spineIndex = Dictionary(book.model.spine.enumerated().map { ($1.path, $0) },
@@ -245,13 +253,6 @@ final class Reader: NSObject,  WKNavigationDelegate {
         let style = style
         let annotations = annotations
         let conversion = conversion
-        var anchorsByPath: [String: [String]] = [:]
-        for item in toc {
-            if let fragment = item.entry.fragment {
-                anchorsByPath[item.entry.path, default: []].append(fragment)
-            }
-        }
-        let tocAnchors = paths.map { anchorsByPath[$0] ?? [] }
         Task {
             await bridge.open(paths: paths, title: title, language: language, style: style, start: position,
                               tocAnchors: tocAnchors, annotations: annotations, conversion: conversion)
