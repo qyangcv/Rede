@@ -25,7 +25,7 @@ struct LibrarySidebar: View {
             SidebarOutline(sidebar: self)
             HStack {
                 Button(action: createCategory) {
-                    Label("新建分类", systemImage: "plus")
+                    Label("新建分类", systemImage: "plus.circle")
                         .labelStyle(.iconOnly)
                         .frame(width: 28, height: 28)
                         .contentShape(.rect)
