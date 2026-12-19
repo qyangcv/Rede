@@ -135,6 +135,12 @@ nonisolated struct AIModelOption: Identifiable, Hashable, Codable, Sendable {
     }
 }
 
+nonisolated enum AIWebSearch: Hashable, Sendable {
+    case responses(type: String)
+    case kimi
+    case glm(engine: String)
+}
+
 nonisolated struct AIProviderEndpoint: Identifiable, Hashable, Sendable {
     let id: String
     let label: String
@@ -142,6 +148,7 @@ nonisolated struct AIProviderEndpoint: Identifiable, Hashable, Sendable {
     let apiKeyURL: URL?
     let platformName: String
     let wireProtocol: AIWireProtocol
+    let webSearch: AIWebSearch?
     let modelsPath: String
     let responsesPath: String
     let chatCompletionsPath: String
@@ -153,6 +160,7 @@ nonisolated struct AIProviderEndpoint: Identifiable, Hashable, Sendable {
         apiKeyURL: URL?,
         platformName: String,
         wireProtocol: AIWireProtocol,
+        webSearch: AIWebSearch? = nil,
         modelsPath: String = "/models",
         responsesPath: String = "/responses",
         chatCompletionsPath: String = "/chat/completions"
@@ -163,6 +171,7 @@ nonisolated struct AIProviderEndpoint: Identifiable, Hashable, Sendable {
         self.apiKeyURL = apiKeyURL
         self.platformName = platformName
         self.wireProtocol = wireProtocol
+        self.webSearch = webSearch
         self.modelsPath = modelsPath
         self.responsesPath = responsesPath
         self.chatCompletionsPath = chatCompletionsPath
@@ -331,6 +340,7 @@ nonisolated protocol AIProvider: Sendable {
     var apiKeyPlaceholder: String { get }
     var extraHeaders: [String: String] { get }
 
+    func webSearch(forModelID id: String, endpoint: AIProviderEndpoint) -> AIWebSearch?
     func matchesClipboardAPIKey(_ candidate: String) -> Bool
     func shouldIncludeModel(id: String, endpoint: AIProviderEndpoint) -> Bool
     func displayName(forModelID id: String, rawName: String?) -> String
@@ -344,6 +354,10 @@ extension AIProvider {
     nonisolated var requiresAPIKey: Bool { true }
     nonisolated var apiKeyPlaceholder: String { "sk-..." }
     nonisolated var extraHeaders: [String: String] { [:] }
+
+    nonisolated func webSearch(forModelID id: String, endpoint: AIProviderEndpoint) -> AIWebSearch? {
+        endpoint.webSearch
+    }
 
     nonisolated var defaultEndpoint: AIProviderEndpoint {
         endpoints[0]

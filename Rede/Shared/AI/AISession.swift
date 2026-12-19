@@ -284,6 +284,10 @@ final class AISession {
     ) async {
         await toolbox.update(snapshot)
         let instructions = await toolbox.instructions()
+        let search = provider.webSearch(forModelID: model, endpoint: endpoint)
+        let toolInstructions = search == nil ? instructions : instructions + "\n" + AIBookToolbox.webSearchInstructions
+        var definitions = AIBookToolbox.toolDefinitions
+        if search?.usesFunction == true { definitions.append(AIWebSearch.function) }
         let composedUserInput = await toolbox.composeUserInput(text: userText, quote: quote)
 
         var workingItems: [AIRequestItem] = history.map { role, content, quoted in
@@ -310,7 +314,7 @@ final class AISession {
                 var roundToolCalls: [AIToolCallRequest] = []
                 var roundContent = ""
                 var roundReasoning = ""
-                var roundReasoningItems: [AIReasoningItem] = []
+                var roundReplayItems: [AIReplayItem] = []
                 let isLastRound = round == Self.maxToolRounds - 1
                 let request = AIStreamRequest(
                     provider: provider,
@@ -318,9 +322,10 @@ final class AISession {
                     apiKey: apiKey,
                     model: model,
                     reasoningEffort: effort,
-                    instructions: instructions,
+                    instructions: isLastRound ? instructions : toolInstructions,
                     items: workingItems,
-                    tools: isLastRound ? [] : AIBookToolbox.toolDefinitions
+                    tools: isLastRound ? [] : definitions,
+                    webSearch: isLastRound ? nil : search
                 )
 
                 let stream = client.stream(request)
@@ -345,8 +350,8 @@ final class AISession {
                             roundReasoning += delta
                             accumulatedReasoning += delta
                             await deltaChannel.send((delta, ""))
-                        case .reasoningItem(let item):
-                            roundReasoningItems.append(item)
+                        case .replayItem(let item):
+                            roundReplayItems.append(item)
                         case .textDelta(let delta):
                             roundContent += delta
                             accumulatedContent += delta
@@ -390,19 +395,24 @@ final class AISession {
                 workingItems.append(.assistantToolTurn(
                     content: roundContent,
                     reasoning: roundReasoning,
-                    reasoningItems: roundReasoningItems,
+                    replayItems: roundReplayItems,
                     calls: roundToolCalls
                 ))
 
-                let results = await withTaskGroup(of: (Int, String, String).self) { group in
+                let results = try await withThrowingTaskGroup(of: (Int, String, String).self) { group in
                     for (idx, call) in roundToolCalls.enumerated() {
-                        group.addTask {
-                            let output = await toolbox.execute(name: call.name, arguments: call.arguments)
+                        group.addTask { [client] in
+                            let output: String
+                            if request.webSearch?.usesFunction == true, call.name == AIWebSearch.function.name {
+                                output = try await client.search(call.arguments, request: request)
+                            } else {
+                                output = await toolbox.execute(name: call.name, arguments: call.arguments)
+                            }
                             return (idx, call.callID, output)
                         }
                     }
                     var collected: [(Int, String, String)] = []
-                    for await result in group {
+                    for try await result in group {
                         collected.append(result)
                     }
                     return collected.sorted { $0.0 < $1.0 }

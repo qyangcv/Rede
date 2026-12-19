@@ -10,9 +10,14 @@ nonisolated struct DeepSeekProvider: AIProvider {
             baseURL: URL(string: "https://api.deepseek.com/v1")!,
             apiKeyURL: URL(string: "https://platform.deepseek.com/api_keys")!,
             platformName: "DeepSeek 开放平台",
-            wireProtocol: .responses
+            wireProtocol: .responses,
+            webSearch: .responses(type: "deepseek_web_search")
         )
     ]
+
+    func webSearch(forModelID id: String, endpoint: AIProviderEndpoint) -> AIWebSearch? {
+        id.lowercased().contains("flash") ? endpoint.webSearch : nil
+    }
 
     func reasoningConfig(forModelID id: String, endpoint: AIProviderEndpoint) -> AIModelReasoningConfig {
         AIModelReasoningConfig(efforts: [.none, .low, .high, .max], defaultEffort: .high)
@@ -39,7 +44,8 @@ nonisolated struct ZhipuProvider: AIProvider {
             baseURL: URL(string: "https://open.bigmodel.cn/api/paas/v4")!,
             apiKeyURL: URL(string: "https://open.bigmodel.cn/usercenter/proj-mgmt/apikeys")!,
             platformName: "智谱开放平台",
-            wireProtocol: .chatCompletions
+            wireProtocol: .chatCompletions,
+            webSearch: .glm(engine: "search_std")
         ),
         AIProviderEndpoint(
             id: "intl",
@@ -47,7 +53,8 @@ nonisolated struct ZhipuProvider: AIProvider {
             baseURL: URL(string: "https://api.z.ai/api/paas/v4")!,
             apiKeyURL: URL(string: "https://z.ai/manage-apikey/apikey-list")!,
             platformName: "Z.ai",
-            wireProtocol: .chatCompletions
+            wireProtocol: .chatCompletions,
+            webSearch: .glm(engine: "search-prime")
         ),
         AIProviderEndpoint(
             id: "cn-coding",
@@ -113,7 +120,8 @@ nonisolated struct KimiProvider: AIProvider {
             baseURL: URL(string: "https://api.moonshot.cn/v1")!,
             apiKeyURL: URL(string: "https://platform.moonshot.cn/console/api-keys")!,
             platformName: "Kimi 开放平台",
-            wireProtocol: .responses
+            wireProtocol: .responses,
+            webSearch: .kimi
         ),
         AIProviderEndpoint(
             id: "intl",
@@ -121,7 +129,8 @@ nonisolated struct KimiProvider: AIProvider {
             baseURL: URL(string: "https://api.moonshot.ai/v1")!,
             apiKeyURL: URL(string: "https://platform.moonshot.ai/console/api-keys")!,
             platformName: "Moonshot AI",
-            wireProtocol: .responses
+            wireProtocol: .responses,
+            webSearch: .kimi
         )
     ]
 
@@ -157,7 +166,8 @@ nonisolated struct MiniMaxProvider: AIProvider {
             baseURL: URL(string: "https://api.minimaxi.com/v1")!,
             apiKeyURL: URL(string: "https://platform.minimaxi.com/user-center/basic-information/interface-key")!,
             platformName: "MiniMax 开放平台",
-            wireProtocol: .responses
+            wireProtocol: .responses,
+            webSearch: .responses(type: "web_search")
         ),
         AIProviderEndpoint(
             id: "intl",
@@ -165,7 +175,8 @@ nonisolated struct MiniMaxProvider: AIProvider {
             baseURL: URL(string: "https://api.minimax.io/v1")!,
             apiKeyURL: URL(string: "https://platform.minimax.io/user-center/basic-information/interface-key")!,
             platformName: "MiniMax Global",
-            wireProtocol: .responses
+            wireProtocol: .responses,
+            webSearch: .responses(type: "web_search")
         )
     ]
 

@@ -7,11 +7,11 @@ nonisolated struct AIToolCallRequest: Sendable, Hashable {
     let arguments: String
 }
 
-typealias AIReasoningItem = [String: AIJSONValue]
+typealias AIReplayItem = [String: AIJSONValue]
 
 nonisolated enum AIStreamEvent: Sendable {
     case reasoningDelta(String)
-    case reasoningItem(AIReasoningItem)
+    case replayItem(AIReplayItem)
     case textDelta(String)
     case toolCall(AIToolCallRequest)
     case completed
@@ -22,7 +22,7 @@ nonisolated enum AIStreamEvent: Sendable {
 nonisolated enum AIRequestItem: Sendable {
     case user(String)
     case assistant(String)
-    case assistantToolTurn(content: String, reasoning: String, reasoningItems: [AIReasoningItem], calls: [AIToolCallRequest])
+    case assistantToolTurn(content: String, reasoning: String, replayItems: [AIReplayItem], calls: [AIToolCallRequest])
     case functionCallOutput(callID: String, output: String)
 }
 
@@ -35,9 +35,30 @@ nonisolated struct AIStreamRequest: Sendable {
     let instructions: String
     let items: [AIRequestItem]
     let tools: [AIToolDefinition]
+    let webSearch: AIWebSearch?
 
     var reasoning: AIReasoningParameters? {
         reasoningEffort.map { provider.reasoningParameters(for: $0, endpoint: endpoint) }
+    }
+}
+
+extension AIWebSearch {
+    nonisolated static let function = AIToolDefinition(
+        name: "web_search",
+        description: "搜索公开网页以核实外部事实、背景知识和最新信息。涉及时间时请写明具体日期。",
+        parameters: .object([
+            "type": .string("object"),
+            "properties": .object(["query": .object(["type": .string("string")])]),
+            "required": .array([.string("query")]),
+            "additionalProperties": .bool(false)
+        ])
+    )
+
+    nonisolated var usesFunction: Bool {
+        switch self {
+        case .responses: false
+        case .glm, .kimi: true
+        }
     }
 }
 
@@ -60,6 +81,7 @@ nonisolated enum AIClientError: LocalizedError, Sendable {
 
 nonisolated protocol AIStreamingClient: Sendable {
     func stream(_ request: AIStreamRequest) -> AsyncThrowingStream<AIStreamEvent, Error>
+    func search(_ arguments: String, request: AIStreamRequest) async throws -> String
 }
 
 nonisolated protocol AISSEParser: Sendable {
@@ -105,7 +127,7 @@ nonisolated final class AIClient: AIStreamingClient {
                 }
 
                 let urlRequest = try Self.makePostRequest(
-                    endpoint: request.endpoint,
+                    url: request.endpoint.resolvedRequestURL,
                     provider: request.provider,
                     apiKey: request.apiKey,
                     payload: body,
@@ -129,6 +151,38 @@ nonisolated final class AIClient: AIStreamingClient {
         }
     }
 
+    func search(_ arguments: String, request: AIStreamRequest) async throws -> String {
+        struct Arguments: Decodable { let query: String }
+        let query = try JSONDecoder().decode(Arguments.self, from: Data(arguments.utf8)).query
+        let path: String
+        let payload: [String: AIJSONValue]
+        let resultKey: String
+        switch request.webSearch {
+        case .glm(let engine):
+            path = "web_search"
+            payload = ["search_engine": .string(engine), "search_query": .string(query), "count": .number(5)]
+            resultKey = "search_result"
+        case .kimi:
+            path = "tools/search"
+            payload = ["text_query": .string(query), "limit": .number(5)]
+            resultKey = "search_results"
+        default:
+            throw AIClientError.invalidEndpoint
+        }
+        let urlRequest = try Self.makePostRequest(
+            url: request.endpoint.resolvedURL(path: path),
+            provider: request.provider,
+            apiKey: request.apiKey,
+            payload: payload,
+            acceptStream: false
+        )
+        let (data, response) = try await session.data(for: urlRequest)
+        try Self.validate(data, response)
+        let body = try JSONDecoder().decode([String: AIJSONValue].self, from: data)
+        guard case .array(let results) = body[resultKey] else { throw AIClientError.invalidResponse }
+        return String(decoding: try JSONEncoder().encode(results), as: UTF8.self)
+    }
+
     func testConnection(
         provider: any AIProvider,
         endpoint: AIProviderEndpoint,
@@ -140,22 +194,14 @@ nonisolated final class AIClient: AIStreamingClient {
         case .chatCompletions: ChatCompletionsRequest(ping: model)
         }
         let urlRequest = try Self.makePostRequest(
-            endpoint: endpoint,
+            url: endpoint.resolvedRequestURL,
             provider: provider,
             apiKey: apiKey,
             payload: body,
             acceptStream: false
         )
         let (data, response) = try await session.data(for: urlRequest)
-        guard let http = response as? HTTPURLResponse else {
-            throw AIClientError.invalidResponse
-        }
-        guard (200..<300).contains(http.statusCode) else {
-            throw AIClientError.httpError(
-                statusCode: http.statusCode,
-                message: Self.extractErrorMessage(from: data) ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
-            )
-        }
+        try Self.validate(data, response)
     }
 
     func fetchModels(
@@ -177,6 +223,11 @@ nonisolated final class AIClient: AIStreamingClient {
             request.setValue(value, forHTTPHeaderField: header)
         }
         let (data, response) = try await session.data(for: request)
+        try Self.validate(data, response)
+        return try provider.parseModels(from: data, endpoint: endpoint)
+    }
+
+    private static func validate(_ data: Data, _ response: URLResponse) throws {
         guard let http = response as? HTTPURLResponse else {
             throw AIClientError.invalidResponse
         }
@@ -186,17 +237,16 @@ nonisolated final class AIClient: AIStreamingClient {
                 message: Self.extractErrorMessage(from: data) ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
             )
         }
-        return try provider.parseModels(from: data, endpoint: endpoint)
     }
 
     private static func makePostRequest(
-        endpoint: AIProviderEndpoint,
+        url: URL?,
         provider: any AIProvider,
         apiKey: String,
         payload: some Encodable,
         acceptStream: Bool
     ) throws -> URLRequest {
-        guard let url = endpoint.resolvedRequestURL else {
+        guard let url else {
             throw AIClientError.invalidEndpoint
         }
         var request = URLRequest(url: url)

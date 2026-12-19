@@ -6,13 +6,19 @@ nonisolated struct ResponsesRequest: Encodable {
     }
 
     private struct Tool: Encodable {
-        let type = "function"
-        let name: String
-        let description: String
-        let parameters: AIJSONValue
-        let strict = false
+        let type: String
+        var name: String?
+        var description: String?
+        var parameters: AIJSONValue?
+        var strict: Bool?
+
+        init(type: String) {
+            self.type = type
+        }
 
         init(_ definition: AIToolDefinition) {
+            type = "function"
+            strict = false
             name = definition.name
             description = definition.description
             parameters = definition.parameters
@@ -38,7 +44,7 @@ nonisolated struct ResponsesRequest: Encodable {
         }
 
         case message(Role, String)
-        case reasoning(AIReasoningItem)
+        case replay(AIReplayItem)
         case call(AIToolCallRequest)
         case output(callID: String, content: String)
 
@@ -67,7 +73,7 @@ nonisolated struct ResponsesRequest: Encodable {
                 try fields.encode("function_call_output", forKey: .type)
                 try fields.encode(callID, forKey: .callID)
                 try fields.encode(content, forKey: .output)
-            case .reasoning(let item):
+            case .replay(let item):
                 try item.encode(to: encoder)
             }
         }
@@ -101,8 +107,10 @@ nonisolated struct ResponsesRequest: Encodable {
         stream = true
         instructions = request.instructions
         reasoning = request.reasoning?.effort.map(Reasoning.init)
-        if !request.tools.isEmpty {
-            tools = request.tools.map(Tool.init)
+        var definitions = request.tools.map(Tool.init)
+        if case .responses(let type) = request.webSearch { definitions.append(Tool(type: type)) }
+        if !definitions.isEmpty {
+            tools = definitions
             parallelToolCalls = true
         }
 
@@ -113,8 +121,8 @@ nonisolated struct ResponsesRequest: Encodable {
                 items.append(.message(.user, text))
             case .assistant(let text):
                 items.append(.message(.assistant, text))
-            case .assistantToolTurn(_, _, let reasoningItems, let calls):
-                items.append(contentsOf: reasoningItems.map(Item.reasoning))
+            case .assistantToolTurn(_, _, let replayItems, let calls):
+                items.append(contentsOf: replayItems.map(Item.replay))
                 items.append(contentsOf: calls.map(Item.call))
             case .functionCallOutput(let callID, let output):
                 items.append(.output(callID: callID, content: output))
@@ -171,8 +179,8 @@ nonisolated struct ResponsesSSEParser: AISSEParser {
                         name: try item.decode(String.self, forKey: .name),
                         arguments: try item.decodeIfPresent(String.self, forKey: .arguments) ?? "{}"
                     ))
-                case "reasoning":
-                    event = .reasoningItem(try fields.decode(AIReasoningItem.self, forKey: .item))
+                case "reasoning", "web_search_call":
+                    event = .replayItem(try fields.decode(AIReplayItem.self, forKey: .item))
                 default:
                     event = nil
                 }
