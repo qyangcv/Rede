@@ -3,6 +3,31 @@
     <channel>
         <title>Rede</title>
         <item>
+            <title>2.8.4</title>
+            <pubDate>Sat, 19 Dec 2026 12:42:14 +0800</pubDate>
+            <sparkle:version>202612191239</sparkle:version>
+            <sparkle:shortVersionString>2.8.4</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description>&lt;h3&gt;新增功能&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;在 Sparkle 更新弹窗中展示分类更新日志&lt;/li&gt;
+&lt;li&gt;新增「帮助」-&amp;gt;「提交反馈」，跳转至 github issues&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;体验优化&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;清理冗余的 AI 依赖与渲染字体&lt;/li&gt;
+&lt;li&gt;优化双指滑动平移翻页的动画流畅度，并修复连续平移翻页时丢失响应的问题&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;问题修复&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;进度条悬停和拖动时高亮整个章节，仅书签位置保留竖线指示&lt;/li&gt;
+&lt;li&gt;移除进度预览卡片中，底部文字的渐隐效果&lt;/li&gt;
+&lt;li&gt;书签、高亮与笔记的进度百分比移至右侧&lt;/li&gt;
+&lt;/ul&gt;
+</description>
+            <enclosure url="https://github.com/qyangcv/Rede/releases/download/v2.8.4/Rede-2.8.4.dmg" length="14276576" type="application/octet-stream" sparkle:edSignature="1k/Ee145LSC0CWgrn4HYOuPMM18FUXepoXRHvYOotjeypq1asIfdlxcuZ6EVZViNyE538R1DDsIqImx/s59lAw==" />
+        </item>
+        <item>
             <title>2.8.4-beta.1</title>
             <pubDate>Sat, 19 Dec 2026 03:14:06 +0800</pubDate>
             <sparkle:channel>beta</sparkle:channel>
@@ -10,14 +35,6 @@
             <sparkle:shortVersionString>2.8.4-beta.1</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <enclosure url="https://github.com/qyangcv/Rede/releases/download/v2.8.4-beta.1/Rede-2.8.4-beta.1.dmg" length="14263710" type="application/octet-stream" sparkle:edSignature="/Ke8SYUNvNgueEWk7ehZmieG74sT1MA0ZgAA8kRO869lcqD0DF3Otdn4o1s49Voiu4TruHsMDuwpTN42+o8ECw==" />
-        </item>
-        <item>
-            <title>2.8.3</title>
-            <pubDate>Fri, 18 Dec 2026 02:41:45 +0800</pubDate>
-            <sparkle:version>202612180237</sparkle:version>
-            <sparkle:shortVersionString>2.8.3</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/qyangcv/Rede/releases/download/v2.8.3/Rede-2.8.3.dmg" length="23769788" type="application/octet-stream" sparkle:edSignature="a1o7+jaMfeRO0DyIFvjpKVFRvEBxbH/2GUPMdHUPT5SQiKQgY8P2mWrbq/DbiDAYheLbtkgDowrF27EcMKlFAw==" />
         </item>
     </channel>
 </rss>
