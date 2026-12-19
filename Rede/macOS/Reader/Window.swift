@@ -749,8 +749,6 @@ private struct ReaderWindowContent: View {
                                         displayText: session.displayText) { annotation in
                             closeDrawer()
                             session.jump(to: annotation)
-                        } onChangeColor: { annotation, color in
-                            session.setColor(color, of: annotation)
                         } onDelete: { annotation in
                             session.deleteAnnotation(id: annotation.id)
                         }
