@@ -153,6 +153,7 @@ final class Reader: NSObject,  WKNavigationDelegate {
     static let conversionChannel = "chinese_convert"
 
     private(set) var position: ReadingPosition?
+    private(set) var reportedSearchHit = false
     private(set) var conversion: ChineseConversion?
     private var anchors: [String: Int] = [:]
 
@@ -348,6 +349,7 @@ final class Reader: NSObject,  WKNavigationDelegate {
 
     fileprivate func receive(_ report: ProgressReport) {
         position = report.position
+        reportedSearchHit = report.hasSearchHit
         anchors = report.anchors
         onPageLayout?(report.viewport, report.highlights)
         onProgress?(report, tocItem(chapter: report.position.chapter, offset: report.position.offset, anchors: report.anchors))

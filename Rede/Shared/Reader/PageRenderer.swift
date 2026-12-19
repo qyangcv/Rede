@@ -29,6 +29,7 @@ final class PageRenderer {
     private var ready: Set<PageDirection> = []
     private var generation = 0
     private var pendingAnchor: (position: ReadingPosition, task: Task<Void, Never>)?
+    private var offscreenAnchor: (ReadingPosition, PageInfo, TOCItem?)?
     private var deferredPreparation: (ReadingPosition, PageInfo, TOCItem?, ProgressReport.Source)?
     var isSuspended = false {
         didSet {
@@ -83,6 +84,7 @@ final class PageRenderer {
         pendingAnchor?.task.cancel()
         pendingAnchor = nil
         deferredPreparation = nil
+        offscreenAnchor = nil
         window = []
         center = 0
         onReset?()
@@ -103,6 +105,11 @@ final class PageRenderer {
             return
         }
         invalidate()
+        if main.reportedSearchHit {
+            offscreenAnchor = (position, page, chapter)
+            for direction in PageDirection.allCases { fill(direction) }
+            return
+        }
         let generation = generation
         let task = Task { [weak self, main] in
             guard !Task.isCancelled else { return }
@@ -110,10 +117,7 @@ final class PageRenderer {
             guard let self, generation == self.generation else { return }
             pendingAnchor = nil
             guard let image else { return }
-            let current = RenderedPage(image: image, position: position, page: page, chapter: chapter)
-            window = [current]
-            onCurrent?(current)
-            for direction in PageDirection.allCases { fill(direction) }
+            installAnchor(RenderedPage(image: image, position: position, page: page, chapter: chapter))
         }
         if !followsMain {
             pendingAnchor = (position, task)
@@ -143,9 +147,31 @@ final class PageRenderer {
         window.firstIndex { $0.position == position }
     }
 
+    private func installAnchor(_ current: RenderedPage) {
+        window = [current]
+        onCurrent?(current)
+        for direction in PageDirection.allCases { fill(direction) }
+    }
+
     private func fill(_ direction: PageDirection) {
         guard ready.contains(direction), !rendering.contains(direction),
               let reader = readers[direction] else { return }
+        if let (position, page, chapter) = offscreenAnchor {
+            offscreenAnchor = nil
+            let generation = generation
+            rendering.insert(direction)
+            Task {
+                let anchor = await reader.peek(from: position, step: 0)
+                rendering.remove(direction)
+                guard generation == self.generation else {
+                    fill(direction)
+                    return
+                }
+                guard let image = anchor?.image else { return }
+                installAnchor(RenderedPage(image: image, position: position, page: page, chapter: chapter))
+            }
+            return
+        }
         let count = direction == .next ? window.count - 1 - center : center
         let edge = direction == .next ? window.last : window.first
         guard count < Self.depth, let from = edge?.position ?? pendingAnchor?.position else { return }

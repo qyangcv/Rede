@@ -82,19 +82,21 @@ struct ProgressReport: Decodable {
     }
 
     let source: Source
+    let hasSearchHit: Bool
     let position: ReadingPosition
     let page: PageInfo
     let anchors: [String: Int]
     let viewport: PageViewport?
     let highlights: [PageHighlightAnchor]
 
-    private enum CodingKeys: String, CodingKey { case source, anchors, viewport, highlights }
+    private enum CodingKeys: String, CodingKey { case source, hasSearchHit, anchors, viewport, highlights }
 
     init(from decoder: any Decoder) throws {
         position = try ReadingPosition(from: decoder)
         page = try PageInfo(from: decoder)
         let container = try decoder.container(keyedBy: CodingKeys.self)
         source = try container.decode(Source.self, forKey: .source)
+        hasSearchHit = try container.decode(Bool.self, forKey: .hasSearchHit)
         anchors = try container.decode([String: Int].self, forKey: .anchors)
         viewport = try container.decodeIfPresent(PageViewport.self, forKey: .viewport)
         highlights = try container.decodeIfPresent([PageHighlightAnchor].self, forKey: .highlights) ?? []

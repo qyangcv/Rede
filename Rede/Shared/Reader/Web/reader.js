@@ -135,11 +135,11 @@ const reader = {
     return turn(delta);
   },
 
-  // 相邻页渲染用：先落到 position 所在页，再翻 delta 页，返回落位后的进度；
+  // 离屏渲染：delta 为 0 时直接截取锚点页，否则翻到相邻页。
   // 到书头书尾或被后续导航打断时返回 null
   async peek(position, delta) {
-    const moved = await goto(position.chapter, position, { silent: true }) && await turn(delta, true);
-    if (!moved) return null;
+    if (!await goto(position.chapter, position, { silent: true })) return null;
+    if (delta !== 0 && !await turn(delta, true)) return null;
     paper.render();
     return progress(false, "turn");
   },
@@ -786,6 +786,7 @@ function progress(includeLayout, source) {
   const canonicalStart = state.range ? toCanonical(state.range.start, "start") : null;
   const base = {
     source,
+    hasSearchHit: marks.getSearchHit() !== null,
     chapter: state.chapterId,
     offset: state.offset,
     total: state.canonicalTotal,
