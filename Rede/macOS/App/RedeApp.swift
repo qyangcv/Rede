@@ -14,7 +14,9 @@ struct RedeApp: App {
     private let appUpdater = AppUpdater()
 
     init () {
-        #if DEBUG
+        #if REDE_TESTING
+        TestEnvironment.prepare()
+        #elseif DEBUG
         if CommandLine.arguments.contains(CloudKitSchema.argument) {
             do {
                 try CloudKitSchema.initialize()
@@ -26,8 +28,10 @@ struct RedeApp: App {
         }
         #endif
         Settings.shared.appearance.apply()
+        #if !REDE_TESTING
         SyncMonitor.shared.start()
         AIConfigSync.shared.start()
+        #endif
         NSWindow.allowsAutomaticWindowTabbing = false
         UserDefaults.standard.set(true, forKey: "NSDisabledDictationMenuItem")
         UserDefaults.standard.set(true, forKey: "NSDisabledCharacterPaletteMenuItem")
@@ -35,8 +39,12 @@ struct RedeApp: App {
 
     var body: some Scene {
         Window("书库", id: Self.libraryWindowID) {
+            #if REDE_TESTING
+            TestLibraryView()
+            #else
             LibraryView()
                 .background(WindowFramePersistence(name: Self.libraryFrameName))
+            #endif
         }
         .defaultWindowPlacement { _, context in
             WindowFramePersistence.placement(for: Self.libraryFrameName, in: context) {
@@ -50,7 +58,11 @@ struct RedeApp: App {
             }
         }
         .restorationBehavior(.disabled)
+        #if REDE_TESTING
+        .defaultLaunchBehavior(.presented)
+        #else
         .modelContainer(.library)
+        #endif
         .environment(readers)
         .commands {
             CommandGroup(after: .appInfo) {
@@ -91,8 +103,12 @@ struct RedeApp: App {
         .defaultWindowPlacement { _, context in
             WindowFramePersistence.placement(for: Self.readerFrameName, cascading: true, in: context) {
                 let bounds = context.defaultDisplay.bounds
+                #if REDE_TESTING
+                let size = CGSize(width: 840, height: 680)
+                #else
                 let scale: CGFloat = 3.0 / 4.0
                 let size = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+                #endif
                 let position = CGPoint(
                     x: bounds.midX - size.width / 2,
                     y: bounds.midY - size.height / 2

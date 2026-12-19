@@ -7,16 +7,27 @@ struct RedeApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        #if REDE_TESTING
+        TestEnvironment.prepare()
+        #else
         SyncMonitor.shared.start()
         AIConfigSync.shared.start()
+        #endif
     }
 
     var body: some Scene {
         WindowGroup {
+            #if REDE_TESTING
+            TestLibraryView()
+                .onAppear { Settings.shared.appearance.apply() }
+            #else
             LibraryView()
                 .onAppear { Settings.shared.appearance.apply() }
+            #endif
         }
+        #if !REDE_TESTING
         .modelContainer(.library)
+        #endif
         .environment(session)
         .onChange(of: scenePhase) { _, phase in
             switch phase {

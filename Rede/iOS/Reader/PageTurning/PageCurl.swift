@@ -246,6 +246,10 @@ struct PageDecor: View {
                 }
                 if let page {
                     Text("\(page.page + 1) / \(page.pageCount)")
+                        .accessibilityIdentifier("reader.progress")
+                        #if REDE_TESTING
+                        .accessibilityLabel(TestEnvironment.progress(chapter: chapter?.entry.title, page: page))
+                        #endif
                 }
             }
             .font(.caption)

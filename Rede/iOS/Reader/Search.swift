@@ -82,6 +82,7 @@ struct ReaderSearchSheet: View {
                                     .contentShape(.rect)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("reader.search.result.\(row)")
                             .background(search.selected == row ? Color.accentColor.opacity(0.12) : .clear,
                                         in: RoundedRectangle(cornerRadius: 10))
                             .accessibilityAddTraits(search.selected == row ? .isSelected : [])

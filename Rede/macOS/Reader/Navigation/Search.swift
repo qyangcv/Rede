@@ -106,6 +106,7 @@ struct ReaderSearchView: View {
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("reader.search.result.\(row)")
                             .background(search.selected == row ? Color.accentColor.opacity(0.16) : .clear,
                                         in: RoundedRectangle(cornerRadius: 6))
                         }

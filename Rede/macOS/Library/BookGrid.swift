@@ -15,6 +15,8 @@ struct BookGrid<Menu: View>: View {
                 LazyVGrid(columns: grid.columns, spacing: 28) {
                     ForEach(books) { book in
                         BookCard(book: book, isSelected: selection.contains(book.id))
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("library.book.\(book.name)")
                             .onTapGesture(count: 2) { open(book) }
                             .simultaneousGesture(TapGesture().onEnded { click(book) })
                             .contextMenu { menu(book) }

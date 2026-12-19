@@ -417,8 +417,13 @@ struct ReaderProgressBar: View {
             previewStore?.cancelAll()
         }
         .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("reader.progress")
+        #if REDE_TESTING
+        .accessibilityLabel(TestEnvironment.progress(chapter: position.flatMap { activeChapterTitle($0.offset) }, page: page))
+        #else
         .accessibilityLabel("阅读进度")
         .accessibilityValue(accessibilityValue)
+        #endif
         .accessibilityAdjustableAction { direction in
             guard !index.isEmpty, let current = position?.chapter else { return }
             let step = direction == .increment ? 1 : -1

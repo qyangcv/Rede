@@ -9,6 +9,11 @@ Rede: native e-book reader (EPUB, AZW3, MOBI, TXT; non-EPUB formats convert to E
 - Each platform follows its own conventions; never adapt one platform's container for the other.
 - Place code by who uses it today; move it to Shared/ when the second platform needs it.
 
+## Tests
+- Never write, modify, or run automated tests unless explicitly requested by the user.
+- When requested, follow `$test` in `.agents/skills/test/SKILL.md`.
+- Build verification is independent of automated testing.
+
 ## CloudKit
 Models under `Rede/Shared` sync to CloudKit; the release scripts generate and deploy the schema.
 - Register every new `@Model` in `LibrarySchema.models`.

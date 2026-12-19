@@ -22,7 +22,7 @@ nonisolated enum ChineseConversion: String, Codable, Sendable, Equatable {
 
 nonisolated enum TraditionalBookDetector {
     private static let sampleHanTarget = 2_000
-    private static let cacheFile = URL.cachesDirectory
+    private static let cacheFile = AppPaths.caches
         .appending(path: "Rede/TraditionalBook-v1.json")
 
     static func cachedResult(bookID: String) -> Bool? {

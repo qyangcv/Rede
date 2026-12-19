@@ -5,12 +5,18 @@ import ImageIO
 import UniformTypeIdentifiers
 
 enum AppPaths {
+    #if REDE_TESTING
+    static let root = TestEnvironment.root
+    nonisolated static let caches = TestEnvironment.root.appending(component: "Caches", directoryHint: .isDirectory)
+    #else
+    nonisolated static let caches = URL.cachesDirectory
     #if DEBUG
     static let root = URL.applicationSupportDirectory
         .appending(component: "Rede-Debug", directoryHint: .isDirectory)
     #else
     static let root = URL.applicationSupportDirectory
         .appending(component: "Rede", directoryHint: .isDirectory)
+    #endif
     #endif
     static let library = root.appending(component: ".library", directoryHint: .isDirectory)
     static let store = library.appending(component: "library.store")
@@ -20,7 +26,11 @@ enum AppPaths {
 
 enum CloudSync {
     static let container = "iCloud.dev.qyang.Rede"
+    #if REDE_TESTING
+    static let isActive = false
+    #else
     static let isActive = Settings.shared.iCloudSync
+    #endif
 }
 
 enum LibrarySchema {

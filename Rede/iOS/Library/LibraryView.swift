@@ -351,6 +351,7 @@ struct LibraryView: View {
                                          @ViewBuilder label: @escaping (Bool) -> Label) -> some View {
         DropdownButton(item: LibraryDropdown.book(book.id), alignment: .center, size: size,
                        trigger: .longPress { tap(book) }, label: label)
+            .accessibilityIdentifier("library.book.\(book.name)")
     }
 
     @ViewBuilder

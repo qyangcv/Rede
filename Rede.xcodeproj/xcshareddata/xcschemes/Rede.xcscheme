@@ -24,20 +24,19 @@
       </BuildActionEntries>
    </BuildAction>
    <TestAction
-      buildConfiguration = "Debug"
+      buildConfiguration = "Testing"
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
-      shouldUseLaunchSchemeArgsEnv = "YES"
-      shouldAutocreateTestPlan = "YES">
+      shouldUseLaunchSchemeArgsEnv = "YES">
       <Testables>
          <TestableReference
             skipped = "NO"
-            parallelizable = "YES">
+            parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "2F62D37A3056A5CB00626E1E"
-               BuildableName = "RedeTests.xctest"
-               BlueprintName = "RedeTests"
+               BuildableName = "RedeMacUITests.xctest"
+               BlueprintName = "RedeMacUITests"
                ReferencedContainer = "container:Rede.xcodeproj">
             </BuildableReference>
          </TestableReference>

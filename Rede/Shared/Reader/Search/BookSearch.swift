@@ -209,7 +209,7 @@ nonisolated struct BookSearch {
 
     @MainActor
     static func prewarm(id: String, data: @autoclosure () -> Data?, spine: [EpubManifestItem],
-                        tocAnchors: [[String]], cacheRoot: URL = .cachesDirectory) {
+                        tocAnchors: [[String]], cacheRoot: URL = AppPaths.caches) {
         let cache = cacheURL(id: id, root: cacheRoot)
         guard pending[cache] == nil, !FileManager.default.fileExists(atPath: cache.path),
               let data = data() else { return }
@@ -218,7 +218,7 @@ nonisolated struct BookSearch {
 
     @MainActor
     static func prepare(id: String, data: Data, spine: [EpubManifestItem],
-                        tocAnchors: [[String]], cacheRoot: URL = .cachesDirectory) async throws -> BookSearch {
+                        tocAnchors: [[String]], cacheRoot: URL = AppPaths.caches) async throws -> BookSearch {
         try Task.checkCancellation()
         let cache = cacheURL(id: id, root: cacheRoot)
         let task = pending[cache] ?? start(cache: cache, data: data, spine: spine,
@@ -240,7 +240,7 @@ nonisolated struct BookSearch {
     }
 
     @MainActor
-    static func removeCache(id: String, cacheRoot: URL = .cachesDirectory) {
+    static func removeCache(id: String, cacheRoot: URL = AppPaths.caches) {
         guard !id.isEmpty else { return }
         let cache = cacheURL(id: id, root: cacheRoot)
         pending.removeValue(forKey: cache)?.cancel()

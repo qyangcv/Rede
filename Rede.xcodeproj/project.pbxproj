@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		2FB0A00130F00000000A0003 /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 2FB0A00130F00000000A0002 /* SnapshotTesting */; };
 		2F62D3763055C33000626E1E /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = 2F62D3753055C33000626E1E /* ZIPFoundation */; };
 		2F9F3D42306C389300DE863C /* Kanna in Frameworks */ = {isa = PBXBuildFile; productRef = 2F9F3D41306C389300DE863C /* Kanna */; };
 		2F9F3D45306C38AF00DE863C /* Kanna in Frameworks */ = {isa = PBXBuildFile; productRef = 2F9F3D44306C38AF00DE863C /* Kanna */; };
@@ -22,6 +23,9 @@
 		2FB0A00130D00000000A0003 /* Textual in Frameworks */ = {isa = PBXBuildFile; productRef = 2FB0A00130D00000000A0002 /* Textual */; };
 		2FB0A00130D00000000A0005 /* Textual in Frameworks */ = {isa = PBXBuildFile; productRef = 2FB0A00130D00000000A0004 /* Textual */; };
 		2FF960A430663CA600AFB10E /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 2FF960A330663CA600AFB10E /* Sparkle */; };
+		2FB0A00130F00000000A0005 /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 2FB0A00130F00000000A0004 /* SnapshotTesting */; };
+		2FB0A00130F00000000A000D /* Snapshots in Resources */ = {isa = PBXBuildFile; fileRef = 2FB0A00130F00000000A000A /* Snapshots */; };
+		2FB0A00130F00000000A000E /* Snapshots in Resources */ = {isa = PBXBuildFile; fileRef = 2FB0A00130F00000000A000A /* Snapshots */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -32,12 +36,21 @@
 			remoteGlobalIDString = 2F442E7430525751000DD248;
 			remoteInfo = Rede;
 		};
+		2FB0A00130F00000000A0016 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2F442E6D30525751000DD248 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2FB0A00130700000000A0010;
+			remoteInfo = "Rede iOS";
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		2F442E7530525751000DD248 /* Rede.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Rede.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		2F62D37B3056A5CB00626E1E /* RedeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RedeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		2F62D37B3056A5CB00626E1E /* RedeMacUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RedeMacUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		2FB0A00130700000000A0011 /* Rede.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Rede.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2FB0A00130F00000000A0011 /* RedeIOSUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RedeIOSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		2FB0A00130F00000000A000A /* Snapshots */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Snapshots; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -52,6 +65,20 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
+			);
+			target = 2FB0A00130700000000A0010 /* Rede iOS */;
+		};
+		2FB0A00130F00000000A000B /* Exceptions for "Shared" folder in "Rede" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Fixtures,
+			);
+			target = 2F442E7430525751000DD248 /* Rede */;
+		};
+		2FB0A00130F00000000A000C /* Exceptions for "Shared" folder in "Rede iOS" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Fixtures,
 			);
 			target = 2FB0A00130700000000A0010 /* Rede iOS */;
 		};
@@ -84,6 +111,28 @@
 			path = Assets;
 			sourceTree = "<group>";
 		};
+		2FB0A00130F00000000A0007 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				2FB0A00130F00000000A000B /* Exceptions for "Shared" folder in "Rede" target */,
+				2FB0A00130F00000000A000C /* Exceptions for "Shared" folder in "Rede iOS" target */,
+			);
+			explicitFolders = (
+				Fixtures,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		2FB0A00130F00000000A0008 /* macOS */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = macOS;
+			sourceTree = "<group>";
+		};
+		2FB0A00130F00000000A0009 /* iOS */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = iOS;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -106,6 +155,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2FB0A00130F00000000A0003 /* SnapshotTesting in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -123,6 +173,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		2FB0A00130F00000000A0013 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2FB0A00130F00000000A0005 /* SnapshotTesting in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -130,6 +188,7 @@
 			isa = PBXGroup;
 			children = (
 				2FB0A00130700000000A0001 /* Rede */,
+				2FB0A00130F00000000A0006 /* Tests */,
 				2F9F3D43306C38AF00DE863C /* Frameworks */,
 				2F442E7630525751000DD248 /* Products */,
 			);
@@ -139,8 +198,9 @@
 			isa = PBXGroup;
 			children = (
 				2F442E7530525751000DD248 /* Rede.app */,
-				2F62D37B3056A5CB00626E1E /* RedeTests.xctest */,
+				2F62D37B3056A5CB00626E1E /* RedeMacUITests.xctest */,
 				2FB0A00130700000000A0011 /* Rede.app */,
+				2FB0A00130F00000000A0011 /* RedeIOSUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -161,6 +221,17 @@
 				2FB0A00130700000000A0005 /* Assets */,
 			);
 			path = Rede;
+			sourceTree = "<group>";
+		};
+		2FB0A00130F00000000A0006 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				2FB0A00130F00000000A0007 /* Shared */,
+				2FB0A00130F00000000A0008 /* macOS */,
+				2FB0A00130F00000000A0009 /* iOS */,
+				2FB0A00130F00000000A000A /* Snapshots */,
+			);
+			path = Tests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -199,9 +270,9 @@
 			productReference = 2F442E7530525751000DD248 /* Rede.app */;
 			productType = "com.apple.product-type.application";
 		};
-		2F62D37A3056A5CB00626E1E /* RedeTests */ = {
+		2F62D37A3056A5CB00626E1E /* RedeMacUITests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 2F62D3813056A5CB00626E1E /* Build configuration list for PBXNativeTarget "RedeTests" */;
+			buildConfigurationList = 2F62D3813056A5CB00626E1E /* Build configuration list for PBXNativeTarget "RedeMacUITests" */;
 			buildPhases = (
 				2F62D3773056A5CB00626E1E /* Sources */,
 				2F62D3783056A5CB00626E1E /* Frameworks */,
@@ -212,12 +283,17 @@
 			dependencies = (
 				2F62D3803056A5CB00626E1E /* PBXTargetDependency */,
 			);
-			name = RedeTests;
-			packageProductDependencies = (
+			fileSystemSynchronizedGroups = (
+				2FB0A00130F00000000A0007 /* Shared */,
+				2FB0A00130F00000000A0008 /* macOS */,
 			);
-			productName = RedeTests;
-			productReference = 2F62D37B3056A5CB00626E1E /* RedeTests.xctest */;
-			productType = "com.apple.product-type.bundle.unit-test";
+			name = RedeMacUITests;
+			packageProductDependencies = (
+				2FB0A00130F00000000A0002 /* SnapshotTesting */,
+			);
+			productName = RedeMacUITests;
+			productReference = 2F62D37B3056A5CB00626E1E /* RedeMacUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 		2FB0A00130700000000A0010 /* Rede iOS */ = {
 			isa = PBXNativeTarget;
@@ -251,6 +327,31 @@
 			productReference = 2FB0A00130700000000A0011 /* Rede.app */;
 			productType = "com.apple.product-type.application";
 		};
+		2FB0A00130F00000000A0010 /* RedeIOSUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2FB0A00130F00000000A0015 /* Build configuration list for PBXNativeTarget "RedeIOSUITests" */;
+			buildPhases = (
+				2FB0A00130F00000000A0012 /* Sources */,
+				2FB0A00130F00000000A0013 /* Frameworks */,
+				2FB0A00130F00000000A0014 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				2FB0A00130F00000000A0017 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				2FB0A00130F00000000A0007 /* Shared */,
+				2FB0A00130F00000000A0009 /* iOS */,
+			);
+			name = RedeIOSUITests;
+			packageProductDependencies = (
+				2FB0A00130F00000000A0004 /* SnapshotTesting */,
+			);
+			productName = RedeIOSUITests;
+			productReference = 2FB0A00130F00000000A0011 /* RedeIOSUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -261,6 +362,10 @@
 				LastSwiftUpdateCheck = 2660;
 				LastUpgradeCheck = 2700;
 				TargetAttributes = {
+					2FB0A00130F00000000A0010 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = 2FB0A00130700000000A0010;
+					};
 					2F442E7430525751000DD248 = {
 						CreatedOnToolsVersion = 26.6;
 					};
@@ -292,6 +397,7 @@
 				2FB0A00130A00000000A0001 /* XCLocalSwiftPackageReference "Packages/OpenCC" */,
 				2FB0A00130C00000000A0001 /* XCRemoteSwiftPackageReference "swift-async-algorithms" */,
 				2FB0A00130D00000000A0001 /* XCRemoteSwiftPackageReference "textual" */,
+				2FB0A00130F00000000A0001 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 2F442E7630525751000DD248 /* Products */;
@@ -299,8 +405,9 @@
 			projectRoot = "";
 			targets = (
 				2F442E7430525751000DD248 /* Rede */,
-				2F62D37A3056A5CB00626E1E /* RedeTests */,
+				2F62D37A3056A5CB00626E1E /* RedeMacUITests */,
 				2FB0A00130700000000A0010 /* Rede iOS */,
+				2FB0A00130F00000000A0010 /* RedeIOSUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -317,6 +424,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2FB0A00130F00000000A000D /* Snapshots in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -324,6 +432,14 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2FB0A00130F00000000A0014 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2FB0A00130F00000000A000E /* Snapshots in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -390,6 +506,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		2FB0A00130F00000000A0012 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -397,6 +520,11 @@
 			isa = PBXTargetDependency;
 			target = 2F442E7430525751000DD248 /* Rede */;
 			targetProxy = 2F62D37F3056A5CB00626E1E /* PBXContainerItemProxy */;
+		};
+		2FB0A00130F00000000A0017 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2FB0A00130700000000A0010 /* Rede iOS */;
+			targetProxy = 2FB0A00130F00000000A0016 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -562,6 +690,7 @@
 				ENABLE_INCOMING_NETWORK_CONNECTIONS = NO;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
+				EXCLUDED_SOURCE_FILE_NAMES = Fixtures;
 				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = NO;
 				ENABLE_RESOURCE_ACCESS_BLUETOOTH = NO;
 				ENABLE_RESOURCE_ACCESS_CALENDARS = NO;
@@ -600,6 +729,7 @@
 				ENABLE_INCOMING_NETWORK_CONNECTIONS = NO;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
+				EXCLUDED_SOURCE_FILE_NAMES = Fixtures;
 				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = NO;
 				ENABLE_RESOURCE_ACCESS_BLUETOOTH = NO;
 				ENABLE_RESOURCE_ACCESS_CALENDARS = NO;
@@ -626,30 +756,30 @@
 		2F62D3823056A5CB00626E1E /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
 				DEAD_CODE_STRIPPING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.qyang.RedeTests;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.qyang.RedeMacUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
 				SWIFT_EMIT_LOC_STRINGS = NO;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Rede.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Rede";
+				TESTING_FRAMEWORK_MODULE_ALIAS_FLAGS = "";
+				TEST_TARGET_NAME = Rede;
 			};
 			name = Debug;
 		};
 		2F62D3833056A5CB00626E1E /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
 				DEAD_CODE_STRIPPING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.qyang.RedeTests;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.qyang.RedeMacUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
 				SWIFT_EMIT_LOC_STRINGS = NO;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Rede.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Rede";
+				TESTING_FRAMEWORK_MODULE_ALIAS_FLAGS = "";
+				TEST_TARGET_NAME = Rede;
 			};
 			name = Release;
 		};
@@ -661,6 +791,7 @@
 				CODE_SIGN_ENTITLEMENTS = "Rede/iOS/Rede iOS.entitlements";
 				REDE_MATH_FONTS_DIR = "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/swiftui-math_SwiftUIMath.bundle/mathFonts.bundle";
 				ENABLE_PREVIEWS = YES;
+				EXCLUDED_SOURCE_FILE_NAMES = Fixtures;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Rede/iOS/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Rede Debug";
@@ -690,6 +821,7 @@
 				CODE_SIGN_ENTITLEMENTS = "Rede/iOS/Rede iOS.entitlements";
 				REDE_MATH_FONTS_DIR = "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/swiftui-math_SwiftUIMath.bundle/mathFonts.bundle";
 				ENABLE_PREVIEWS = YES;
+				EXCLUDED_SOURCE_FILE_NAMES = Fixtures;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Rede/iOS/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Rede;
@@ -711,6 +843,210 @@
 			};
 			name = Release;
 		};
+		2FB0A00130F00000000A0020 /* Testing */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				"CODE_SIGN_STYLE[sdk=macosx*]" = Manual;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG REDE_TESTING $(inherited)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Testing;
+		};
+		2FB0A00130F00000000A0021 /* Testing */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				REDE_MATH_FONTS_DIR = "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/swiftui-math_SwiftUIMath.bundle/Contents/Resources/mathFonts.bundle";
+				COMBINE_HIDPI_IMAGES = YES;
+				DEAD_CODE_STRIPPING = YES;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_INCOMING_NETWORK_CONNECTIONS = NO;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = NO;
+				ENABLE_RESOURCE_ACCESS_BLUETOOTH = NO;
+				ENABLE_RESOURCE_ACCESS_CALENDARS = NO;
+				ENABLE_RESOURCE_ACCESS_CAMERA = NO;
+				ENABLE_RESOURCE_ACCESS_CONTACTS = NO;
+				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
+				ENABLE_RESOURCE_ACCESS_PRINTING = NO;
+				ENABLE_RESOURCE_ACCESS_USB = NO;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Rede Testing";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.qyang.Rede.testing;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Testing;
+		};
+		2FB0A00130F00000000A0022 /* Testing */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				REDE_MATH_FONTS_DIR = "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/swiftui-math_SwiftUIMath.bundle/mathFonts.bundle";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Rede Testing";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.qyang.Rede.testing;
+				PRODUCT_MODULE_NAME = Rede;
+				PRODUCT_NAME = Rede;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Testing;
+		};
+		2FB0A00130F00000000A0023 /* Testing */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEAD_CODE_STRIPPING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.qyang.RedeMacUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TESTING_FRAMEWORK_MODULE_ALIAS_FLAGS = "";
+				TEST_TARGET_NAME = Rede;
+			};
+			name = Testing;
+		};
+		2FB0A00130F00000000A0024 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEAD_CODE_STRIPPING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.qyang.RedeIOSUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+				TESTING_FRAMEWORK_MODULE_ALIAS_FLAGS = "";
+				TEST_TARGET_NAME = "Rede iOS";
+			};
+			name = Debug;
+		};
+		2FB0A00130F00000000A0025 /* Testing */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEAD_CODE_STRIPPING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.qyang.RedeIOSUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+				TESTING_FRAMEWORK_MODULE_ALIAS_FLAGS = "";
+				TEST_TARGET_NAME = "Rede iOS";
+			};
+			name = Testing;
+		};
+		2FB0A00130F00000000A0026 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEAD_CODE_STRIPPING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.qyang.RedeIOSUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+				TESTING_FRAMEWORK_MODULE_ALIAS_FLAGS = "";
+				TEST_TARGET_NAME = "Rede iOS";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -718,6 +1054,7 @@
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				2F442E7E30525752000DD248 /* Debug */,
+				2FB0A00130F00000000A0020 /* Testing */,
 				2F442E7F30525752000DD248 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
@@ -727,15 +1064,17 @@
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				2F442E8130525752000DD248 /* Debug */,
+				2FB0A00130F00000000A0021 /* Testing */,
 				2F442E8230525752000DD248 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		2F62D3813056A5CB00626E1E /* Build configuration list for PBXNativeTarget "RedeTests" */ = {
+		2F62D3813056A5CB00626E1E /* Build configuration list for PBXNativeTarget "RedeMacUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				2F62D3823056A5CB00626E1E /* Debug */,
+				2FB0A00130F00000000A0023 /* Testing */,
 				2F62D3833056A5CB00626E1E /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
@@ -745,7 +1084,18 @@
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				2FB0A00130700000000A0018 /* Debug */,
+				2FB0A00130F00000000A0022 /* Testing */,
 				2FB0A00130700000000A0019 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		2FB0A00130F00000000A0015 /* Build configuration list for PBXNativeTarget "RedeIOSUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2FB0A00130F00000000A0024 /* Debug */,
+				2FB0A00130F00000000A0025 /* Testing */,
+				2FB0A00130F00000000A0026 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -806,6 +1156,14 @@
 			requirement = {
 				kind = upToNextMajorVersion;
 				minimumVersion = 0.5.0;
+			};
+		};
+		2FB0A00130F00000000A0001 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/pointfreeco/swift-snapshot-testing";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.19.7;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -885,6 +1243,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 2FF960A230663CA600AFB10E /* XCRemoteSwiftPackageReference "Sparkle" */;
 			productName = Sparkle;
+		};
+		2FB0A00130F00000000A0002 /* SnapshotTesting */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 2FB0A00130F00000000A0001 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */;
+			productName = SnapshotTesting;
+		};
+		2FB0A00130F00000000A0004 /* SnapshotTesting */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 2FB0A00130F00000000A0001 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */;
+			productName = SnapshotTesting;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
