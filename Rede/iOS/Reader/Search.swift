@@ -138,7 +138,7 @@ struct SearchNavigationBar: View {
             .accessibilityHint("查看搜索结果")
             ForEach([-1, 1], id: \.self) { step in
                 Button { onMove(step) } label: {
-                    Label(step < 0 ? "上一处" : "下一处", systemImage: step < 0 ? "arrow.up" : "arrow.down")
+                    Label(step < 0 ? "上一处" : "下一处", systemImage: step < 0 ? "chevron.left" : "chevron.right")
                         .labelStyle(.iconOnly)
                         .frame(width: 44, height: 44)
                         .contentShape(.rect)

@@ -55,6 +55,8 @@ private struct ReaderWindowContent: View {
     @State private var aiPanelWidth: CGFloat
     @State private var containerWidth: CGFloat = 0
     @State private var search = ReaderSearch()
+    @State private var activeSearchRow: Int?
+    @State private var searchBarOffset: CGSize = .zero
     @State private var ai = AISession()
     @State private var annotationKind = Annotation.Kind.bookmark
 
@@ -127,8 +129,13 @@ private struct ReaderWindowContent: View {
                 if !shown { reader.focus() }
             }
             #endif
+            .onChange(of: drawer) { previous, _ in
+                if previous == .search, let activeSearchRow, search.selected != activeSearchRow {
+                    search.select(activeSearchRow)
+                }
+            }
             .onChange(of: session.chineseConversion) { _, conversion in
-                reader.clearSearchHit()
+                closeSearch()
                 search.setConversion(conversion, reader: reader)
             }
             .onChange(of: settings.aiEnabled) { _, enabled in
@@ -247,6 +254,21 @@ private struct ReaderWindowContent: View {
                         .ignoresSafeArea(edges: .top)
                 }
             }
+            .overlay {
+                if drawer == nil, let row = activeSearchRow {
+                    GeometryReader { proxy in
+                        SearchNavigationBar(query: search.query, chapter: search.titles[search.hits[row].chapter],
+                                            selected: row, count: search.hits.count, onOpen: showSearch,
+                                            onMove: moveSearch, onClose: closeSearch,
+                                            background: settings.readerStyle.background, bounds: proxy.size,
+                                            offset: $searchBarOffset)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    }
+                    .padding(12)
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.16), value: drawer == nil && activeSearchRow != nil)
             .onExitCommand(perform: exitCommandAction)
             .overlay {
                 navigationDrawer
@@ -509,10 +531,8 @@ private struct ReaderWindowContent: View {
             toggleTOC: { toggleDrawer(.toc) },
             toggleAI: toggleAI,
             showSearch: showSearch,
-            hasSearchHits: !search.hits.isEmpty,
-            stepSearch: { step in
-                if let row = search.adjacent(step) { chooseHit(row) }
-            },
+            hasSearchHits: !search.hits.isEmpty && (activeSearchRow == nil || search.hits.count > 1),
+            stepSearch: moveSearch,
             toggleBookmark: toggleBookmark,
             showAnnotations: showAnnotations,
             showStyle: { drawer = .style }
@@ -533,12 +553,14 @@ private struct ReaderWindowContent: View {
     }
 
     private var exitCommandAction: (() -> Void)? {
+        if drawer != nil { return closeDrawer }
         if editingNote != nil {
             return commitEditingNote
         }
         if session.publicationNote != nil {
             return { session.publicationNote = nil }
         }
+        if activeSearchRow != nil { return closeSearch }
         return nil
     }
 
@@ -655,6 +677,7 @@ private struct ReaderWindowContent: View {
 
     private func showSearch() {
         guard let book = session.book else { return }
+        if let activeSearchRow { search.select(activeSearchRow) }
         drawer = .search
         search.focusRequest += 1
         search.prepare(book: book, reader: reader, conversion: session.chineseConversion)
@@ -708,8 +731,23 @@ private struct ReaderWindowContent: View {
         reader.focus()
     }
 
+    private func updateSearch(_ query: String) {
+        search.update(query, reader: reader)
+        if search.selected == nil { activeSearchRow = nil }
+    }
+
+    private func closeSearch() {
+        activeSearchRow = nil
+        reader.clearSearchHit()
+    }
+
+    private func moveSearch(_ step: Int) {
+        if let row = search.adjacent(step) { chooseHit(row) }
+    }
+
     private func chooseHit(_ row: Int) {
         guard let (chapter, range) = search.chooseHit(row) else { return }
+        activeSearchRow = row
         drawer = nil
         session.jump(toSearchHit: chapter, start: range.lowerBound, end: range.upperBound)
     }
@@ -719,6 +757,11 @@ private struct ReaderWindowContent: View {
             return "\(action)至「\(session.displayText(title))」（\(shortcut)）"
         }
         return "\(action)（\(shortcut)）"
+    }
+
+    private var navigationBackground: Color {
+        settings.readerStyle.background.swatch(for: colorScheme)
+            .mix(with: TextColor.swatch(for: colorScheme), by: colorScheme == .dark ? 0.06 : 0.03)
     }
 
     private var navigationDrawer: some View {
@@ -741,7 +784,7 @@ private struct ReaderWindowContent: View {
                             session.jump(to: entry)
                         }
                     case .search:
-                        ReaderSearchView(search: search, reader: reader, onChoose: chooseHit, onClose: closeDrawer)
+                        ReaderSearchView(search: search, onQueryChange: updateSearch, onChoose: chooseHit, onClose: closeDrawer)
                             .transaction { $0.animation = nil }
                     case .annotations:
                         AnnotationPanel(toc: session.toc, bookmarks: session.bookmarks, highlights: session.highlights,
@@ -764,9 +807,7 @@ private struct ReaderWindowContent: View {
                 .frame(width: width)
                 .frame(maxHeight: .infinity)
                 .background {
-                    settings.readerStyle.background.swatch(for: colorScheme)
-                        .mix(with: TextColor.swatch(for: colorScheme), by: colorScheme == .dark ? 0.06 : 0.03)
-                        .ignoresSafeArea(edges: .top)
+                    navigationBackground.ignoresSafeArea(edges: .top)
                 }
                 .geometryGroup()
                 .frame(maxWidth: .infinity, alignment: isTrailing ? .trailing : .leading)

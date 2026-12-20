@@ -9,14 +9,14 @@ private extension ReaderSearch {
 struct ReaderSearchView: View {
     @Environment(\.pixelLength) private var pixelLength
     @Bindable var search: ReaderSearch
-    let reader: Reader
+    let onQueryChange: (String) -> Void
     let onChoose: (Int) -> Void
     let onClose: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             BookSearchField(query: search.query, focusRequest: search.focusRequest,
-                            onChange: { search.update($0, reader: reader) },
+                            onChange: onQueryChange,
                             onSubmit: {
                                 if !search.hits.isEmpty {
                                     onChoose(search.selected ?? search.page * search.pageSize)
@@ -25,7 +25,9 @@ struct ReaderSearchView: View {
                                 if let row = search.adjacent(step) { search.select(row) }
                             })
                 .frame(height: 26)
-                .padding(10)
+                .padding(.horizontal, 10)
+                .padding(.top, 6)
+                .padding(.bottom, 10)
             Divider()
             searchContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -122,6 +124,124 @@ struct ReaderSearchView: View {
 
     private func changePage(_ step: Int) {
         search.select((search.page + step) * search.pageSize)
+    }
+}
+
+struct SearchNavigationBar: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let query: String
+    let chapter: String
+    let selected: Int
+    let count: Int
+    let onOpen: () -> Void
+    let onMove: (Int) -> Void
+    let onClose: () -> Void
+
+    let background: BackgroundColor
+    let bounds: CGSize
+    @Binding var offset: CGSize
+    @State private var size: CGSize = .zero
+    @GestureState private var drag: CGSize = .zero
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Button(action: onOpen) {
+                Label("查看搜索结果", systemImage: "magnifyingglass")
+            }
+            .help("查看搜索结果（⌘F）")
+            HStack(spacing: 2) {
+                Text(query)
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                    .frame(maxWidth: 160, alignment: .leading)
+                    .help("\(chapter)\n拖动以移动搜索导航条")
+                Text("\(selected + 1) / \(count)")
+                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                    .padding(.leading, 5)
+                    .help("拖动以移动搜索导航条")
+                Rectangle()
+                    .fill(.foreground.opacity(0.32))
+                    .frame(width: 1, height: 14)
+                    .padding(.horizontal, 4)
+            }
+            .frame(height: 36)
+            .contentShape(.rect)
+            .pointerStyle(drag == .zero ? .grabIdle : .grabActive)
+            .gesture(
+                DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                    .updating($drag) { value, state, _ in state = value.translation }
+                    .onEnded { offset = position(for: $0.translation) }
+            )
+            ForEach([-1, 1], id: \.self) { step in
+                Button { onMove(step) } label: {
+                    Label(step < 0 ? "上一处" : "下一处", systemImage: step < 0 ? "chevron.left" : "chevron.right")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .disabled(count < 2)
+                .help(step < 0 ? "上一处（⇧⌘G）" : "下一处（⌘G）")
+            }
+            Button(action: onClose) {
+                Label("退出搜索", systemImage: "xmark")
+                    .font(.system(size: 11, weight: .medium))
+            }
+            .help("退出搜索（Esc）")
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(SearchNavigationButtonStyle())
+        .font(.system(size: 13, weight: .medium))
+        .padding(.horizontal, 6)
+        .frame(height: 36)
+        .fixedSize()
+        .foregroundStyle(TextColor.swatch(for: colorScheme))
+        .background(background.floatingCardSwatch(for: colorScheme), in: .capsule)
+        .overlay {
+            Capsule()
+                .strokeBorder(TextColor.swatch(for: colorScheme).opacity(0.24), lineWidth: 0.5)
+                .allowsHitTesting(false)
+        }
+        .shadow(color: .black.opacity(colorScheme == .dark ? 0.36 : 0.14), radius: 6, y: 2)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        .offset(position(for: drag))
+    }
+
+    private func position(for translation: CGSize) -> CGSize {
+        let width = max(0, bounds.width - size.width)
+        let height = max(0, bounds.height - size.height)
+        return CGSize(
+            width: min(0, max(-width, max(-width, offset.width) + translation.width)),
+            height: max(0, min(height, min(height, offset.height) + translation.height))
+        )
+    }
+}
+
+private struct SearchNavigationButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Feedback(configuration: configuration)
+    }
+
+    private struct Feedback: View {
+        @Environment(\.isEnabled) private var enabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @State private var hovering = false
+        let configuration: ButtonStyleConfiguration
+
+        var body: some View {
+            let pressed = enabled && configuration.isPressed
+            configuration.label
+                .scaleEffect(pressed && !reduceMotion ? 0.9 : 1)
+                .opacity(enabled ? 1 : 0.32)
+                .frame(width: 24, height: 26)
+                .background {
+                    Circle().fill(.foreground.opacity(pressed ? 0.18 : enabled && hovering ? 0.09 : 0))
+                }
+                .contentShape(.rect)
+                .pointerStyle(.default)
+                .onHover { hovering = $0 }
+                .animation(.easeOut(duration: 0.1), value: hovering)
+                .animation(.easeOut(duration: 0.07), value: pressed)
+        }
     }
 }
 

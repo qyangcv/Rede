@@ -76,8 +76,10 @@ struct ReaderMenuCommands: View {
             .keyboardShortcut(context == nil ? nil : KeyboardShortcut("f"))
             .disabled(context == nil)
         Button("搜索下一处") { context?.stepSearch(1) }
+            .keyboardShortcut(context == nil ? nil : KeyboardShortcut("g"))
             .disabled(context?.hasSearchHits != true)
         Button("搜索上一处") { context?.stepSearch(-1) }
+            .keyboardShortcut(context == nil ? nil : KeyboardShortcut("g", modifiers: [.command, .shift]))
             .disabled(context?.hasSearchHits != true)
 
         Divider()
