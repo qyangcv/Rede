@@ -3,18 +3,23 @@
     <channel>
         <title>Rede</title>
         <item>
-            <title>2.8.5-beta.1</title>
-            <pubDate>Sat, 19 Dec 2026 21:19:15 +0800</pubDate>
+            <title>2.8.5-beta.2</title>
+            <pubDate>Sun, 20 Dec 2026 13:26:24 +0800</pubDate>
             <sparkle:channel>beta</sparkle:channel>
-            <sparkle:version>202612192116</sparkle:version>
-            <sparkle:shortVersionString>2.8.5-beta.1</sparkle:shortVersionString>
+            <sparkle:version>202612201323</sparkle:version>
+            <sparkle:shortVersionString>2.8.5-beta.2</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <description>&lt;h3&gt;新增功能&lt;/h3&gt;
 &lt;ul&gt;
-&lt;li&gt;支持 AI 使用服务端提供的联网搜索工具&lt;/li&gt;
+&lt;li&gt;设置中新增「清理」面板，支持查看和管理 Rede 的存储占用&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;问题修复&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;将「新建分类」图标改为与 ios 一致的圆圈加号&lt;/li&gt;
+&lt;li&gt;移除高亮列表右键菜单中残留的「更改颜色」选项&lt;/li&gt;
 &lt;/ul&gt;
 </description>
-            <enclosure url="https://github.com/qyangcv/Rede/releases/download/v2.8.5-beta.1/Rede-2.8.5-beta.1.dmg" length="14295805" type="application/octet-stream" sparkle:edSignature="9gBshj5DhvfkONXhi/cb1E3tWn/8zzBBQiYYc9VbPMAQiWXGtI7+tuoqgwOwgSBjkZxT0NcVf60Rc32yIZ06Aw==" />
+            <enclosure url="https://github.com/qyangcv/Rede/releases/download/v2.8.5-beta.2/Rede-2.8.5-beta.2.dmg" length="14549262" type="application/octet-stream" sparkle:edSignature="QWY8jA2S6ly3+Z1dzB/iztZtQdBGD5vfibFpN1Uqx7CwKoOCW7/3Js2y2fh9/U2XfI9IhKvo9zhNDl8pRSdCCg==" />
         </item>
         <item>
             <title>2.8.4</title>
