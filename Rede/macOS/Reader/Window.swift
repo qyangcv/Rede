@@ -764,10 +764,9 @@ private struct ReaderWindowContent: View {
                 .frame(width: width)
                 .frame(maxHeight: .infinity)
                 .background {
-                    Rectangle()
-                        .fill(.regularMaterial)
+                    settings.readerStyle.background.swatch(for: colorScheme)
+                        .mix(with: TextColor.swatch(for: colorScheme), by: colorScheme == .dark ? 0.06 : 0.03)
                         .ignoresSafeArea(edges: .top)
-                        .shadow(color: .black.opacity(0.18), radius: 18, x: isTrailing ? -6 : 6)
                 }
                 .geometryGroup()
                 .frame(maxWidth: .infinity, alignment: isTrailing ? .trailing : .leading)
