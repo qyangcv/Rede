@@ -22,7 +22,7 @@ struct BookCard: View {
                 .help(book.name)
 
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(book.author)
+                Text(book.displayAuthor)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let text = book.progressText {

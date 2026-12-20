@@ -202,9 +202,14 @@ nonisolated struct BookSearch {
     @MainActor private static var pending: [URL: Task<BookSearch, Error>] = [:]
     private static let cacheLock = NSLock()
 
-    private static func cacheURL(id: String, root: URL) -> URL {
+    static let expiredDirectory = AppPaths.caches.appending(path: "Rede/BookSearch-v1", directoryHint: .isDirectory)
+
+    static func cacheDirectory(root: URL = AppPaths.caches) -> URL {
         root.appending(path: "Rede/BookSearch-v2", directoryHint: .isDirectory)
-            .appendingPathComponent(id)
+    }
+
+    private static func cacheURL(id: String, root: URL) -> URL {
+        cacheDirectory(root: root).appendingPathComponent(id)
     }
 
     @MainActor
@@ -241,12 +246,38 @@ nonisolated struct BookSearch {
 
     @MainActor
     static func removeCache(id: String, cacheRoot: URL = AppPaths.caches) {
-        guard !id.isEmpty else { return }
+        try? clearCache(id: id, cacheRoot: cacheRoot)
+    }
+
+    @MainActor
+    static func clearCache(id: String, cacheRoot: URL = AppPaths.caches) throws {
+        guard !id.isEmpty, id != ".", id != "..", !id.contains("/") else { throw CocoaError(.fileReadInvalidFileName) }
         let cache = cacheURL(id: id, root: cacheRoot)
         pending.removeValue(forKey: cache)?.cancel()
-        cacheLock.withLock {
-            try? FileManager.default.removeItem(at: cache)
+        try cacheLock.withLock {
+            try removeIfPresent(cache)
         }
+    }
+
+    @MainActor
+    static func clearAllCaches() throws {
+        let directory = cacheDirectory()
+        for url in pending.keys where url.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL {
+            pending.removeValue(forKey: url)?.cancel()
+        }
+        try cacheLock.withLock {
+            try removeIfPresent(directory)
+        }
+    }
+
+    static func clearExpiredCache() throws {
+        try removeIfPresent(expiredDirectory)
+    }
+
+    private static func removeIfPresent(_ url: URL) throws {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch CocoaError.fileNoSuchFile {}
     }
 
     @concurrent

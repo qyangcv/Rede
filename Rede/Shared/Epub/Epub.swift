@@ -11,6 +11,15 @@ nonisolated struct EpubModel {
 }
 
 nonisolated struct EpubMetadata {
+    static func decodedAuthor(_ value: String) -> String {
+        guard value.contains("&") else { return value }
+        return value.replacing(/&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);/) { match in
+            let token = String(match.0)
+            let document = try? HTML(html: "<span>\(token)</span>", encoding: .utf8)
+            return document?.at_xpath("//span")?.text ?? token
+        }
+    }
+
     let version: String?
     let title: String
     let author: String
@@ -78,7 +87,7 @@ nonisolated private func parseMetadata(_ opfXML: Searchable) -> EpubMetadata {
     return EpubMetadata(
         version: version,
         title: values("title").first ?? "",
-        author: values("creator").joined(separator: "、"),
+        author: values("creator").map(EpubMetadata.decodedAuthor).joined(separator: "、"),
         language: values("language").first ?? "",
         publisher: values("publisher").first,
         date: values("date").first.map { String($0.prefix(10)) },

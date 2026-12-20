@@ -1,6 +1,7 @@
 import Foundation
 import Kanna
 import OpenCC
+import Synchronization
 
 nonisolated enum ChineseConversion: String, Codable, Sendable, Equatable {
     case toSimplified
@@ -22,20 +23,23 @@ nonisolated enum ChineseConversion: String, Codable, Sendable, Equatable {
 
 nonisolated enum TraditionalBookDetector {
     private static let sampleHanTarget = 2_000
+    private static let cacheLock = Mutex(())
     private static let cacheFile = AppPaths.caches
         .appending(path: "Rede/TraditionalBook-v1.json")
 
     static func cachedResult(bookID: String) -> Bool? {
-        loadCache()[bookID]
+        cacheLock.withLock { _ in loadCache()[bookID] }
     }
 
     @concurrent
     static func detect(bookID: String, epubData: Data) async -> Bool {
-        if let cached = loadCache()[bookID] {
+        if let cached = cachedResult(bookID: bookID) {
             return cached
         }
         let result = detectSync(epubData: epubData)
-        saveCache(bookID: bookID, isTraditional: result)
+        cacheLock.withLock { _ in
+            saveCache(bookID: bookID, isTraditional: result)
+        }
         return result
     }
 

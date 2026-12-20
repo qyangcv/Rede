@@ -38,7 +38,7 @@ struct BookTable<Menu: View>: View {
             .disabledCustomizationBehavior(.visibility)
 
             TableColumn(columnTitle(.author), sortUsing: comparator(.author)) { book in
-                Text(book.author)
+                Text(book.displayAuthor)
                     .foregroundStyle(.secondary)
             }
             .width(min: 80, ideal: 140)

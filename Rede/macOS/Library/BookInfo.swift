@@ -13,7 +13,7 @@ struct BookInfoEditor: View {
         self.book = book
         self.onSave = onSave
         _name = State(initialValue: book.name)
-        _author = State(initialValue: book.author)
+        _author = State(initialValue: book.displayAuthor)
     }
 
     private func trimmed(_ text: String) -> String {
@@ -34,7 +34,7 @@ struct BookInfoEditor: View {
                     .keyboardShortcut(.cancelAction)
                 Button("保存") {
                     book.name = trimmed(name)
-                    book.author = trimmed(author)
+                    if trimmed(author) != book.displayAuthor { book.author = trimmed(author) }
                     onSave()
                     dismiss()
                 }

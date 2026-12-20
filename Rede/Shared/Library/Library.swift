@@ -9,7 +9,11 @@ enum AppPaths {
     static let root = TestEnvironment.root
     nonisolated static let caches = TestEnvironment.root.appending(component: "Caches", directoryHint: .isDirectory)
     #else
+    #if os(macOS) && DEBUG
+    nonisolated static let caches = URL.cachesDirectory.appending(component: "Rede-Debug", directoryHint: .isDirectory)
+    #else
     nonisolated static let caches = URL.cachesDirectory
+    #endif
     #if DEBUG
     static let root = URL.applicationSupportDirectory
         .appending(component: "Rede-Debug", directoryHint: .isDirectory)
@@ -45,6 +49,7 @@ final class Book {
     var id: String = ""
     var name: String = ""
     var author: String = ""
+    var displayAuthor: String { EpubMetadata.decodedAuthor(author) }
     var date: Date = Date.now
     var position: ReadingPosition?
     var chapterLengths: [Int] = []
@@ -169,7 +174,7 @@ struct BookDetails {
         let groups: [(String, [(String, String?)])] = [
             ("metadata", [
                 ("书名", book.name),
-                ("作者", book.author),
+                ("作者", book.displayAuthor),
                 ("出版社", details?.metadata?.publisher),
                 ("出版日期", details?.metadata?.date),
                 ("ISBN", details?.metadata?.isbn),

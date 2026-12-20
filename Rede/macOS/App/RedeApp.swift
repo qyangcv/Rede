@@ -125,6 +125,10 @@ struct RedeApp: App {
         SwiftUI.Settings {
             SettingsView()
                 .environment(appUpdater)
+                .environment(readers)
+                #if !REDE_TESTING
+                .modelContainer(.library)
+                #endif
         }
         .commandsRemoved()
     }

@@ -6,6 +6,7 @@ enum SettingsTab: Hashable {
     case fonts
     case sync
     case ai
+    case storage
     case update
 }
 
@@ -36,6 +37,10 @@ struct SettingsView: View {
             Tab("AI", systemImage: AIIcon.systemImage, value: SettingsTab.ai) {
                 AISettingsPane()
                     .frame(width: 600, height: 460)
+            }
+            Tab("清理", systemImage: "internaldrive", value: SettingsTab.storage) {
+                StoragePane()
+                    .frame(width: 510, height: 252)
             }
             Tab("更新", systemImage: "arrow.trianglehead.2.clockwise", value: SettingsTab.update) {
                 UpdatePane()

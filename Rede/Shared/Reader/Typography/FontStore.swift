@@ -90,14 +90,20 @@ final class FontStore {
 
     func delete(_ font: ReaderFont) {
         do {
-            try FileManager.default.removeItem(at: font.directory)
+            try removeDownloaded(font)
         } catch {
             Self.log.error("删除 \(font.rawValue) 失败：\(error)")
-            return
         }
+    }
+
+    func removeDownloaded(_ font: ReaderFont) throws {
+        guard font.package != nil, downloaded.contains(font) else { throw CocoaError(.fileNoSuchFile) }
+        guard tasks[font] == nil else { throw CocoaError(.fileLocking) }
+        try FileManager.default.removeItem(at: font.directory)
         invalidateFaces(for: font)
         downloaded.remove(font)
         outdated.remove(font)
+        failed.remove(font)
         if Settings.shared.readerStyle.font == font {
             Settings.shared.readerStyle.font = .original
         }
