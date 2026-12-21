@@ -224,8 +224,8 @@ public final class ChineseConverter: @unchecked Sendable {
     private let pipeline: opencc_pipeline_t
 
     public init(config: OpenCCConfig, extraTextDicts: [String] = [], allowTofu: Bool = false) throws {
-        guard let resourcesURL = Bundle.module.url(forResource: "Resources", withExtension: nil) else {
-            throw OpenCCError.resourceNotFound("Resources")
+        guard let resourcesURL = Bundle.module.url(forResource: "OpenCCData", withExtension: nil) else {
+            throw OpenCCError.resourceNotFound("OpenCCData")
         }
         let configURL = resourcesURL.appendingPathComponent("\(config.rawValue).json")
         guard FileManager.default.fileExists(atPath: configURL.path) else {

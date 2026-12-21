@@ -29,7 +29,7 @@ let package = Package(
             dependencies: ["COpenCC"],
             path: "Sources/OpenCC",
             resources: [
-                .copy("Resources"),
+                .copy("OpenCCData"),
             ]
         ),
     ],
