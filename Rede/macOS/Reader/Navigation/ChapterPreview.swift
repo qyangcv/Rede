@@ -196,16 +196,9 @@ private actor ChapterPreviewExtractor {
         "section", "article", "tr", "figcaption",
     ]
 
-    private static func parseDocument(from data: Data) -> (any Searchable)? {
-        let utf16 = data.starts(with: [0xff, 0xfe]) || data.starts(with: [0xfe, 0xff])
-        let encoding: String.Encoding = utf16 ? .utf16 : .utf8
-        return (try? XML(xml: data, encoding: encoding))
-            ?? (try? HTML(html: data, encoding: encoding))
-    }
-
     private static func parseChapterStart(from data: Data, chapterTitle: String?, maxLines: Int,
                                           conversion: ChineseConversion?) -> ChapterPreviewContent {
-        guard let doc = parseDocument(from: data) else { return .empty }
+        guard let doc = parseEpubDocument(data) else { return .empty }
 
         let body = "//*[local-name()='body']"
         let blockXPath = "\(body)//*[(\(blockNames)) and not(.//*[\(blockNames)]) and not(ancestor-or-self::*[\(excludedAncestors)])]"
@@ -263,7 +256,7 @@ private actor ChapterPreviewExtractor {
 
     private static func parseFromOffset(from data: Data, offset: Int,
                                         fallbackText: String, maxLines: Int) -> ChapterPreviewContent {
-        guard let doc = parseDocument(from: data),
+        guard let doc = parseEpubDocument(data),
               let body = doc.at_xpath("//*[local-name()='body']") else {
             return fallbackText.isEmpty ? .empty : .text([fallbackText])
         }

@@ -333,7 +333,7 @@ private struct ReaderWindowContent: View {
                         position: session.position,
                         progressRevision: session.progressRevision,
                         chapterLengths: session.book?.chapterLengths ?? [],
-                        spine: reader.book.model.spine,
+                        spine: reader.spineIndex,
                         toc: session.toc,
                         bookmarks: session.bookmarks,
                         conversion: session.chineseConversion,

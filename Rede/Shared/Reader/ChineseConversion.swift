@@ -49,8 +49,7 @@ nonisolated enum TraditionalBookDetector {
         var hanCount = 0
 
         for item in epub.model.spine {
-            guard ["application/xhtml+xml", "text/html", "application/xml", "text/xml"]
-                .contains(item.mediaType),
+            guard item.isTextDocument,
                   let data = try? epub.fetcher.data(at: item.path),
                   let text = extractBodyText(from: data) else { continue }
             sample.append(text)
@@ -72,12 +71,7 @@ nonisolated enum TraditionalBookDetector {
     }
 
     private static func extractBodyText(from data: Data) -> String? {
-        let utf16 = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
-        let encoding: String.Encoding = utf16 ? .utf16 : .utf8
-        guard let doc = (try? XML(xml: data, encoding: encoding))
-            ?? (try? HTML(html: data, encoding: encoding)) else {
-            return nil
-        }
+        guard let doc = parseEpubDocument(data) else { return nil }
         let excluded = "local-name()='script' or local-name()='style' or local-name()='rt'"
         let texts = doc.xpath("//*[local-name()='body']//text()[not(ancestor::*[\(excluded)])]")
             .compactMap(\.text)

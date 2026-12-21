@@ -2,9 +2,7 @@ import Foundation
 
 nonisolated enum EpubStylesheet {
     static func sanitize(_ data: Data, at cssPath: String, hasEntry: (String) -> Bool) -> Data {
-        let utf16 = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
-        let encoding: String.Encoding = utf16 ? .utf16 : .utf8
-        guard let css = String(data: data, encoding: encoding) else { return data }
+        guard let css = String(data: data, encoding: epubTextEncoding(data)) else { return data }
         let cleaned = sanitize(css, at: cssPath, hasEntry: hasEntry)
         guard cleaned != css else { return data }
         return Data(cleaned.utf8)

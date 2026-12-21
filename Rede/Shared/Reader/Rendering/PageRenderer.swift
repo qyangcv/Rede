@@ -47,7 +47,7 @@ final class PageRenderer {
         self.main = main
         self.followsMain = followsMain
         readers = Dictionary(uniqueKeysWithValues: PageDirection.allCases.map {
-            ($0, Reader(book: main.book, start: main.position, conversion: main.conversion))
+            ($0, Reader(replicaOf: main))
         })
         for (direction, reader) in readers {
             reader.setAnnotations(main.annotations)

@@ -28,7 +28,7 @@ struct AnnotationList: View {
             List {
                 ForEach(sections) { section in
                     Section {
-                        ForEach(section.annotations) { annotation in
+                        ForEach(section.annotations, id: \.id) { annotation in
                             DropdownButton(item: annotation.id, alignment: .center, size: .atTouch(matchAnchorWidth: false),
                                            trigger: .longPress { onSelect(annotation) }) { _ in
                                 AnnotationRowContent(annotation: annotation, isBookmark: kind == .bookmark,

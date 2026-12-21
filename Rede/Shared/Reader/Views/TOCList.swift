@@ -1,19 +1,5 @@
 import SwiftUI
 
-struct TOCItem: Identifiable {
-    let entry: EpubTocEntry
-    let path: [EpubTocEntry]
-    var depth: Int { path.count - 1 }
-    var id: String { entry.id }
-
-    static func flatten(_ entries: [EpubTocEntry], ancestors: [EpubTocEntry] = []) -> [TOCItem] {
-        entries.flatMap { entry in
-            let path = ancestors + [entry]
-            return [TOCItem(entry: entry, path: path)] + flatten(entry.children, ancestors: path)
-        }
-    }
-}
-
 struct TOCList: View {
     let items: [TOCItem]
     let current: TOCItem.ID?

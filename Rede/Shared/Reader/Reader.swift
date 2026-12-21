@@ -1,113 +1,10 @@
 import OpenCC
 import WebKit
-import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
 #else
 import UIKit
 #endif
-
-final class EpubSchemeHandler: NSObject, WKURLSchemeHandler {
-    static let scheme = "epub"
-    static let baseURL = URL(string: "\(scheme)://book/")!
-
-    let book: EpubBook
-    private let mediaTypes: [String: String]
-    private var sanitizedStylesheets: [String: Data] = [:]
-
-    init(book: EpubBook) {
-        self.book = book
-        self.mediaTypes = Dictionary(
-            book.model.manifest.values.map { ($0.path, $0.mediaType) },
-            uniquingKeysWith: { first, _ in first }
-        )
-    }
-
-    func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
-        guard let url = urlSchemeTask.request.url else {
-            urlSchemeTask.didFailWithError(URLError(.badURL))
-            return
-        }
-        let path = String(url.path(percentEncoded: false).dropFirst())
-
-        do {
-            let mime = mimeType(for: path)
-            let data: Data
-            if mime == "text/css" {
-                if let cached = sanitizedStylesheets[path] {
-                    data = cached
-                } else {
-                    let raw = try book.fetcher.data(at: path)
-                    let cleaned = EpubStylesheet.sanitize(raw, at: path, hasEntry: book.fetcher.contains)
-                    sanitizedStylesheets[path] = cleaned
-                    data = cleaned
-                }
-            } else {
-                data = try book.fetcher.data(at: path)
-            }
-            let response = URLResponse(url: url,
-                                       mimeType: mime,
-                                       expectedContentLength: data.count,
-                                       textEncodingName: nil)
-            urlSchemeTask.didReceive(response)
-            urlSchemeTask.didReceive(data)
-            urlSchemeTask.didFinish()
-        } catch {
-            urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
-        }
-    }
-
-    func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) { }
-
-    private func mimeType(for path: String) -> String {
-        if let type = mediaTypes[path] { return type }
-        let ext = (path as NSString).pathExtension
-        return UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream"
-    }
-}
-
-final class AppResourceSchemeHandler: NSObject, WKURLSchemeHandler {
-    static let scheme = "rede"
-    private static let allowed: Set<String> = [
-        "paper.js", "paper-fibers.png", "paper-pulp.png",
-        "reader.html", "offsets.js", "justify.js", "marks.js", "notes.js", "reader.js", "reader.css",
-        "ReadiumCSS-before.css", "ReadiumCSS-default.css", "ReadiumCSS-after.css",
-    ]
-
-    static func data(named name: String) throws -> Data {
-        if name == "fonts.css" { return Data(ReaderFont.fontFaceCSS.utf8) }
-        if let url = ReaderFont.fontFile(at: name) { return try Data(contentsOf: url, options: .mappedIfSafe) }
-        guard allowed.contains(name),
-              let url = Bundle.main.url(forResource: name, withExtension: nil)
-        else { throw URLError(.fileDoesNotExist) }
-        return try Data(contentsOf: url)
-    }
-
-    func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
-        guard let url = urlSchemeTask.request.url else {
-            urlSchemeTask.didFailWithError(URLError(.badURL))
-            return
-        }
-        let name = String(url.path(percentEncoded: false).dropFirst())
-        do {
-            let data = try Self.data(named: name)
-            let ext = (name as NSString).pathExtension
-            let mime = UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream"
-            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: [
-                "Content-Type": name.hasPrefix("fonts/") ? mime : "\(mime); charset=utf-8",
-                "Content-Length": String(data.count),
-                "Access-Control-Allow-Origin": "*",
-            ])!
-            urlSchemeTask.didReceive(response)
-            urlSchemeTask.didReceive(data)
-            urlSchemeTask.didFinish()
-        } catch {
-            urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
-        }
-    }
-
-    func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {}
-}
 
 struct WebRect: Decodable, Equatable {
     let x: Double
@@ -138,12 +35,12 @@ enum AnnotationAction {
 }
 
 final class Reader: NSObject,  WKNavigationDelegate {
+    private let tocIndex: TOCIndex
     let book: EpubBook
-    let webView: ReaderWebView
-    private let rawToc: [TOCItem]
-    let tocAnchors: [[String]]
+    var spineIndex: SpineIndex { tocIndex.spine }
+    var tocAnchors: [[String]] { tocIndex.tocAnchors }
     private(set) var toc: [TOCItem]
-    let spineIndex: [String: Int]
+    let webView: ReaderWebView
 
     private let bridge: JSBridge
     private var shellNavigation: WKNavigation?
@@ -179,22 +76,20 @@ final class Reader: NSObject,  WKNavigationDelegate {
     private(set) var annotations: [AnnotationMark] = []
     private var ready = false
 
-    init(book: EpubBook, start: ReadingPosition?, conversion: ChineseConversion? = nil) {
+    convenience init(book: EpubBook, start: ReadingPosition?, conversion: ChineseConversion? = nil) {
+        self.init(book: book, tocIndex: TOCIndex(model: book.model), start: start, conversion: conversion)
+    }
+
+    convenience init(replicaOf main: Reader) {
+        self.init(book: main.book, tocIndex: main.tocIndex, start: main.position, conversion: main.conversion)
+    }
+
+    private init(book: EpubBook, tocIndex: TOCIndex, start: ReadingPosition?, conversion: ChineseConversion?) {
         self.book = book
+        self.tocIndex = tocIndex
         self.position = start
         self.conversion = conversion
-        let flattened = TOCItem.flatten(book.model.toc)
-        var anchorsByPath: [String: [String]] = [:]
-        for item in flattened {
-            if let fragment = item.entry.fragment {
-                anchorsByPath[item.entry.path, default: []].append(fragment)
-            }
-        }
-        self.tocAnchors = book.model.spine.map { anchorsByPath[$0.path] ?? [] }
-        self.rawToc = flattened
-        self.toc = Self.convertTOC(flattened, using: conversion)
-        self.spineIndex = Dictionary(book.model.spine.enumerated().map { ($1.path, $0) },
-                                     uniquingKeysWith: { first, _ in first })
+        self.toc = tocIndex.items(using: conversion)
 
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(EpubSchemeHandler(book: book), forURLScheme: EpubSchemeHandler.scheme)
@@ -247,7 +142,7 @@ final class Reader: NSObject,  WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard navigation === shellNavigation else { return }
         ready = true
-        let paths = book.model.spine.map(\.path)
+        let paths = spineIndex.paths
         let language = book.model.metadata.language
         let title = book.model.metadata.title
         let style = style
@@ -370,13 +265,7 @@ final class Reader: NSObject,  WKNavigationDelegate {
     }
 
     func tocItem(chapter: Int, offset: Int, anchors: [String: Int]) -> TOCItem? {
-        let target = (chapter, offset < 0 ? Int.max : offset)
-        let keys = toc.indices.compactMap { i -> (Int, Int, Int)? in
-            let entry = toc[i].entry
-            guard let spine = spineIndex[entry.path] else { return nil }
-            return (spine, entry.fragment.flatMap { anchors[$0] } ?? 0, i)
-        }
-        return keys.filter { ($0.0, $0.1) <= target }.max { $0 < $1 }.map { toc[$0.2] }
+        tocIndex.itemIndex(chapter: chapter, offset: offset, anchors: anchors).map { toc[$0] }
     }
 
     func hasNote(_ id: String) -> Bool {
@@ -400,27 +289,9 @@ final class Reader: NSObject,  WKNavigationDelegate {
     func setConversion(_ conversion: ChineseConversion?) {
         guard self.conversion != conversion else { return }
         self.conversion = conversion
-        self.toc = Self.convertTOC(rawToc, using: conversion)
+        self.toc = tocIndex.items(using: conversion)
         guard ready else { return }
         Task { await bridge.setConversion(conversion) }
-    }
-
-    private static func convertTOC(_ items: [TOCItem], using conversion: ChineseConversion?) -> [TOCItem] {
-        guard let conversion else { return items }
-        var path: [EpubTocEntry] = []
-        return items.map { item in
-            let entry = item.entry
-            let converted = EpubTocEntry(
-                id: entry.id,
-                title: conversion.convert(entry.title),
-                path: entry.path,
-                fragment: entry.fragment,
-                children: []
-            )
-            path.removeLast(path.count - item.depth)
-            path.append(converted)
-            return TOCItem(entry: converted, path: path)
-        }
     }
 }
 

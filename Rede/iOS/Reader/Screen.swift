@@ -553,13 +553,9 @@ private struct AnnotationSheet: View {
 
     @State private var colorFilter: HighlightColor?
 
-    private var filteredHighlights: [Annotation] {
-        guard let colorFilter else { return highlights }
-        return highlights.filter { $0.highlightColor == colorFilter }
-    }
-
     var body: some View {
-        let annotations = kind == .bookmark ? bookmarks : filteredHighlights
+        let content = AnnotationSections(toc: toc, bookmarks: bookmarks, highlights: highlights,
+                                         kind: kind, colorFilter: colorFilter)
         VStack(spacing: 0) {
             PanelHeader(title: "标注") {
                 if kind == .bookmark {
@@ -578,21 +574,21 @@ private struct AnnotationSheet: View {
             .labelsHidden()
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            if kind == .highlight, !highlights.isEmpty {
+            if content.showsColorFilter {
                 HighlightColorFilterBar(selection: $colorFilter)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
             }
             AnnotationList(kind: kind,
-                           sections: AnnotationSections(toc: toc).sections(for: annotations),
-                           isFiltered: kind == .highlight && !highlights.isEmpty && colorFilter != nil,
+                           sections: content.sections,
+                           isFiltered: content.isFiltered,
                            progress: progress,
                            displayText: displayText,
                            onSelect: onSelect,
                            onDelete: onDelete)
         }
         .dropdownHost(background: ChromeStyle(background: Settings.shared.readerStyle.background, level: .card)) { (id: String) in
-            if let annotation = annotations.first(where: { $0.id == id }) {
+            if let annotation = content.annotations.first(where: { $0.id == id }) {
                 let title = kind == .bookmark ? "移除书签" : annotation.note.isEmpty ? "移除高亮" : "移除高亮与笔记"
                 DropdownRow(title: title, systemImage: "trash", role: .destructive) {
                     onDelete(annotation)

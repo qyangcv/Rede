@@ -307,19 +307,17 @@ nonisolated struct BookSearch {
         var batch: [BatchItem] = []
         for (i, item) in spine.enumerated() {
             try Task.checkCancellation()
-            let type = item.mediaType
             var source = ""
-            if ["application/xhtml+xml", "text/html", "application/xml", "text/xml"].contains(type) {
+            if item.isTextDocument {
                 guard let entry = entries[item.path] else { throw EpubParsingError.entryNotFound(item.path) }
                 var bytes = Data()
                 _ = try archive.extract(entry) { bytes.append($0) }
-                let utf16 = bytes.starts(with: [0xff, 0xfe]) || bytes.starts(with: [0xfe, 0xff])
-                guard let text = String(data: bytes, encoding: utf16 ? .utf16 : .utf8) else {
+                guard let text = String(data: bytes, encoding: epubTextEncoding(bytes)) else {
                     throw CocoaError(.fileReadInapplicableStringEncoding)
                 }
                 source = text
             }
-            batch.append(BatchItem(type: type, source: source, anchors: Array(requested[i])))
+            batch.append(BatchItem(type: item.mediaType, source: source, anchors: Array(requested[i])))
             if batch.count == 32 || i + 1 == spine.count {
                 let json = try await extractor.extract(batch)
                 let decoded = try decoder.decode([ExtractedChapter].self, from: Data(json.utf8))
