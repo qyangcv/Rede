@@ -14,7 +14,7 @@
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red)](LICENSE)
 ![AI: Assisted](https://img.shields.io/badge/AI-Assisted-0969da)
 
-![Supported Formats](https://img.shields.io/badge/Supported_Formats-EPUB%20%7C%20AZW3%20%7C%20MOBI%20%7C%20TXT-4c566a)
+<!-- ![Supported Formats](https://img.shields.io/badge/Supported_Formats-EPUB%20%7C%20AZW3%20%7C%20MOBI%20%7C%20TXT-4c566a) -->
 
 </div>
 
