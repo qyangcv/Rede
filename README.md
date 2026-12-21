@@ -4,14 +4,14 @@
 
 # Rede
 
-一款开源、轻量、现代化的电子书阅读器。
+一款好看、轻量的 iOS / macOS 电子书阅读器。
 
-专为 macOS / iOS 上的中文阅读设计，支持 iCloud 同步。
+专为中文阅读设计，通过 iCloud 同步，支持 AI 功能。
 
 [![Release](https://img.shields.io/github/v/release/qyangcv/Rede?label=Release)](https://github.com/qyangcv/Rede/releases/latest)
 ![macOS](https://img.shields.io/badge/macOS-26.0+-000?logo=apple&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-26.0+-000?logo=apple&logoColor=white)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red)](LICENSE)
 ![AI: Assisted](https://img.shields.io/badge/AI-Assisted-0969da)
 
 ![Supported Formats](https://img.shields.io/badge/Supported_Formats-EPUB%20%7C%20AZW3%20%7C%20MOBI%20%7C%20TXT-4c566a)
@@ -104,3 +104,11 @@ Rede 在持续开发和完善中，如果您在使用过程中遇到问题，或
 - [OpenCC](https://github.com/BYVoid/OpenCC)
 - [Swift Async Algorithms](https://github.com/apple/swift-async-algorithms)
 - [Textual](https://github.com/gonzalezreal/textual)
+
+## 许可证
+
+Rede 采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)。
+
+除 Anthropic 及许可证第 2 条列明的其他主体外，任何人均可在遵守许可证条款的前提下使用、修改、分发 Rede，也可将其用于商业用途。
+
+第三方组件仍遵循各自的许可证。
