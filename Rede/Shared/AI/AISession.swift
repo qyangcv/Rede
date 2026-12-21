@@ -306,18 +306,10 @@ final class AISession {
         }
         workingItems.append(.user(composedUserInput))
 
-        var accumulatedReasoning = ""
-        var accumulatedContent = ""
-        var finalStatus = AIMessage.Status.completed
-        var failureMessage: String?
-
+        var answer = Answer()
         do {
             for round in 0..<Self.maxToolRounds {
                 try Task.checkCancellation()
-                var roundToolCalls: [AIToolCallRequest] = []
-                var roundContent = ""
-                var roundReasoning = ""
-                var roundReplayItems: [AIReplayItem] = []
                 let isLastRound = round == Self.maxToolRounds - 1
                 let request = AIStreamRequest(
                     provider: provider,
@@ -331,107 +323,148 @@ final class AISession {
                     webSearch: isLastRound ? nil : search
                 )
 
-                let stream = client.stream(request)
-                let deltaChannel = AsyncChannel<(String, String)>()
-
-                let uiPump = Task {
-                    for await batch in deltaChannel._throttle(for: .milliseconds(80), reducing: { acc, next in
-                        ((acc?.0 ?? "") + next.0, (acc?.1 ?? "") + next.1)
-                    }) {
-                        if !batch.0.isEmpty { draft.reasoning += batch.0 }
-                        if !batch.1.isEmpty { draft.content += batch.1 }
-                    }
-                }
-
-                var streamError: String?
-                var receivedCompleted = false
-                do {
-                    for try await event in stream {
-                        try Task.checkCancellation()
-                        switch event {
-                        case .reasoningDelta(let delta):
-                            roundReasoning += delta
-                            accumulatedReasoning += delta
-                            await deltaChannel.send((delta, ""))
-                        case .replayItem(let item):
-                            roundReplayItems.append(item)
-                        case .textDelta(let delta):
-                            roundContent += delta
-                            accumulatedContent += delta
-                            await deltaChannel.send(("", delta))
-                        case .toolCall(let call):
-                            roundToolCalls.append(call)
-                        case .completed:
-                            receivedCompleted = true
-                        case .incomplete(let reason):
-                            finalStatus = .incomplete
-                            if let reason, !reason.isEmpty {
-                                failureMessage = "回答已达到长度上限"
-                            }
-                        case .failed(let message):
-                            streamError = message
-                        }
-                    }
-                } catch {
-                    deltaChannel.finish()
-                    await uiPump.value
-                    throw error
-                }
-                deltaChannel.finish()
-                await uiPump.value
-
-                if let streamError {
-                    failureMessage = streamError
-                    finalStatus = .failed
-                    break
-                }
-
-                guard receivedCompleted, finalStatus == .completed else {
-                    if finalStatus == .completed {
-                        finalStatus = .incomplete
-                        failureMessage = "连接中断，回答未完成"
-                    }
-                    break
-                }
-                guard !roundToolCalls.isEmpty else { break }
+                let result = try await consumeStream(request, draft: draft, answer: &answer)
+                guard answer.status == .completed, !result.calls.isEmpty else { break }
 
                 workingItems.append(.assistantToolTurn(
-                    content: roundContent,
-                    reasoning: roundReasoning,
-                    replayItems: roundReplayItems,
-                    calls: roundToolCalls
+                    content: result.content,
+                    reasoning: result.reasoning,
+                    replayItems: result.replayItems,
+                    calls: result.calls
                 ))
-
-                let results = try await withThrowingTaskGroup(of: (Int, String, String).self) { group in
-                    for (idx, call) in roundToolCalls.enumerated() {
-                        group.addTask { [client] in
-                            let output: String
-                            if request.webSearch?.usesFunction == true, call.name == AIWebSearch.function.name {
-                                output = try await client.search(call.arguments, request: request)
-                            } else {
-                                output = await toolbox.execute(name: call.name, arguments: call.arguments)
-                            }
-                            return (idx, call.callID, output)
-                        }
-                    }
-                    var collected: [(Int, String, String)] = []
-                    for try await result in group {
-                        collected.append(result)
-                    }
-                    return collected.sorted { $0.0 < $1.0 }
-                }
-
-                for (_, callID, output) in results {
-                    workingItems.append(.functionCallOutput(callID: callID, output: output))
-                }
+                let outputs = try await executeTools(result.calls, request: request, toolbox: toolbox)
+                workingItems.append(contentsOf: outputs)
             }
         } catch is CancellationError {
-            finalStatus = .incomplete
+            answer.status = .incomplete
         } catch {
-            failureMessage = error.localizedDescription
-            finalStatus = .failed
+            answer.failureMessage = error.localizedDescription
+            answer.status = .failed
         }
 
+        finishTurn(
+            answer,
+            draft: draft,
+            conversationID: conversationID,
+            conversation: conversation,
+            toolbox: toolbox,
+            model: model,
+            orderIndex: orderIndex
+        )
+    }
+
+    private struct Answer {
+        var reasoning = ""
+        var content = ""
+        var status = AIMessage.Status.completed
+        var failureMessage: String?
+    }
+
+    private struct RoundResult {
+        var reasoning = ""
+        var content = ""
+        var replayItems: [AIReplayItem] = []
+        var calls: [AIToolCallRequest] = []
+    }
+
+    private func consumeStream(_ request: AIStreamRequest, draft: Draft, answer: inout Answer) async throws -> RoundResult {
+        var result = RoundResult()
+        defer {
+            answer.reasoning += result.reasoning
+            answer.content += result.content
+        }
+
+        let stream = client.stream(request)
+        let deltaChannel = AsyncChannel<(String, String)>()
+
+        let uiPump = Task {
+            for await batch in deltaChannel._throttle(for: .milliseconds(80), reducing: { acc, next in
+                ((acc?.0 ?? "") + next.0, (acc?.1 ?? "") + next.1)
+            }) {
+                if !batch.0.isEmpty { draft.reasoning += batch.0 }
+                if !batch.1.isEmpty { draft.content += batch.1 }
+            }
+        }
+
+        var streamError: String?
+        var receivedCompleted = false
+        var iterationError: Error?
+        do {
+            for try await event in stream {
+                try Task.checkCancellation()
+                switch event {
+                case .reasoningDelta(let delta):
+                    result.reasoning += delta
+                    await deltaChannel.send((delta, ""))
+                case .replayItem(let item):
+                    result.replayItems.append(item)
+                case .textDelta(let delta):
+                    result.content += delta
+                    await deltaChannel.send(("", delta))
+                case .toolCall(let call):
+                    result.calls.append(call)
+                case .completed:
+                    receivedCompleted = true
+                case .incomplete(let reason):
+                    answer.status = .incomplete
+                    if let reason, !reason.isEmpty {
+                        answer.failureMessage = "回答已达到长度上限"
+                    }
+                case .failed(let message):
+                    streamError = message
+                }
+            }
+        } catch {
+            iterationError = error
+        }
+        deltaChannel.finish()
+        await uiPump.value
+
+        if let iterationError { throw iterationError }
+        if let streamError {
+            answer.failureMessage = streamError
+            answer.status = .failed
+        } else if !receivedCompleted, answer.status == .completed {
+            answer.status = .incomplete
+            answer.failureMessage = "连接中断，回答未完成"
+        }
+        return result
+    }
+
+    private func executeTools(
+        _ calls: [AIToolCallRequest],
+        request: AIStreamRequest,
+        toolbox: AIBookToolbox
+    ) async throws -> [AIRequestItem] {
+        try await withThrowingTaskGroup(of: (Int, AIRequestItem).self) { group in
+            for (index, call) in calls.enumerated() {
+                group.addTask { [client] in
+                    let output: String
+                    if request.webSearch?.usesFunction == true, call.name == AIWebSearch.function.name {
+                        output = try await client.search(call.arguments, request: request)
+                    } else {
+                        output = await toolbox.execute(name: call.name, arguments: call.arguments)
+                    }
+                    return (index, .functionCallOutput(callID: call.callID, output: output))
+                }
+            }
+            var collected: [(Int, AIRequestItem)] = []
+            for try await result in group {
+                collected.append(result)
+            }
+            return collected.sorted { $0.0 < $1.0 }.map(\.1)
+        }
+    }
+
+    private func finishTurn(
+        _ answer: Answer,
+        draft: Draft,
+        conversationID: String,
+        conversation: AIConversation,
+        toolbox: AIBookToolbox,
+        model: String,
+        orderIndex: Int
+    ) {
         guard drafts[conversationID] === draft, let store else { return }
         guard conversation.modelContext != nil, !conversation.isDeleted else {
             draft.reset()
@@ -439,17 +472,17 @@ final class AISession {
             return
         }
         idleToolbox = toolbox
-        draft.errorMessage = failureMessage
+        draft.errorMessage = answer.failureMessage
 
-        if !accumulatedContent.isEmpty || !accumulatedReasoning.isEmpty {
+        if !answer.content.isEmpty || !answer.reasoning.isEmpty {
             _ = store.appendMessage(
                 id: draft.id,
                 to: conversation,
                 role: .assistant,
-                content: accumulatedContent,
-                reasoning: accumulatedReasoning,
+                content: answer.content,
+                reasoning: answer.reasoning,
                 model: model,
-                status: finalStatus,
+                status: answer.status,
                 orderIndex: orderIndex
             )
         }

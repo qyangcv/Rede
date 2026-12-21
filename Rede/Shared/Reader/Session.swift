@@ -310,30 +310,26 @@ final class ReaderSession {
         reader.go(to: entry)
     }
 
-    func jump(to position: ReadingPosition) {
-        guard let reader else { return }
+    private func prepareJump(chapter: Int, offset: Int) -> Reader? {
+        guard let reader else { return nil }
         cancelQuoteHighlight()
-        if reader.position?.chapter != position.chapter || reader.position?.offset != position.offset {
+        if reader.position?.chapter != chapter || reader.position?.offset != offset {
             recordJump()
         }
-        reader.go(to: position)
+        return reader
+    }
+
+    func jump(to position: ReadingPosition) {
+        prepareJump(chapter: position.chapter, offset: position.offset)?.go(to: position)
     }
 
     func jump(to annotation: Annotation) {
-        guard let reader else { return }
-        cancelQuoteHighlight()
-        if reader.position?.chapter != annotation.chapter || reader.position?.offset != annotation.start {
-            recordJump()
-        }
-        reader.go(to: ReadingPosition(chapter: annotation.chapter, offset: annotation.start, total: 0, ratio: 0))
+        guard reader != nil else { return }
+        jump(to: ReadingPosition(chapter: annotation.chapter, offset: annotation.start, total: 0, ratio: 0))
     }
 
     func jump(to quote: AIQuoteAnchor) {
-        guard let reader else { return }
-        cancelQuoteHighlight()
-        if reader.position?.chapter != quote.chapter || reader.position?.offset != quote.start {
-            recordJump()
-        }
+        guard let reader = prepareJump(chapter: quote.chapter, offset: quote.start) else { return }
         guard quote.end > quote.start else {
             reader.go(to: ReadingPosition(chapter: quote.chapter, offset: quote.start, total: 0, ratio: 0))
             return
@@ -427,12 +423,7 @@ final class ReaderSession {
     }
 
     func jump(toSearchHit chapter: Int, start: Int, end: Int) {
-        guard let reader else { return }
-        cancelQuoteHighlight()
-        if reader.position?.chapter != chapter || reader.position?.offset != start {
-            recordJump()
-        }
-        reader.showSearchHit(chapter: chapter, start: start, end: end)
+        prepareJump(chapter: chapter, offset: start)?.showSearchHit(chapter: chapter, start: start, end: end)
     }
 
     func goBack() {

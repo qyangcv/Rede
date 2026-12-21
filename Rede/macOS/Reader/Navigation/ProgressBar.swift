@@ -355,9 +355,7 @@ struct ReaderProgressBar: View {
             .onHover { isOver in
                 hovering = isOver
                 if !isOver && dragProgress == nil {
-                    hoverProgress = nil
-                    snappedTick = nil
-                    snappedBookmark = nil
+                    clearHoverPreview()
                 }
             }
             .allowsHitTesting(canScrub)
@@ -368,9 +366,7 @@ struct ReaderProgressBar: View {
         .onChange(of: canScrub) { _, allowed in
             if !allowed {
                 hovering = false
-                hoverProgress = nil
-                snappedTick = nil
-                snappedBookmark = nil
+                clearHoverPreview()
             }
         }
         .onChange(of: settings.showProgressBarBookmarks) { _, shown in
@@ -452,19 +448,19 @@ struct ReaderProgressBar: View {
 
     private var scrubberTrack: some View {
         GeometryReader { geo in
-            let radius = activeThumbDiameter / 2
-            let trackWidth = max(geo.size.width - activeThumbDiameter, 1)
-            let clamped = min(max(displayProgress, 0), 1)
-            let thumbX = radius + trackWidth * clamped
+            let geometry = TrackGeometry(width: geo.size.width, thumbDiameter: activeThumbDiameter)
+            let thumbX = geometry.x(min(max(displayProgress, 0), 1))
             let currentThumb = dragProgress != nil ? activeThumbDiameter : thumbDiameter
-            let ticks = index.visibleTicks(for: trackWidth)
+            let ticks = index.visibleTicks(for: geometry.trackWidth)
             let bookmarksOnTrack = visibleBookmarks
-            let chapterRange = previewChapterRange
 
             let updatePreview = { (x: CGFloat) in
-                let bookmark = nearestBookmark(to: x, bookmarks: bookmarksOnTrack, radius: radius, trackWidth: trackWidth)
-                let tick = bookmark == nil ? nearestTick(to: x, ticks: ticks, radius: radius, trackWidth: trackWidth) : nil
-                let progress = bookmark?.progress ?? tick?.progress ?? fraction(for: x, radius: radius, trackWidth: trackWidth)
+                let bookmark = geometry.nearest(in: bookmarksOnTrack, to: x,
+                                                within: bookmarkSnapThreshold, progress: \.progress)
+                let tick = bookmark == nil
+                    ? geometry.nearest(in: ticks, to: x, within: snapThreshold, progress: \.progress)
+                    : nil
+                let progress = bookmark?.progress ?? tick?.progress ?? geometry.fraction(for: x)
                 snappedBookmark = bookmark
                 snappedTick = tick
                 if didDrag {
@@ -475,46 +471,14 @@ struct ReaderProgressBar: View {
             }
 
             ZStack(alignment: .leading) {
-                Canvas { context, size in
-                    let midY = size.height / 2
-                    let startX = radius
-                    let endX = radius + trackWidth
-                    let gap: CGFloat = 2
-                    let boundaries = [startX] + ticks.map { radius + trackWidth * $0.progress } + [endX]
-                    var track = Path()
-                    var highlight = Path()
-
-                    for i in 0..<(boundaries.count - 1) {
-                        let segLeft = boundaries[i] + (i == 0 ? 0 : gap / 2)
-                        let segRight = boundaries[i + 1] - (i == boundaries.count - 2 ? 0 : gap / 2)
-                        let segWidth = segRight - segLeft
-                        guard segWidth > 0.5 else { continue }
-
-                        let rect = CGRect(x: segLeft, y: midY - 1.75, width: segWidth, height: 3.5)
-                        track.addRoundedRect(in: rect, cornerSize: CGSize(width: 1.75, height: 1.75))
-
-                        if let chapterRange {
-                            let left = max(segLeft, radius + trackWidth * chapterRange.lowerBound)
-                            let right = min(segRight, radius + trackWidth * chapterRange.upperBound)
-                            guard right > left else { continue }
-                            let rect = CGRect(x: left, y: midY - 2.5, width: right - left, height: 5)
-                            highlight.addRoundedRect(in: rect, cornerSize: CGSize(width: 2.5, height: 2.5))
-                        }
-                    }
-
-                    track.addPath(highlight)
-                    context.fill(track, with: .color(.primary.opacity(0.14)))
-                    context.fill(highlight, with: .color(.primary.opacity(0.18)))
-                    context.clip(to: Path(CGRect(x: 0, y: 0, width: thumbX, height: size.height)))
-                    context.fill(track, with: .color(Color.accentColor.opacity(0.85)))
-                }
+                trackCanvas(geometry: geometry, ticks: ticks, thumbX: thumbX)
 
                 ForEach(bookmarksOnTrack) { mark in
                     let isSnapped = snappedBookmark?.id == mark.id
                     Capsule()
                         .fill(Color.red.opacity(isSnapped ? 1 : 0.8))
                         .frame(width: isSnapped ? 3 : 2.5, height: isSnapped ? 10 : 7)
-                        .position(x: radius + trackWidth * mark.progress, y: geo.size.height / 2)
+                        .position(x: geometry.x(mark.progress), y: geo.size.height / 2)
                         .zIndex(isSnapped ? 1 : 0)
                         .animation(.easeOut(duration: 0.12), value: isSnapped)
                 }
@@ -536,15 +500,13 @@ struct ReaderProgressBar: View {
                     updatePreview(location.x)
                 case .ended:
                     if dragProgress == nil {
-                        hoverProgress = nil
-                        snappedTick = nil
-                        snappedBookmark = nil
+                        clearHoverPreview()
                     }
                 }
             }
             .overlay {
                 if let previewProgress = activePreviewProgress, let target = activePreviewTarget {
-                    let anchorX = radius + trackWidth * previewProgress
+                    let anchorX = geometry.x(previewProgress)
                     let sideMargin = CGFloat(ReaderLayout.gutter) + sideSlotWidth + trackSpacing
                     let minX = -sideMargin + 12 + cardWidth / 2
                     let maxX = geo.size.width + sideMargin - 12 - cardWidth / 2
@@ -569,42 +531,46 @@ struct ReaderProgressBar: View {
                         }
                     }
                     .onEnded { value in
-                        removeEscMonitor()
-                        if dragCancelled {
-                            dragCancelled = false
-                            didDrag = false
-                            dragProgress = nil
-                            snappedTick = nil
-                            snappedBookmark = nil
-                            return
-                        }
-                        if didDrag {
-                            let finalBookmark = snappedBookmark
-                            let finalTick = snappedTick
-                            let finalProgress = fraction(for: value.location.x, radius: radius, trackWidth: trackWidth)
-                            didDrag = false
-                            dragProgress = nil
-                            snappedTick = nil
-                            snappedBookmark = nil
-                            if let finalBookmark {
-                                commitBookmark(finalBookmark)
-                            } else if let finalTick {
-                                commitChapterStart(finalTick.chapter)
-                            } else {
-                                commitChapter(at: finalProgress)
-                            }
-                        } else if let snappedBookmark {
-                            commitBookmark(snappedBookmark)
-                        } else if let snappedTick {
-                            commitChapterStart(snappedTick.chapter)
-                        } else {
-                            let clickProgress = hoverProgress ?? fraction(for: value.location.x, radius: radius, trackWidth: trackWidth)
-                            commitChapter(at: clickProgress)
-                        }
+                        finishScrub(at: geometry.fraction(for: value.location.x))
                     }
             )
         }
         .frame(height: 24)
+    }
+
+    private func trackCanvas(geometry: TrackGeometry, ticks: [ChapterTick], thumbX: CGFloat) -> some View {
+        let chapterRange = previewChapterRange
+        return Canvas { context, size in
+            let midY = size.height / 2
+            let gap: CGFloat = 2
+            let boundaries = [geometry.x(0)] + ticks.map { geometry.x($0.progress) } + [geometry.x(1)]
+            var track = Path()
+            var highlight = Path()
+
+            for i in 0..<(boundaries.count - 1) {
+                let segLeft = boundaries[i] + (i == 0 ? 0 : gap / 2)
+                let segRight = boundaries[i + 1] - (i == boundaries.count - 2 ? 0 : gap / 2)
+                let segWidth = segRight - segLeft
+                guard segWidth > 0.5 else { continue }
+
+                let rect = CGRect(x: segLeft, y: midY - 1.75, width: segWidth, height: 3.5)
+                track.addRoundedRect(in: rect, cornerSize: CGSize(width: 1.75, height: 1.75))
+
+                if let chapterRange {
+                    let left = max(segLeft, geometry.x(chapterRange.lowerBound))
+                    let right = min(segRight, geometry.x(chapterRange.upperBound))
+                    guard right > left else { continue }
+                    let rect = CGRect(x: left, y: midY - 2.5, width: right - left, height: 5)
+                    highlight.addRoundedRect(in: rect, cornerSize: CGSize(width: 2.5, height: 2.5))
+                }
+            }
+
+            track.addPath(highlight)
+            context.fill(track, with: .color(.primary.opacity(0.14)))
+            context.fill(highlight, with: .color(.primary.opacity(0.18)))
+            context.clip(to: Path(CGRect(x: 0, y: 0, width: thumbX, height: size.height)))
+            context.fill(track, with: .color(Color.accentColor.opacity(0.85)))
+        }
     }
 
     private func previewCard(for target: ReadingPosition, progress: Double, bookmark: BookmarkTick?) -> some View {
@@ -711,38 +677,71 @@ struct ReaderProgressBar: View {
         return index.chapterTitle(for: target.chapter)
     }
 
-    private func nearestBookmark(to x: CGFloat, bookmarks: [BookmarkTick],
-                                 radius: CGFloat, trackWidth: CGFloat) -> BookmarkTick? {
-        var best: BookmarkTick?
-        var bestDistance = bookmarkSnapThreshold
-        for mark in bookmarks {
-            let markX = radius + trackWidth * mark.progress
-            let distance = abs(x - markX)
-            if distance <= bestDistance {
-                bestDistance = distance
-                best = mark
-            }
+    private struct TrackGeometry {
+        let trackWidth: CGFloat
+        private let radius: CGFloat
+
+        init(width: CGFloat, thumbDiameter: CGFloat) {
+            trackWidth = max(width - thumbDiameter, 1)
+            radius = thumbDiameter / 2
         }
-        return best
+
+        func x(_ progress: Double) -> CGFloat {
+            radius + trackWidth * progress
+        }
+
+        func fraction(for x: CGFloat) -> Double {
+            min(max(Double((x - radius) / trackWidth), 0), 1)
+        }
+
+        func nearest<T>(in marks: [T], to location: CGFloat, within threshold: CGFloat,
+                        progress: (T) -> Double) -> T? {
+            var best: T?
+            var bestDistance = threshold
+            for mark in marks {
+                let distance = abs(location - x(progress(mark)))
+                if distance <= bestDistance {
+                    bestDistance = distance
+                    best = mark
+                }
+            }
+            return best
+        }
     }
 
-    private func nearestTick(to x: CGFloat, ticks: [ChapterTick],
-                             radius: CGFloat, trackWidth: CGFloat) -> ChapterTick? {
-        var best: ChapterTick?
-        var bestDistance = snapThreshold
-        for tick in ticks {
-            let tickX = radius + trackWidth * tick.progress
-            let distance = abs(x - tickX)
-            if distance <= bestDistance {
-                bestDistance = distance
-                best = tick
-            }
-        }
-        return best
+    private func clearHoverPreview() {
+        hoverProgress = nil
+        snappedTick = nil
+        snappedBookmark = nil
     }
 
-    private func fraction(for x: CGFloat, radius: CGFloat, trackWidth: CGFloat) -> Double {
-        min(max(Double((x - radius) / trackWidth), 0), 1)
+    private func clearDrag() {
+        didDrag = false
+        dragProgress = nil
+        snappedTick = nil
+        snappedBookmark = nil
+    }
+
+    private func finishScrub(at releaseProgress: Double) {
+        removeEscMonitor()
+        if dragCancelled {
+            dragCancelled = false
+            clearDrag()
+            return
+        }
+
+        let bookmark = snappedBookmark
+        let tick = snappedTick
+        let progress = didDrag ? releaseProgress : (hoverProgress ?? releaseProgress)
+        if didDrag { clearDrag() }
+
+        if let bookmark {
+            commitBookmark(bookmark)
+        } else if let tick {
+            commitChapterStart(tick.chapter)
+        } else {
+            commitChapter(at: progress)
+        }
     }
 
     private func commitBookmark(_ mark: BookmarkTick) {
@@ -776,10 +775,7 @@ struct ReaderProgressBar: View {
         escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             if event.keyCode == 53 {
                 dragCancelled = true
-                didDrag = false
-                dragProgress = nil
-                snappedTick = nil
-                snappedBookmark = nil
+                clearDrag()
                 removeEscMonitor()
                 return nil
             }

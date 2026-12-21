@@ -49,13 +49,6 @@ struct AIChatView: View {
         !ai.draft.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private func effortSelection(active: AIReasoningEffort) -> Binding<AIReasoningEffort> {
-        Binding(
-            get: { active },
-            set: { settings.aiReasoningEffort = $0 }
-        )
-    }
-
     private var messageFontSize: CGFloat {
         settings.aiFontSize.resolvedSize(fontScale: settings.readerStyle.fontScale)
     }
@@ -234,113 +227,7 @@ struct AIChatView: View {
                     .padding(.bottom, 8)
                 #endif
 
-                HStack(alignment: .center, spacing: 6) {
-                    let modelGroups = catalog.configuredModelGroups()
-                    let selection = catalog.activeSelection(in: modelGroups)
-                    let currentModel = selection?.model
-                    let activeEffort = currentModel?.resolvedEffort(settings.aiReasoningEffort)
-                    let modelTriggerTitle = triggerTitle(for: selection, in: modelGroups)
-                    #if os(macOS)
-                    if !modelGroups.isEmpty {
-                        AIMenuTrigger(
-                            title: modelTriggerTitle,
-                            chevron: "chevron.up.chevron.down"
-                        ) {
-                            modelMenuContent(groups: modelGroups, selection: selection)
-                        }
-                        .help(modelTriggerTitle)
-                    }
-
-                    if let currentModel, currentModel.supportsReasoningSelection, let effort = activeEffort {
-                        AIMenuTrigger(
-                            title: effort.label,
-                            systemImage: "brain",
-                            chevron: "chevron.up.chevron.down"
-                        ) {
-                            Picker("思考强度", selection: effortSelection(active: effort)) {
-                                ForEach(currentModel.reasoningEfforts) { option in
-                                    Text(option.label).tag(option)
-                                }
-                            }
-                            .pickerStyle(.inline)
-                        }
-                        .fixedSize(horizontal: true, vertical: false)
-                        .layoutPriority(1)
-                    }
-                    #else
-                    if !modelGroups.isEmpty {
-                        Button {
-                            dismissInputFocus()
-                            showModelPicker = true
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text(modelTriggerTitle)
-                                    .font(.footnote.weight(.medium))
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 5)
-                            .frame(minHeight: sendButtonSize)
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .sheet(isPresented: $showModelPicker) {
-                            modelPickerSheet
-                        }
-                        .onChange(of: showModelPicker) { _, presented in
-                            if !presented {
-                                modelSearch = ""
-                            }
-                        }
-                    }
-
-                    if let currentModel, currentModel.supportsReasoningSelection, let effort = activeEffort {
-                        DropdownButton(item: AIDropdown.effort, alignment: .center, size: .compact) { _ in
-                            HStack(spacing: 4) {
-                                if !dynamicTypeSize.isAccessibilitySize {
-                                    Image(systemName: "brain")
-                                        .font(.footnote.weight(.medium))
-                                }
-                                Text(effort.label)
-                                    .font(.footnote.weight(.medium))
-                                    .lineLimit(1)
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 5)
-                            .frame(minHeight: sendButtonSize)
-                            .contentShape(.rect)
-                        }
-                        .tint(.primary)
-                        .accessibilityLabel("思考强度，\(effort.label)")
-                        .fixedSize(horizontal: true, vertical: false)
-                        .layoutPriority(1)
-                    }
-                    #endif
-
-                    Spacer(minLength: 4)
-
-                    sendButton
-                        .fixedSize()
-                        .layoutPriority(2)
-                }
-                #if os(macOS)
-                .padding(.leading, 8)
-                .padding(.trailing, 9)
-                .padding(.bottom, 8)
-                #else
-                .padding(.leading, 3)
-                .padding(.trailing, 12)
-                .padding(.bottom, 10)
-                #endif
+                composerControls
             }
             .background(
                 Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.05),
@@ -353,6 +240,38 @@ struct AIChatView: View {
         .padding(.bottom, 12)
         #else
         .padding(.bottom, 2)
+        #endif
+    }
+
+    private var composerControls: some View {
+        let groups = catalog.configuredModelGroups()
+        let selection = catalog.activeSelection(in: groups)
+        return HStack(alignment: .center, spacing: 6) {
+            if !groups.isEmpty {
+                modelButton(groups: groups, selection: selection)
+            }
+
+            if let model = selection?.model, model.supportsReasoningSelection,
+               let effort = model.resolvedEffort(settings.aiReasoningEffort) {
+                effortButton(model: model, effort: effort)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
+            }
+
+            Spacer(minLength: 4)
+
+            sendButton
+                .fixedSize()
+                .layoutPriority(2)
+        }
+        #if os(macOS)
+        .padding(.leading, 8)
+        .padding(.trailing, 9)
+        .padding(.bottom, 8)
+        #else
+        .padding(.leading, 3)
+        .padding(.trailing, 12)
+        .padding(.bottom, 10)
         #endif
     }
 
@@ -408,6 +327,36 @@ struct AIChatView: View {
     }
 
     #if os(macOS)
+    private func modelButton(groups: [AIModelGroup], selection: AIModelCatalog.Selection?) -> some View {
+        let title = triggerTitle(for: selection, in: groups)
+        return AIMenuTrigger(title: title, chevron: "chevron.up.chevron.down") {
+            modelMenuContent(groups: groups, selection: selection)
+        }
+        .help(title)
+    }
+
+    private func effortButton(model: AIModelOption, effort: AIReasoningEffort) -> some View {
+        AIMenuTrigger(
+            title: effort.label,
+            systemImage: "brain",
+            chevron: "chevron.up.chevron.down"
+        ) {
+            Picker("思考强度", selection: effortSelection(active: effort)) {
+                ForEach(model.reasoningEfforts) { option in
+                    Text(option.label).tag(option)
+                }
+            }
+            .pickerStyle(.inline)
+        }
+    }
+
+    private func effortSelection(active: AIReasoningEffort) -> Binding<AIReasoningEffort> {
+        Binding(
+            get: { active },
+            set: { settings.aiReasoningEffort = $0 }
+        )
+    }
+
     @ViewBuilder
     private func modelMenuContent(groups: [AIModelGroup], selection: AIModelCatalog.Selection?) -> some View {
         let showGroupHeaders = groups.count > 1
@@ -450,6 +399,60 @@ struct AIChatView: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
     #else
+    private func modelButton(groups: [AIModelGroup], selection: AIModelCatalog.Selection?) -> some View {
+        let title = triggerTitle(for: selection, in: groups)
+        return Button {
+            dismissInputFocus()
+            showModelPicker = true
+        } label: {
+            composerLabel {
+                Text(title)
+                    .font(.footnote.weight(.medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+        .buttonStyle(.plain)
+        .sheet(isPresented: $showModelPicker) {
+            modelPickerSheet
+        }
+        .onChange(of: showModelPicker) { _, presented in
+            if !presented {
+                modelSearch = ""
+            }
+        }
+    }
+
+    private func effortButton(model _: AIModelOption, effort: AIReasoningEffort) -> some View {
+        DropdownButton(item: AIDropdown.effort, alignment: .center, size: .compact) { _ in
+            composerLabel {
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Image(systemName: "brain")
+                        .font(.footnote.weight(.medium))
+                }
+                Text(effort.label)
+                    .font(.footnote.weight(.medium))
+                    .lineLimit(1)
+            }
+        }
+        .tint(.primary)
+        .accessibilityLabel("思考强度，\(effort.label)")
+    }
+
+    private func composerLabel(@ViewBuilder content: () -> some View) -> some View {
+        HStack(spacing: 4) {
+            content()
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+        }
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 5)
+        .frame(minHeight: sendButtonSize)
+        .contentShape(.rect)
+    }
+
     private func filteredModelGroups(_ modelGroups: [AIModelGroup]) -> [AIModelGroup] {
         let query = modelSearch.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return modelGroups }

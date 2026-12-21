@@ -64,49 +64,15 @@ private struct AnnotationRow: View {
     @State private var isHovering = false
 
     var body: some View {
-        let accent = annotation.highlightColor.accent
-        let quote = annotation.text.isEmpty ? (isBookmark ? "插图页" : "插图") : displayText(annotation.text)
         Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: isBookmark ? "bookmark.fill" : "highlighter")
-                    .foregroundStyle(isBookmark ? Color.red : accent)
-                    .frame(width: 14)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(quote)
-                        .lineLimit(isBookmark ? 2 : 4)
-                    if !annotation.note.isEmpty {
-                        Text(annotation.note)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(3)
-                            .padding(.leading, 8)
-                            .overlay(alignment: .leading) {
-                                Capsule().fill(accent).frame(width: 2)
-                            }
-                    }
-                    HStack(spacing: 8) {
-                        Text(annotation.created.formatted(date: .abbreviated, time: .omitted))
-                        Text(annotation.created, format: .verbatim(
-                            "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)",
-                            timeZone: .autoupdatingCurrent,
-                            calendar: .autoupdatingCurrent
-                        ))
-                        if let progress {
-                            Spacer(minLength: 0)
-                            Text(progress.formatted(.percent.precision(.fractionLength(0))))
-                                .fixedSize()
-                        }
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(isHovering ? Color.primary.opacity(0.08) : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 6))
-            .contentShape(Rectangle())
+            AnnotationRowContent(annotation: annotation, isBookmark: isBookmark,
+                                 progress: progress, displayText: displayText,
+                                 spacing: 8, iconWidth: 14)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(isHovering ? Color.primary.opacity(0.08) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 6)

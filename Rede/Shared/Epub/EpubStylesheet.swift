@@ -20,14 +20,7 @@ nonisolated enum EpubStylesheet {
 
         while cursor < css.endIndex {
             let ch = css[cursor]
-            if ch == "/" && nextChar(in: css, after: cursor) == "*" {
-                cursor = skipComment(in: css, from: cursor)
-                continue
-            }
-            if ch == "\"" || ch == "'" {
-                cursor = skipString(in: css, from: cursor)
-                continue
-            }
+            if skipCommentOrString(ch, in: css, at: &cursor) { continue }
             if ch == "@" {
                 let nameStart = css.index(after: cursor)
                 let nameEnd = scanIdentifierEnd(in: css, from: nameStart)
@@ -150,13 +143,7 @@ nonisolated enum EpubStylesheet {
     private static func extractImportURL(from prelude: String) -> String? {
         guard let start = skipWhitespaceAndComments(in: prelude, from: prelude.startIndex),
               start < prelude.endIndex else { return nil }
-        let ch = prelude[start]
-        if ch == "\"" || ch == "'" {
-            let end = skipString(in: prelude, from: start)
-            let innerStart = prelude.index(after: start)
-            let innerEnd = end > innerStart ? prelude.index(before: end) : innerStart
-            return unescapeCSSString(String(prelude[innerStart..<innerEnd]))
-        }
+        if let url = quotedString(in: prelude, from: start) { return url }
         return extractURLFunctionArg(from: String(prelude[start...]))
     }
 
@@ -164,25 +151,13 @@ nonisolated enum EpubStylesheet {
         var i = text.startIndex
         while i < text.endIndex {
             let ch = text[i]
-            if ch == "/" && nextChar(in: text, after: i) == "*" {
-                i = skipComment(in: text, from: i)
-                continue
-            }
-            if ch == "\"" || ch == "'" {
-                i = skipString(in: text, from: i)
-                continue
-            }
+            if skipCommentOrString(ch, in: text, at: &i) { continue }
             if (ch == "u" || ch == "U"),
                text[i...].lowercased().hasPrefix("url(") {
                 let argStart = text.index(i, offsetBy: 4)
                 guard let trimmedStart = skipWhitespaceAndComments(in: text, from: argStart),
                       trimmedStart < text.endIndex else { return nil }
-                if text[trimmedStart] == "\"" || text[trimmedStart] == "'" {
-                    let strEnd = skipString(in: text, from: trimmedStart)
-                    let innerStart = text.index(after: trimmedStart)
-                    let innerEnd = strEnd > innerStart ? text.index(before: strEnd) : innerStart
-                    return unescapeCSSString(String(text[innerStart..<innerEnd]))
-                }
+                if let url = quotedString(in: text, from: trimmedStart) { return url }
                 var argEnd = trimmedStart
                 while argEnd < text.endIndex && text[argEnd] != ")" {
                     if text[argEnd] == "\\" {
@@ -197,6 +172,12 @@ nonisolated enum EpubStylesheet {
             i = text.index(after: i)
         }
         return nil
+    }
+
+    private static func quotedString(in text: String, from start: String.Index) -> String? {
+        guard text[start] == "\"" || text[start] == "'" else { return nil }
+        let end = skipString(in: text, from: start)
+        return unescapeCSSString(String(text[text.index(after: start)..<end].dropLast()))
     }
 
     private static func unescapeCSSString(_ value: String) -> String {
@@ -234,14 +215,7 @@ nonisolated enum EpubStylesheet {
         var i = start
         while i < text.endIndex {
             let ch = text[i]
-            if ch == "/" && nextChar(in: text, after: i) == "*" {
-                i = skipComment(in: text, from: i)
-                continue
-            }
-            if ch == "\"" || ch == "'" {
-                i = skipString(in: text, from: i)
-                continue
-            }
+            if skipCommentOrString(ch, in: text, at: &i) { continue }
             if ch == "(" { depth += 1 }
             else if ch == ")" && depth > 0 { depth -= 1 }
             else if ch == separator && depth == 0 { return i }
@@ -274,6 +248,17 @@ nonisolated enum EpubStylesheet {
     private static func nextChar(in text: String, after index: String.Index) -> Character? {
         let next = text.index(after: index)
         return next < text.endIndex ? text[next] : nil
+    }
+
+    private static func skipCommentOrString(_ ch: Character, in text: String, at index: inout String.Index) -> Bool {
+        if ch == "/" && nextChar(in: text, after: index) == "*" {
+            index = skipComment(in: text, from: index)
+        } else if ch == "\"" || ch == "'" {
+            index = skipString(in: text, from: index)
+        } else {
+            return false
+        }
+        return true
     }
 
     private static func skipComment(in text: String, from start: String.Index) -> String.Index {
@@ -340,14 +325,7 @@ nonisolated enum EpubStylesheet {
         var i = openBrace
         while i < text.endIndex {
             let ch = text[i]
-            if ch == "/" && nextChar(in: text, after: i) == "*" {
-                i = skipComment(in: text, from: i)
-                continue
-            }
-            if ch == "\"" || ch == "'" {
-                i = skipString(in: text, from: i)
-                continue
-            }
+            if skipCommentOrString(ch, in: text, at: &i) { continue }
             if ch == "{" { depth += 1 }
             else if ch == "}" {
                 depth -= 1
