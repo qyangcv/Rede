@@ -63,10 +63,15 @@ private struct BackgroundSwatch: View {
                 .frame(width: 24, height: 24)
                 .padding(3)
                 .overlay(Circle().strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 2))
+                #if os(iOS)
+                .padding(UIDevice.current.userInterfaceIdiom == .pad ? 5 : 0)
+                #endif
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .help(name)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -74,6 +79,7 @@ struct HighlightColorDots: View {
     let selection: HighlightColor?
     var size: CGFloat = 14
     var spacing: CGFloat = 8
+    var targetSize: CGFloat?
     let onSelect: (HighlightColor) -> Void
 
     var body: some View {
@@ -93,7 +99,8 @@ struct HighlightColorDots: View {
                             }
                         }
                         .frame(width: size, height: size)
-                        .contentShape(Circle())
+                        .frame(width: targetSize, height: targetSize)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .help(color.name)
@@ -111,7 +118,8 @@ struct HighlightColorFilterBar: View {
         #if os(iOS)
         let barSpacing: CGFloat = 12
         let dotSize: CGFloat = 18
-        let dotSpacing: CGFloat = 10
+        let targetSize: CGFloat? = UIDevice.current.userInterfaceIdiom == .pad ? 38 : nil
+        let dotSpacing: CGFloat = targetSize == nil ? 10 : 0
         let labelFont: Font = .subheadline
         let labelHorizontal: CGFloat = 10
         let labelVertical: CGFloat = 4
@@ -119,6 +127,7 @@ struct HighlightColorFilterBar: View {
         let barSpacing: CGFloat = 8
         let dotSize: CGFloat = 13
         let dotSpacing: CGFloat = 6
+        let targetSize: CGFloat? = nil
         let labelFont: Font = .caption
         let labelHorizontal: CGFloat = 8
         let labelVertical: CGFloat = 3
@@ -137,7 +146,7 @@ struct HighlightColorFilterBar: View {
             }
             .buttonStyle(.plain)
 
-            HighlightColorDots(selection: selection, size: dotSize, spacing: dotSpacing) { color in
+            HighlightColorDots(selection: selection, size: dotSize, spacing: dotSpacing, targetSize: targetSize) { color in
                 selection = selection == color ? nil : color
             }
         }

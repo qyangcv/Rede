@@ -91,21 +91,26 @@ final class Settings {
     var pageTransition: PageTransition { didSet { save() } }
     var highlightColor: HighlightColor { didSet { save() } }
 
-    #if os(macOS)
+    var readerPageLayout: ReaderPageLayout { didSet { save() } }
+    var readerPageMargin: Int {
+        didSet { if readerPageMargin != oldValue { save() } }
+    }
     static let readerPageMarginRange = 3...30
+    #if os(iOS)
+    static let defaultReaderPageMargin = 6
+    #else
     static let defaultReaderPageMargin = 4
+    #endif
     static let readerPageMarginMinPx = 24
+
+    var showMarginNotes: Bool { didSet { save() } }
+    #if os(macOS)
+    var showProgressBarBookmarks: Bool { didSet { save() } }
     static let defaultAIPanelWidth: Double = 380
 
     var readerTitle: ReaderTitle { didSet { save() } }
     var readerWindowMode: ReaderWindowMode { didSet { save() } }
     var restoreReaderWindows: Bool { didSet { save() } }
-    var showProgressBarBookmarks: Bool { didSet { save() } }
-    var showMarginNotes: Bool { didSet { save() } }
-    var readerPageLayout: ReaderPageLayout { didSet { save() } }
-    var readerPageMargin: Int {
-        didSet { if readerPageMargin != oldValue { save() } }
-    }
     var useMetadataTitle: Bool { didSet { save() } }
     var aiPanelOpen: Bool {
         didSet { if aiPanelOpen != oldValue { save() } }
@@ -276,14 +281,14 @@ final class Settings {
         var appearance: Appearance?
         var pageTransition: PageTransition?
         var highlightColor: HighlightColor?
+        var readerPageLayout: ReaderPageLayout?
+        var readerPageMargin: Int?
+        var showMarginNotes: Bool?
         #if os(macOS)
+        var showProgressBarBookmarks: Bool?
         var readerTitle: ReaderTitle?
         var readerWindowMode: ReaderWindowMode?
         var restoreReaderWindows: Bool?
-        var showProgressBarBookmarks: Bool?
-        var showMarginNotes: Bool?
-        var readerPageLayout: ReaderPageLayout?
-        var readerPageMargin: Int?
         var useMetadataTitle: Bool?
         var aiPanelOpen: Bool?
         var aiPanelWidth: Double?
@@ -318,15 +323,15 @@ final class Settings {
         appearance = snapshot?.appearance ?? .system
         pageTransition = snapshot?.pageTransition ?? .default
         highlightColor = snapshot?.highlightColor ?? .yellow
-        #if os(macOS)
-        readerTitle = snapshot?.readerTitle ?? .chapter
-        readerWindowMode = snapshot?.readerWindowMode ?? .single
-        restoreReaderWindows = snapshot?.restoreReaderWindows ?? true
-        showProgressBarBookmarks = snapshot?.showProgressBarBookmarks ?? true
-        showMarginNotes = snapshot?.showMarginNotes ?? true
         readerPageLayout = snapshot?.readerPageLayout ?? .default
         let savedMargin = snapshot?.readerPageMargin ?? Self.defaultReaderPageMargin
         readerPageMargin = min(max(savedMargin, Self.readerPageMarginRange.lowerBound), Self.readerPageMarginRange.upperBound)
+        showMarginNotes = snapshot?.showMarginNotes ?? true
+        #if os(macOS)
+        showProgressBarBookmarks = snapshot?.showProgressBarBookmarks ?? true
+        readerTitle = snapshot?.readerTitle ?? .chapter
+        readerWindowMode = snapshot?.readerWindowMode ?? .single
+        restoreReaderWindows = snapshot?.restoreReaderWindows ?? true
         useMetadataTitle = snapshot?.useMetadataTitle ?? false
         aiPanelOpen = snapshot?.aiPanelOpen ?? false
         aiPanelWidth = max(snapshot?.aiPanelWidth ?? Self.defaultAIPanelWidth, 300)
@@ -386,14 +391,14 @@ final class Settings {
                                     aiCustomProviders: aiCustomProviders,
                                     aiSettingsUpdatedAt: aiSettingsUpdatedAt,
                                     aiProviderUpdatedAt: aiProviderUpdatedAt)
+            snapshot.readerPageLayout = readerPageLayout
+            snapshot.readerPageMargin = readerPageMargin
+            snapshot.showMarginNotes = showMarginNotes
             #if os(macOS)
+            snapshot.showProgressBarBookmarks = showProgressBarBookmarks
             snapshot.readerTitle = readerTitle
             snapshot.readerWindowMode = readerWindowMode
             snapshot.restoreReaderWindows = restoreReaderWindows
-            snapshot.showProgressBarBookmarks = showProgressBarBookmarks
-            snapshot.showMarginNotes = showMarginNotes
-            snapshot.readerPageLayout = readerPageLayout
-            snapshot.readerPageMargin = readerPageMargin
             snapshot.useMetadataTitle = useMetadataTitle
             snapshot.aiPanelOpen = aiPanelOpen
             snapshot.aiPanelWidth = aiPanelWidth

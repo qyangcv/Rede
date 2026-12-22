@@ -20,7 +20,7 @@ final class AIModelCatalog {
     }
 
     private static var cacheURL: URL {
-        AppPaths.root.appending(components: ".settings", "ai-models.json")
+        AppPaths.settingsDirectory.appending(component: "ai-models.json")
     }
 
     private var cache: [String: CacheEntry] = [:]

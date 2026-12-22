@@ -33,6 +33,10 @@ nonisolated struct EpubManifestItem {
     let path: String
     let mediaType: String
     let properties: Set<String>
+
+    var isTextDocument: Bool {
+        ["application/xhtml+xml", "text/html", "application/xml", "text/xml"].contains(mediaType)
+    }
 }
 
 nonisolated struct EpubTocEntry: Identifiable {
@@ -53,6 +57,17 @@ nonisolated enum EpubParsingError: LocalizedError {
     case entryNotFound(String)
 
     var errorDescription: String? { "书籍文件损坏" }
+}
+
+nonisolated func epubTextEncoding(_ data: Data) -> String.Encoding {
+    let utf16 = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
+    return utf16 ? .utf16 : .utf8
+}
+
+nonisolated func parseEpubDocument(_ data: Data) -> (any Searchable)? {
+    let encoding = epubTextEncoding(data)
+    return (try? XML(xml: data, encoding: encoding))
+        ?? (try? HTML(html: data, encoding: encoding))
 }
 
 nonisolated func parseEpub(_ data: Data) throws -> EpubBook {

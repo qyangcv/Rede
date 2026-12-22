@@ -130,10 +130,9 @@ final class PublicationDocumentRelay: NSObject, WKScriptMessageHandlerWithReply 
                                didReceive message: WKScriptMessage) async -> (Any?, String?) {
         guard message.frameInfo.isMainFrame, let path = message.body as? String,
               let item = book.model.manifest.values.first(where: { $0.path == path }),
-              ["application/xhtml+xml", "text/html", "application/xml", "text/xml"].contains(item.mediaType),
+              item.isTextDocument,
               let data = try? book.fetcher.data(at: path) else { return (nil, nil) }
-        let utf16 = data.starts(with: [0xff, 0xfe]) || data.starts(with: [0xfe, 0xff])
-        guard let source = String(data: data, encoding: utf16 ? .utf16 : .utf8) else { return (nil, nil) }
+        guard let source = String(data: data, encoding: epubTextEncoding(data)) else { return (nil, nil) }
         return (["source": source, "type": item.mediaType], nil)
     }
 }

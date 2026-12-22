@@ -12,12 +12,9 @@ struct AnnotationPanel: View {
 
     @State private var colorFilter: HighlightColor?
 
-    private var filteredHighlights: [Annotation] {
-        guard let colorFilter else { return highlights }
-        return highlights.filter { $0.highlightColor == colorFilter }
-    }
-
     var body: some View {
+        let content = AnnotationSections(toc: toc, bookmarks: bookmarks, highlights: highlights,
+                                         kind: kind, colorFilter: colorFilter)
         VStack(spacing: 0) {
             Picker("标注", selection: $kind) {
                 Text("书签").tag(Annotation.Kind.bookmark)
@@ -27,7 +24,7 @@ struct AnnotationPanel: View {
             .labelsHidden()
             .padding(10)
 
-            if kind == .highlight, !highlights.isEmpty {
+            if content.showsColorFilter {
                 HighlightColorFilterBar(selection: $colorFilter)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 8)
@@ -36,8 +33,8 @@ struct AnnotationPanel: View {
             Divider()
 
             AnnotationList(kind: kind,
-                           sections: AnnotationSections(toc: toc).sections(for: kind == .bookmark ? bookmarks : filteredHighlights),
-                           isFiltered: kind == .highlight && !highlights.isEmpty && colorFilter != nil,
+                           sections: content.sections,
+                           isFiltered: content.isFiltered,
                            progress: progress, displayText: displayText, onSelect: onSelect,
                            onDelete: onDelete)
                 .id(kind)

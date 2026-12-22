@@ -4,30 +4,6 @@ import CryptoKit
 import ImageIO
 import UniformTypeIdentifiers
 
-enum AppPaths {
-    #if REDE_TESTING
-    static let root = TestEnvironment.root
-    nonisolated static let caches = TestEnvironment.root.appending(component: "Caches", directoryHint: .isDirectory)
-    #else
-    #if os(macOS) && DEBUG
-    nonisolated static let caches = URL.cachesDirectory.appending(component: "Rede-Debug", directoryHint: .isDirectory)
-    #else
-    nonisolated static let caches = URL.cachesDirectory
-    #endif
-    #if DEBUG
-    static let root = URL.applicationSupportDirectory
-        .appending(component: "Rede-Debug", directoryHint: .isDirectory)
-    #else
-    static let root = URL.applicationSupportDirectory
-        .appending(component: "Rede", directoryHint: .isDirectory)
-    #endif
-    #endif
-    static let library = root.appending(component: ".library", directoryHint: .isDirectory)
-    static let store = library.appending(component: "library.store")
-    static let settings = root.appending(components: ".settings", "settings.json")
-    static let fonts = root.appending(component: ".fonts", directoryHint: .isDirectory)
-}
-
 enum CloudSync {
     static let container = "iCloud.dev.qyang.Rede"
     #if REDE_TESTING

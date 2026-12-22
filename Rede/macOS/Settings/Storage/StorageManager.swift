@@ -245,8 +245,8 @@ private nonisolated struct DiskUsage: Sendable {
         result.application = files.size(Bundle.main.bundleURL)
         for url in files.children(root) {
             switch url.lastPathComponent {
-            case ".library": libraryBytes = files.size(url)
-            case ".fonts":
+            case AppPaths.library.lastPathComponent: libraryBytes = files.size(url)
+            case AppPaths.fonts.lastPathComponent:
                 for package in files.children(url) {
                     result.fontSizes[package.lastPathComponent] = files.size(package)
                 }

@@ -1,19 +1,5 @@
 import SwiftUI
 
-struct TOCItem: Identifiable {
-    let entry: EpubTocEntry
-    let path: [EpubTocEntry]
-    var depth: Int { path.count - 1 }
-    var id: String { entry.id }
-
-    static func flatten(_ entries: [EpubTocEntry], ancestors: [EpubTocEntry] = []) -> [TOCItem] {
-        entries.flatMap { entry in
-            let path = ancestors + [entry]
-            return [TOCItem(entry: entry, path: path)] + flatten(entry.children, ancestors: path)
-        }
-    }
-}
-
 struct TOCList: View {
     let items: [TOCItem]
     let current: TOCItem.ID?
@@ -62,6 +48,9 @@ private struct TOCRow: View {
                 .padding(.leading, 10 + CGFloat(depth) * 16)
                 .padding(.trailing, 10)
                 .padding(.vertical, 6)
+                #if os(iOS)
+                .frame(minHeight: UIDevice.current.userInterfaceIdiom == .pad ? 44 : nil)
+                #endif
                 .fontWeight(isCurrent ? .semibold : nil)
                 .background(isCurrent ? Color.accentColor.opacity(0.15)
                             : isHovering ? Color.primary.opacity(0.08) : Color.clear,
@@ -70,7 +59,9 @@ private struct TOCRow: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 6)
+        #if os(macOS)
         .onHover { isHovering = $0 }
+        #endif
     }
 }
 

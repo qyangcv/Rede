@@ -3,7 +3,6 @@ import SwiftData
 
 @main
 struct RedeApp: App {
-    @State private var session = ReaderSession()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -17,28 +16,46 @@ struct RedeApp: App {
 
     var body: some Scene {
         WindowGroup {
-            #if REDE_TESTING
-            TestLibraryView()
+            LibraryWindow()
                 .onAppear { Settings.shared.appearance.apply() }
-            #else
-            LibraryView()
-                .onAppear { Settings.shared.appearance.apply() }
-            #endif
         }
-        #if !REDE_TESTING
-        .modelContainer(.library)
-        #endif
-        .environment(session)
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
                 BackgroundUpload.shared.end()
             case .background:
-                session.flush()
                 BackgroundUpload.shared.begin()
             default:
                 break
             }
+        }
+    }
+}
+
+private struct LibraryWindow: View {
+    @State private var session = ReaderSession()
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        library
+            .environment(session)
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { session.flush() }
+            }
+    }
+
+    @ViewBuilder
+    private var library: some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            PadLibraryView()
+                .modelContainer(.library)
+        } else {
+            #if REDE_TESTING
+            TestLibraryView()
+            #else
+            LibraryView()
+                .modelContainer(.library)
+            #endif
         }
     }
 }

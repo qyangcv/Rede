@@ -19,15 +19,16 @@ import subprocess
 import sys
 
 target, revisions = sys.argv[1:]
-excluded = "Rede/iOS" if target == "mac" else "Rede/macOS"
+excluded = ["Rede/iOS", "Rede/iPadOS"] if target == "mac" else ["Rede/macOS"]
 subjects = subprocess.check_output([
     "git", "log", "--no-merges", "--format=%s", revisions,
-    "--", ".", f":(exclude){excluded}/**",
+    "--", ".", *(f":(exclude){path}/**" for path in excluded),
 ], encoding="utf-8")
 
 groups = {"feat": "新增功能", "perf": "体验优化", "fix": "问题修复"}
 entries = {kind: [] for kind in groups}
-pattern = re.compile(rf"(feat|perf|fix)(?:\({target}\))?[:：]\s*(\S.*)", re.I)
+platform = "ios|ipados" if target == "ios" else "mac"
+pattern = re.compile(rf"(feat|perf|fix)(?:\((?:{platform})\))?[:：]\s*(\S.*)", re.I)
 for subject in subjects.splitlines():
     match = pattern.fullmatch(subject)
     if match:

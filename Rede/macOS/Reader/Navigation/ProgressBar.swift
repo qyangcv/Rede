@@ -23,7 +23,7 @@ struct BookProgressIndex: Equatable {
         let section: String?
     }
 
-    static let empty = BookProgressIndex(chapterLengths: [], spinePaths: [], toc: [])
+    static let empty = BookProgressIndex(chapterLengths: [], spine: SpineIndex([]), toc: [])
 
     let chapterLengths: [Int]
     let bookProgress: BookProgress
@@ -36,30 +36,24 @@ struct BookProgressIndex: Equatable {
 
     var isEmpty: Bool { total == 0 }
 
-    init(chapterLengths: [Int], spinePaths: [String], toc: [TOCItem]) {
+    init(chapterLengths: [Int], spine: SpineIndex, toc: [TOCItem]) {
         self.chapterLengths = chapterLengths
         let progress = BookProgress(chapterLengths: chapterLengths)
         self.bookProgress = progress
 
-        var spineIndex: [String: Int] = [:]
-        spineIndex.reserveCapacity(spinePaths.count)
-        for (i, path) in spinePaths.enumerated() where spineIndex[path] == nil {
-            spineIndex[path] = i
-        }
-
-        var titles = Array<String?>(repeating: nil, count: spinePaths.count)
-        var sectionTitles = Array<String?>(repeating: nil, count: spinePaths.count)
-        var titleDepths = Array(repeating: -1, count: spinePaths.count)
+        var titles = Array<String?>(repeating: nil, count: spine.paths.count)
+        var sectionTitles = Array<String?>(repeating: nil, count: spine.paths.count)
+        var titleDepths = Array(repeating: -1, count: spine.paths.count)
         var byID: [String: TitleEntry] = [:]
         for item in toc {
             let nonEmpty = item.path.map(\.title).filter { !$0.isEmpty }
             if let leaf = nonEmpty.last {
                 let section = nonEmpty.count > 1 ? nonEmpty.dropLast().joined(separator: " › ") : nil
                 byID[item.id] = TitleEntry(title: leaf, section: section)
-                if let spine = spineIndex[item.entry.path], item.depth > titleDepths[spine] {
-                    titles[spine] = leaf
-                    sectionTitles[spine] = section
-                    titleDepths[spine] = item.depth
+                if let chapter = spine[item.entry.path], item.depth > titleDepths[chapter] {
+                    titles[chapter] = leaf
+                    sectionTitles[chapter] = section
+                    titleDepths[chapter] = item.depth
                 }
             }
         }
@@ -86,13 +80,13 @@ struct BookProgressIndex: Equatable {
                 var seenSpines: Set<Int> = []
                 var rawTicks: [ChapterTick] = []
                 for item in toc where item.depth <= depth {
-                    guard let spine = spineIndex[item.entry.path],
-                          spine < chapterLengths.count,
-                          seenSpines.insert(spine).inserted else { continue }
-                    let p = Double(progress.prefixSums[spine]) / Double(progress.total)
+                    guard let chapter = spine[item.entry.path],
+                          chapter < chapterLengths.count,
+                          seenSpines.insert(chapter).inserted else { continue }
+                    let p = Double(progress.prefixSums[chapter]) / Double(progress.total)
                     guard p > 0.002 && p < 0.998 else { continue }
                     let title = item.path.last(where: { !$0.title.isEmpty })?.title
-                    rawTicks.append(ChapterTick(chapter: spine, progress: p, title: title))
+                    rawTicks.append(ChapterTick(chapter: chapter, progress: p, title: title))
                 }
                 rawTicks.sort { $0.progress < $1.progress }
                 var deduped: [ChapterTick] = []
@@ -218,7 +212,7 @@ struct ReaderProgressBar: View {
     let position: ReadingPosition?
     let progressRevision: Int
     let chapterLengths: [Int]
-    let spine: [EpubManifestItem]
+    let spine: SpineIndex
     let toc: [TOCItem]
     let bookmarks: [Annotation]
     var conversion: ChineseConversion? = nil
@@ -373,12 +367,12 @@ struct ReaderProgressBar: View {
             if !shown { snappedBookmark = nil }
         }
         .onChange(of: chapterLengths, initial: true) { _, lengths in
-            let rebuilt = BookProgressIndex(chapterLengths: lengths, spinePaths: spine.map(\.path), toc: toc)
+            let rebuilt = BookProgressIndex(chapterLengths: lengths, spine: spine, toc: toc)
             index = rebuilt
             bookmarkMarks = rebuilt.bookmarkTicks(for: bookmarks)
         }
         .onChange(of: conversion) { _, newConversion in
-            let rebuilt = BookProgressIndex(chapterLengths: chapterLengths, spinePaths: spine.map(\.path), toc: toc)
+            let rebuilt = BookProgressIndex(chapterLengths: chapterLengths, spine: spine, toc: toc)
             index = rebuilt
             bookmarkMarks = rebuilt.bookmarkTicks(for: bookmarks)
             if let current = snappedBookmark {
@@ -398,7 +392,7 @@ struct ReaderProgressBar: View {
         .onChange(of: activePreviewKey) { _, key in
             guard let key else { return }
             if previewStore == nil {
-                previewStore = ChapterPreviewStore(epubData: loadEpubData(), spinePaths: spine.map(\.path),
+                previewStore = ChapterPreviewStore(epubData: loadEpubData(), spinePaths: spine.paths,
                                                    maxLines: previewLineLimit, conversion: conversion)
             }
             if let offset = key.offset {
