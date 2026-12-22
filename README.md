@@ -4,7 +4,7 @@
 
 # Rede
 
-一款好看、轻量的 iOS / macOS 电子书阅读器。
+一款好看、轻量的 iOS / iPadOS / macOS 电子书阅读器。
 
 专为中文阅读设计，通过 iCloud 同步，支持 AI 功能。
 
@@ -46,8 +46,8 @@ brew install --cask qyangcv/tap/rede
 
 或手动安装：从 [Releases](https://github.com/qyangcv/Rede/releases/latest) 下载最新的 `Rede.dmg`
 
-### iOS
-> 需要 iOS 版本 >= 26.0
+### iOS / iPadOS
+> 需要 iOS / iPadOS 版本 >= 26.0
 
 1. 在 App Store 安装 [TestFlight](https://apps.apple.com/app/testflight/id899247664)。
 2. 通过 [TestFlight 链接](https://testflight.apple.com/join/UvDG6ykV) 安装 Rede 测试版。
@@ -75,7 +75,6 @@ Rede 的云同步功能不会收集您的任何信息，包括：
 
 ## 已知局限
 
-- 不支持 iPadOS
 - 不支持 PDF、 DRM 加密书籍、固定版式书籍、漫画或画册
 - 有限的繁体中文支持，不支持竖排文字，不支持竖向滚动翻页
 - 不支持自定义书源、WebDAV、OPDS 和 Calibre
@@ -83,6 +82,7 @@ Rede 的云同步功能不会收集您的任何信息，包括：
 
 ## 开发记录
 
+- [x] 支持 iPadOS (2026.12.22)
 - [x] 支持 AI 功能（2026.12.13），[查看效果图](.asserts/ai-feature.png)。
 - [x] 支持繁体中文转简体中文（2026.12.01），[查看效果图](.asserts/t2s.png)。
 - [x] 支持 AZW3 / MOBI / TXT 格式（2026.11.28）
