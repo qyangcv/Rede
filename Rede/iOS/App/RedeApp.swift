@@ -46,16 +46,11 @@ private struct LibraryWindow: View {
 
     @ViewBuilder
     private var library: some View {
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            PadLibraryView()
-                .modelContainer(.library)
-        } else {
-            #if REDE_TESTING
-            TestLibraryView()
-            #else
-            LibraryView()
-                .modelContainer(.library)
-            #endif
-        }
+        #if REDE_TESTING
+        TestLibraryView()
+        #else
+        LibraryView()
+            .modelContainer(.library)
+        #endif
     }
 }

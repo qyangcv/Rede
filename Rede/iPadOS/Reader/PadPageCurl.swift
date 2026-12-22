@@ -92,11 +92,17 @@ final class PadPageCurl: NSObject, UIGestureRecognizerDelegate {
     }
 
     func detach() {
+        guard pan.view != nil else { return }
         reader.webView.removeGestureRecognizer(pan)
-        reset()
+        stopTurning()
     }
 
     func reset() {
+        stopTurning()
+        updateGestures()
+    }
+
+    private func stopTurning() {
         pending.removeAll()
         dragging = nil
         destination = nil
@@ -107,7 +113,6 @@ final class PadPageCurl: NSObject, UIGestureRecognizerDelegate {
         following = nil
         surface.isHidden = true
         surface.clear()
-        updateGestures()
     }
 
     func updateGestures() {

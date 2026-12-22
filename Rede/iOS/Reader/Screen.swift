@@ -2,8 +2,6 @@ import SwiftData
 import SwiftUI
 
 struct ReaderScreen: View {
-    private static let edge = 0.3
-
     private enum Panel: Identifiable, Hashable {
         case toc, search, annotations, ai, style, settings
         case note(String)
@@ -330,10 +328,9 @@ struct ReaderScreen: View {
         else { directPanel = .ai }
     }
 
-    private func handleTap(_ x: Double) {
+    private func handleTap(_ direction: PageDirection?) {
         if toolbarExposed { toolbarVisible = false }
-        else if x < Self.edge { session.turner?.turn(settings.tapLeftToTurnNext ? .next : .prev) }
-        else if x > 1 - Self.edge { session.turner?.turn(.next) }
+        else if let direction { session.turner?.turn(direction) }
         else if navigatingSearch { closeSearch() }
         else if tool == .style { tool = nil }
         else { toolbarVisible = true }

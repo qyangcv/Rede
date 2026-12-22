@@ -46,8 +46,8 @@ struct PadLibraryView: View {
             PadReaderScreen()
                 .id(session.book?.id)
         }
-        .onChange(of: books.map(\.id), initial: true) {
-            Task { BookMerger.merge(in: modelContext) }
+        .onChange(of: books.map(\.id), initial: true) { _, ids in
+            BookMerger.scheduleIfNeeded(ids, in: modelContext)
         }
         .onChange(of: categories.map(\.id)) { _, ids in
             if case .category(let id) = section, !ids.contains(id) {

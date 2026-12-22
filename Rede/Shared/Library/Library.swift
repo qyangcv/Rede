@@ -511,10 +511,16 @@ enum BookRemover {
 }
 
 enum BookMerger {
-    static func merge(in context: ModelContext) {
+    static func scheduleIfNeeded(_ ids: [Book.ID], in context: ModelContext) {
+        guard Set(ids).count < ids.count else { return }
+        Task { merge(in: context) }
+    }
+
+    private static func merge(in context: ModelContext) {
         guard let books = try? context.fetch(FetchDescriptor<Book>(sortBy: [SortDescriptor(\.date)]))
         else { return }
         var kept: [String: Book] = [:]
+        var merged = false
         for book in books {
             guard let first = kept[book.id] else {
                 kept[book.id] = book
@@ -529,8 +535,9 @@ enum BookMerger {
                 first.categoryUpdatedAt = book.categoryUpdatedAt
             }
             context.delete(book)
+            merged = true
         }
-        if context.hasChanges { try? context.save() }
+        if merged { try? context.save() }
     }
 }
 

@@ -36,11 +36,12 @@ enum AnnotationAction {
 }
 
 final class Reader: NSObject,  WKNavigationDelegate {
-    private let tocIndex: TOCIndex
-    let book: EpubBook
+    private let resources: ReaderResources
+    private var tocIndex: TOCIndex { resources.tocIndex }
+    var book: EpubBook { resources.book }
     var spineIndex: SpineIndex { tocIndex.spine }
     var tocAnchors: [[String]] { tocIndex.tocAnchors }
-    private(set) var toc: [TOCItem]
+    var toc: [TOCItem] { tocIndex.items(using: conversion) }
     let webView: ReaderWebView
 
     private let bridge: JSBridge
@@ -80,25 +81,23 @@ final class Reader: NSObject,  WKNavigationDelegate {
     private var ready = false
 
     convenience init(book: EpubBook, start: ReadingPosition?, conversion: ChineseConversion? = nil) {
-        self.init(book: book, tocIndex: TOCIndex(model: book.model), start: start, conversion: conversion)
+        self.init(resources: ReaderResources(book: book), start: start, conversion: conversion)
     }
 
     convenience init(replicaOf main: Reader) {
-        self.init(book: main.book, tocIndex: main.tocIndex, start: main.position, conversion: main.conversion)
+        self.init(resources: main.resources, start: main.position, conversion: main.conversion)
     }
 
-    private init(book: EpubBook, tocIndex: TOCIndex, start: ReadingPosition?, conversion: ChineseConversion?) {
-        self.book = book
-        self.tocIndex = tocIndex
+    private init(resources: ReaderResources, start: ReadingPosition?, conversion: ChineseConversion?) {
+        self.resources = resources
         self.position = start
         self.conversion = conversion
-        self.toc = tocIndex.items(using: conversion)
 
         let config = WKWebViewConfiguration()
-        config.setURLSchemeHandler(EpubSchemeHandler(book: book), forURLScheme: EpubSchemeHandler.scheme)
+        config.setURLSchemeHandler(EpubSchemeHandler(resources: resources), forURLScheme: EpubSchemeHandler.scheme)
         config.setURLSchemeHandler(AppResourceSchemeHandler(), forURLScheme: AppResourceSchemeHandler.scheme)
 
-        config.userContentController.addScriptMessageHandler(PublicationDocumentRelay(book: book),
+        config.userContentController.addScriptMessageHandler(PublicationDocumentRelay(book: resources.book),
                                                              contentWorld: .page, name: "publicationDocument")
         let relay = MessageRelay()
         config.userContentController.add(relay, name: Self.progressChannel)
@@ -317,7 +316,6 @@ final class Reader: NSObject,  WKNavigationDelegate {
     func setConversion(_ conversion: ChineseConversion?) {
         guard self.conversion != conversion else { return }
         self.conversion = conversion
-        self.toc = tocIndex.items(using: conversion)
         guard ready else { return }
         Task { await bridge.setConversion(conversion) }
     }

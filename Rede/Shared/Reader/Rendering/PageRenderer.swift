@@ -170,9 +170,22 @@ final class PageRenderer {
         for direction in PageDirection.allCases { fill(direction) }
     }
 
+    private func canTurn(_ direction: PageDirection, from position: ReadingPosition, page: PageInfo) -> Bool {
+        switch direction {
+        case .prev: position.chapter > 0 || page.page > 0
+        case .next: position.chapter + 1 < main.spineIndex.paths.count || page.page + 1 < page.pageCount
+        }
+    }
+
     func isPreparing(_ direction: PageDirection) -> Bool {
-        !isSuspended && (pendingAnchor != nil || rendering[direction] != nil ||
-            (!ready.contains(direction) && (target != nil || !window.isEmpty)))
+        guard !isSuspended else { return false }
+        if let target {
+            return canTurn(direction, from: target.position, page: target.page)
+        }
+        guard !window.isEmpty else { return false }
+        let current = window[center]
+        return canTurn(direction, from: current.position, page: current.page)
+            && (rendering[direction] != nil || !ready.contains(direction))
     }
 
     func neighbor(of page: RenderedPage, _ direction: PageDirection) -> RenderedPage? {
@@ -220,8 +233,7 @@ final class PageRenderer {
         } else {
             return
         }
-        if direction == .prev && from.chapter == 0 && info.page == 0 { return }
-        if direction == .next && from.chapter == main.spineIndex.paths.count - 1 && info.page + 1 == info.pageCount { return }
+        guard canTurn(direction, from: from, page: info) else { return }
         rendering[direction] = Task { [weak self] in
             guard !Task.isCancelled else { return }
             let page = await reader.peek(from: from, step: direction.step)

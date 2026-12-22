@@ -2,14 +2,45 @@ import SwiftData
 import SwiftUI
 
 struct PadShelf: View {
-    let books: [Book]
+    @Query private var spans: [ReadingSpan]
+    private let sorting: LibrarySorting
+    private let books: [Book]
+    private let categories: [BookCategory]
+    private let category: BookCategory?
+    private let actions: LibraryActions
+    private let open: (Book) -> Void
+
+    init(books: [Book], categories: [BookCategory], category: BookCategory?,
+         actions: LibraryActions, open: @escaping (Book) -> Void) {
+        self.books = books
+        self.categories = categories
+        self.category = category
+        self.actions = actions
+        self.open = open
+        let sorting = Settings.shared.librarySorting
+        self.sorting = sorting
+        _spans = Query(filter: sorting.key == .readingTime ? nil : #Predicate<ReadingSpan> { _ in false })
+    }
+
+    var body: some View {
+        let comparator = BookComparator(key: sorting.key, order: sorting.order,
+                                        readingTimes: sorting.key == .readingTime ? spans.readingTimes : [:])
+        let filtered = category.map { category in
+            books.filter { $0.category?.id == category.id }
+        } ?? books
+        PadShelfContent(visible: filtered.sorted(using: comparator), categories: categories,
+                        category: category, actions: actions, open: open)
+    }
+}
+
+private struct PadShelfContent: View {
+    let visible: [Book]
     let categories: [BookCategory]
     let category: BookCategory?
     let actions: LibraryActions
     let open: (Book) -> Void
 
     @Environment(\.modelContext) private var modelContext
-    @Query private var spans: [ReadingSpan]
     @Bindable private var settings = Settings.shared
     @State private var showSettings = false
     @State private var isSelecting = false
@@ -18,29 +49,18 @@ struct PadShelf: View {
     @State private var moving: [Book] = []
     @State private var categoryName = ""
 
-    private var visibleBooks: [Book] {
-        let sorting = settings.librarySorting
-        let comparator = BookComparator(key: sorting.key, order: sorting.order,
-                                        readingTimes: sorting.key == .readingTime ? spans.readingTimes : [:])
-        let filtered = category.map { category in
-            books.filter { $0.category?.id == category.id }
-        } ?? books
-        return filtered.sorted(using: comparator)
-    }
-
     var body: some View {
-        let visible = visibleBooks
         let selected = selection.isEmpty ? [] : visible.filter { selection.contains($0.id) }
-        shelf(visible, selected: selected)
+        shelf(selected: selected)
             .overlay {
                 if visible.isEmpty { emptyState }
             }
             .navigationTitle(isSelecting ? "已选择 \(selection.count) 本" : category?.name ?? BookCategories.libraryName)
             .toolbar {
                 if isSelecting {
-                    selectionToolbar(visible, selected: selected)
+                    selectionToolbar(selected: selected)
                 } else {
-                    libraryToolbar(canSelect: !visible.isEmpty)
+                    libraryToolbar
                 }
             }
             .sheet(isPresented: $showSettings) {
@@ -80,7 +100,7 @@ struct PadShelf: View {
     }
 
     @ViewBuilder
-    private func shelf(_ visible: [Book], selected: [Book]) -> some View {
+    private func shelf(selected: [Book]) -> some View {
         switch settings.libraryLayout {
         case .grid:
             ScrollView {
@@ -170,7 +190,7 @@ struct PadShelf: View {
     }
 
     @ToolbarContentBuilder
-    private func libraryToolbar(canSelect: Bool) -> some ToolbarContent {
+    private var libraryToolbar: some ToolbarContent {
         if let progress = actions.importProgress {
             ToolbarItem(placement: .topBarLeading) { ImportProgressRing(progress: progress) }
                 .sharedBackgroundVisibility(.hidden)
@@ -183,7 +203,7 @@ struct PadShelf: View {
                     .keyboardShortcut("o")
                     .disabled(actions.importProgress != nil)
                 Button("批量管理", systemImage: "checkmark.circle") { isSelecting = true }
-                    .disabled(!canSelect)
+                    .disabled(visible.isEmpty)
                 Divider()
                 Menu("陈列方式", systemImage: settings.libraryLayout.icon) {
                     Picker("陈列方式", selection: $settings.libraryLayout) {
@@ -216,7 +236,7 @@ struct PadShelf: View {
     }
 
     @ToolbarContentBuilder
-    private func selectionToolbar(_ visible: [Book], selected: [Book]) -> some ToolbarContent {
+    private func selectionToolbar(selected: [Book]) -> some ToolbarContent {
         ToolbarItem {
             let allSelected = selection.count == visible.count
             Button(allSelected ? "取消全选" : "全选",

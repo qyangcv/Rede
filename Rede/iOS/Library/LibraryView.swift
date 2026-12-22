@@ -7,6 +7,16 @@ private enum LibraryDropdown: Equatable {
 }
 
 struct LibraryView: View {
+    var body: some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            PadLibraryView()
+        } else {
+            PhoneLibraryView()
+        }
+    }
+}
+
+private struct PhoneLibraryView: View {
     private struct PendingDeletion {
         let books: [Book]
         let title: String
@@ -78,8 +88,8 @@ struct LibraryView: View {
                 }
             }
             .animation(.default, value: settings.librarySorting.key)
-            .onChange(of: books.map(\.id), initial: true) {
-                Task { BookMerger.merge(in: modelContext) }
+            .onChange(of: books.map(\.id), initial: true) { _, ids in
+                BookMerger.scheduleIfNeeded(ids, in: modelContext)
             }
             .onChange(of: visibleBooks.map(\.id)) { _, ids in
                 selection.formIntersection(ids)

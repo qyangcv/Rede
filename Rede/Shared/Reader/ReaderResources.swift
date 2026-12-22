@@ -1,20 +1,46 @@
 import WebKit
 import UniformTypeIdentifiers
 
-final class EpubSchemeHandler: NSObject, WKURLSchemeHandler {
-    static let scheme = "epub"
-    static let baseURL = URL(string: "\(scheme)://book/")!
-
+final class ReaderResources {
+    let tocIndex: TOCIndex
     let book: EpubBook
     private let mediaTypes: [String: String]
     private var sanitizedStylesheets: [String: Data] = [:]
 
     init(book: EpubBook) {
         self.book = book
+        self.tocIndex = TOCIndex(model: book.model)
         self.mediaTypes = Dictionary(
             book.model.manifest.values.map { ($0.path, $0.mediaType) },
             uniquingKeysWith: { first, _ in first }
         )
+    }
+
+    func resource(at path: String) throws -> (mime: String, data: Data) {
+        let mime = mimeType(for: path)
+        guard mime == "text/css" else { return (mime, try book.fetcher.data(at: path)) }
+        if let cached = sanitizedStylesheets[path] { return (mime, cached) }
+        let raw = try book.fetcher.data(at: path)
+        let cleaned = EpubStylesheet.sanitize(raw, at: path, hasEntry: book.fetcher.contains)
+        sanitizedStylesheets[path] = cleaned
+        return (mime, cleaned)
+    }
+
+    private func mimeType(for path: String) -> String {
+        if let type = mediaTypes[path] { return type }
+        let ext = (path as NSString).pathExtension
+        return UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream"
+    }
+}
+
+final class EpubSchemeHandler: NSObject, WKURLSchemeHandler {
+    static let scheme = "epub"
+    static let baseURL = URL(string: "\(scheme)://book/")!
+
+    private let resources: ReaderResources
+
+    init(resources: ReaderResources) {
+        self.resources = resources
     }
 
     func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
@@ -25,20 +51,7 @@ final class EpubSchemeHandler: NSObject, WKURLSchemeHandler {
         let path = String(url.path(percentEncoded: false).dropFirst())
 
         do {
-            let mime = mimeType(for: path)
-            let data: Data
-            if mime == "text/css" {
-                if let cached = sanitizedStylesheets[path] {
-                    data = cached
-                } else {
-                    let raw = try book.fetcher.data(at: path)
-                    let cleaned = EpubStylesheet.sanitize(raw, at: path, hasEntry: book.fetcher.contains)
-                    sanitizedStylesheets[path] = cleaned
-                    data = cleaned
-                }
-            } else {
-                data = try book.fetcher.data(at: path)
-            }
+            let (mime, data) = try resources.resource(at: path)
             let response = URLResponse(url: url,
                                        mimeType: mime,
                                        expectedContentLength: data.count,
@@ -52,12 +65,6 @@ final class EpubSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) { }
-
-    private func mimeType(for path: String) -> String {
-        if let type = mediaTypes[path] { return type }
-        let ext = (path as NSString).pathExtension
-        return UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream"
-    }
 }
 
 final class AppResourceSchemeHandler: NSObject, WKURLSchemeHandler {

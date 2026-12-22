@@ -145,6 +145,7 @@ struct AIChatView: View {
                         }
                     }
                 }
+                .id(scrollPosition == nil ? nil : ai.currentConversation?.id)
             }
         }
         .simultaneousGesture(

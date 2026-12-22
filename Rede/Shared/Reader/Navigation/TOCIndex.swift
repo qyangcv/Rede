@@ -25,10 +25,11 @@ struct SpineIndex {
     }
 }
 
-struct TOCIndex {
+final class TOCIndex {
     let spine: SpineIndex
     let tocAnchors: [[String]]
     private let items: [TOCItem]
+    private var convertedItems: [ChineseConversion: [TOCItem]] = [:]
     private let destinations: [(chapter: Int, fragment: String?, index: Int)]
 
     init(model: EpubModel) {
@@ -65,8 +66,9 @@ struct TOCIndex {
 
     func items(using conversion: ChineseConversion?) -> [TOCItem] {
         guard let conversion else { return items }
+        if let cached = convertedItems[conversion] { return cached }
         var path: [EpubTocEntry] = []
-        return items.map { item in
+        let result = items.map { item in
             let entry = item.entry
             let converted = EpubTocEntry(
                 id: entry.id,
@@ -79,5 +81,7 @@ struct TOCIndex {
             path.append(converted)
             return TOCItem(entry: converted, path: path)
         }
+        convertedItems[conversion] = result
+        return result
     }
 }

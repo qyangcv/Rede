@@ -9,7 +9,7 @@ struct TouchReaderPage: View {
     var showsFooter = true
     var chapterLeadingInset: CGFloat = 0
     let allowsPullDown: Bool
-    let onTap: (Double) -> Void
+    let onTap: (PageDirection?) -> Void
     let onHighlightTap: () -> Bool
     let onTurn: () -> Void
     let onNote: (String) -> Void
@@ -192,11 +192,18 @@ struct TouchReaderPage: View {
         }
     }
 
+    private func tapDirection(at x: Double) -> PageDirection? {
+        let edge = 0.3
+        if x < edge { return settings.tapLeftToTurnNext ? .next : .prev }
+        if x > 1 - edge { return .next }
+        return nil
+    }
+
     private func handle(_ gesture: ReaderGesture) {
         switch gesture {
         case .tap(let x):
             if highlightMenu != nil { highlightMenu = nil }
-            else { onTap(x) }
+            else { onTap(tapDirection(at: x)) }
         case .turn(let direction):
             highlightMenu = nil
             session.turner?.turn(direction)

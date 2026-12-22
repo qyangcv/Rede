@@ -35,12 +35,20 @@ struct PadReaderScreen: View {
     @State private var search = ReaderSearch()
     @State private var ai = AISession()
     @State private var showsAI = false
-    @State private var aiScroll = ScrollPosition(edge: .bottom)
+    @State private var aiScrollPositions: [String: ScrollPosition] = [:]
     @State private var pendingQuote: AIQuoteAnchor?
     @State private var chapterLeadingInset: CGFloat = 0
 
     private var visibleBar: Bar? {
         panel == nil && modal == nil && !showsAI ? bar : nil
+    }
+
+    private var aiScrollPosition: Binding<ScrollPosition>? {
+        guard let id = ai.currentConversation?.id else { return nil }
+        return Binding(
+            get: { aiScrollPositions[id] ?? ScrollPosition(edge: .bottom) },
+            set: { aiScrollPositions[id] = $0 }
+        )
     }
 
     var body: some View {
@@ -72,7 +80,7 @@ struct PadReaderScreen: View {
                     AISheet(ai: ai, onJumpToQuote: { quote in
                         pendingQuote = quote
                         showsAI = false
-                    }, onClose: { showsAI = false }, scrollPosition: $aiScroll)
+                    }, onClose: { showsAI = false }, scrollPosition: aiScrollPosition)
                     .presentationBackground(panelBackground)
                     .overlay { dimmer }
                 }
@@ -292,11 +300,10 @@ struct PadReaderScreen: View {
         dismissal.close(in: session.reader?.webView, onClose: session.close)
     }
 
-    private func handleTap(_ x: Double) {
+    private func handleTap(_ direction: PageDirection?) {
         if panel != nil { closePanel() }
         else if bar == .toolbar { hideBar() }
-        else if x < 0.3 { session.turner?.turn(settings.tapLeftToTurnNext ? .next : .prev) }
-        else if x > 0.7 { session.turner?.turn(.next) }
+        else if let direction { session.turner?.turn(direction) }
         else if bar == .searchResults { hideBar() }
         else { bar = .toolbar }
     }

@@ -75,16 +75,23 @@ final class PageCurl: NSObject, PageTurner, UIPageViewControllerDataSource, UIPa
         if self.controller === controller { disconnectController() }
     }
 
+    private func disconnectSurface() {
+        if let spread {
+            spread.detach()
+            self.spread = nil
+        } else {
+            disconnectController()
+        }
+    }
+
     func detach() {
-        reset()
-        spread?.detach()
-        disconnectController()
+        pendingTurn = nil
+        disconnectSurface()
         reader.onSelectionChange = nil
     }
 
     func makeSpread() -> PadPageCurl {
-        disconnectController()
-        spread?.detach()
+        disconnectSurface()
         let spread = PadPageCurl(reader: reader, renderer: renderer)
         self.spread = spread
         if let direction = pendingTurn {
@@ -95,9 +102,7 @@ final class PageCurl: NSObject, PageTurner, UIPageViewControllerDataSource, UIPa
     }
 
     fileprivate func makeController() -> UIPageViewController {
-        spread?.detach()
-        spread = nil
-        disconnectController()
+        disconnectSurface()
         let controller = UIPageViewController(transitionStyle: .pageCurl, navigationOrientation: .horizontal,
                                               options: [.spineLocation: UIPageViewController.SpineLocation.min.rawValue])
         controller.isDoubleSided = true

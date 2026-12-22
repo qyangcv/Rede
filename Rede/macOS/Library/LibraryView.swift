@@ -149,7 +149,9 @@ struct LibraryView: View {
                 )
             }
         }
-        .onChange(of: books.map(\.id), initial: true) { Task { BookMerger.merge(in: modelContext) } }
+        .onChange(of: books.map(\.id), initial: true) { _, ids in
+            BookMerger.scheduleIfNeeded(ids, in: modelContext)
+        }
         .dropDestination(for: URL.self) { urls, _ in
             return importFiles(urls, category: selectedCategory)
         }
