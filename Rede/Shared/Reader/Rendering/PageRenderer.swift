@@ -15,6 +15,13 @@ struct RenderedPage {
 }
 
 final class PageRenderer {
+    private struct Target {
+        let position: ReadingPosition
+        let page: PageInfo
+        let chapter: TOCItem?
+        let offscreen: Bool
+    }
+
     private static let depth = 3
 
     let readers: [PageDirection: Reader]
@@ -23,24 +30,30 @@ final class PageRenderer {
     var onFill: ((PageDirection) -> Void)?
     private var window: [RenderedPage] = []
     private var center = 0
-    private var rendering: Set<PageDirection> = []
     private let main: Reader
     private let followsMain: Bool
+    private var size: CGSize = .zero
     private var ready: Set<PageDirection> = []
-    private var generation = 0
-    private var pendingAnchor: (position: ReadingPosition, task: Task<Void, Never>)?
-    private var offscreenAnchor: (ReadingPosition, PageInfo, TOCItem?)?
-    private var deferredPreparation: (ReadingPosition, PageInfo, TOCItem?, ProgressReport.Source)?
+    private var target: Target?
+    private var pendingAnchor: Task<Void, Never>?
+    private var rendering: [PageDirection: Task<Void, Never>] = [:]
+
     var isSuspended = false {
         didSet {
-            guard !isSuspended, let (position, page, chapter, source) = deferredPreparation else { return }
-            deferredPreparation = nil
-            prepare(position, page: page, chapter: chapter, source: source)
+            guard isSuspended != oldValue else { return }
+            if isSuspended {
+                cancelRendering()
+                if !followsMain { onReset?() }
+            } else {
+                requestPages()
+            }
         }
     }
 
     var anchor: RenderedPage? {
-        window.indices.contains(center) ? window[center] : nil
+        if window.indices.contains(center) { return window[center] }
+        if followsMain { requestPages() }
+        return nil
     }
 
     init(main: Reader, followsMain: Bool = false) {
@@ -49,24 +62,32 @@ final class PageRenderer {
         readers = Dictionary(uniqueKeysWithValues: PageDirection.allCases.map {
             ($0, Reader(replicaOf: main))
         })
+        main.onContentTermination = { [weak self] in self?.invalidate() }
         for (direction, reader) in readers {
             reader.setAnnotations(main.annotations)
+            reader.onContentTermination = { [weak self] in
+                guard let self else { return }
+                self.ready.remove(direction)
+                self.cancelRendering()
+                self.render()
+            }
             reader.onProgress = { [weak self] _, _ in
                 MainActor.assumeIsolated {
                     guard let self, self.ready.insert(direction).inserted else { return }
-                    self.fill(direction)
+                    self.render()
                 }
             }
         }
     }
 
-    func open(style: [String: String]) {
+    func open(style: [String: String], size: CGSize) {
+        let resized = self.size != .zero && self.size != size
+        self.size = size
+        let restyled = main.style != style
+        if resized || restyled { invalidate() }
+        main.open(style: style)
         for reader in readers.values { reader.open(style: style) }
-    }
-
-    func apply(_ style: [String: String]) {
-        invalidate()
-        for reader in readers.values { reader.apply(style) }
+        if resized && !restyled && !isSuspended { main.requestLayout() }
     }
 
     func setAnnotations(_ marks: [AnnotationMark]) {
@@ -79,60 +100,87 @@ final class PageRenderer {
         for reader in readers.values { reader.setConversion(conversion) }
     }
 
-    func invalidate() {
-        generation += 1
-        pendingAnchor?.task.cancel()
+    private func cancelRendering() {
+        pendingAnchor?.cancel()
         pendingAnchor = nil
-        deferredPreparation = nil
-        offscreenAnchor = nil
+        for task in rendering.values { task.cancel() }
+        rendering.removeAll()
+    }
+
+    private func invalidate() {
+        cancelRendering()
+        target = nil
         window = []
         center = 0
         onReset?()
     }
 
     func prepare(_ position: ReadingPosition, page: PageInfo, chapter: TOCItem?, source: ProgressReport.Source) {
-        if !followsMain && source == .turn { return }
-        if isSuspended {
-            deferredPreparation = (position, page, chapter, source)
-            return
-        }
+        if !followsMain && source == .turn && !window.isEmpty { return }
         if let index = index(of: position), window[index].page == page {
             if source == .jump { onReset?() }
-            guard index != center, followsMain || source == .jump else { return }
-            let current = window[index]
-            move(to: current)
-            onCurrent?(current)
+            if index != center, followsMain || source == .jump {
+                let current = window[index]
+                move(to: current)
+                onCurrent?(current)
+            } else {
+                render()
+            }
             return
         }
         invalidate()
-        if main.reportedSearchHit {
-            offscreenAnchor = (position, page, chapter)
-            for direction in PageDirection.allCases { fill(direction) }
-            return
-        }
-        let generation = generation
-        let task = Task { [weak self, main] in
-            guard !Task.isCancelled else { return }
-            let image = await main.snapshot()
-            guard let self, generation == self.generation else { return }
-            pendingAnchor = nil
-            guard let image else { return }
-            installAnchor(RenderedPage(image: image, position: position, page: page, chapter: chapter))
-        }
-        if !followsMain {
-            pendingAnchor = (position, task)
-            for direction in PageDirection.allCases { fill(direction) }
+        target = Target(position: position, page: page, chapter: chapter, offscreen: main.reportedSearchHit)
+        render()
+    }
+
+    func requestPages() {
+        guard !isSuspended else { return }
+        if window.isEmpty && target == nil {
+            main.requestLayout()
+        } else {
+            render()
         }
     }
 
+    private func render() {
+        guard !isSuspended else { return }
+        if let target, pendingAnchor == nil {
+            let reader: Reader
+            if target.offscreen {
+                guard let direction = ready.first, let replica = readers[direction] else { return }
+                reader = replica
+            } else {
+                reader = main
+            }
+            pendingAnchor = Task { [weak self] in
+                guard !Task.isCancelled else { return }
+                let image = target.offscreen
+                    ? await reader.peek(from: target.position, step: 0)?.image
+                    : await reader.snapshot()
+                guard !Task.isCancelled, let self else { return }
+                pendingAnchor = nil
+                guard let image else {
+                    cancelRendering()
+                    onReset?()
+                    return
+                }
+                installAnchor(RenderedPage(image: image, position: target.position, page: target.page, chapter: target.chapter))
+            }
+        }
+        for direction in PageDirection.allCases { fill(direction) }
+    }
+
     func isPreparing(_ direction: PageDirection) -> Bool {
-        window.isEmpty || !ready.contains(direction) || rendering.contains(direction)
+        !isSuspended && (pendingAnchor != nil || rendering[direction] != nil ||
+            (!ready.contains(direction) && (target != nil || !window.isEmpty)))
     }
 
     func neighbor(of page: RenderedPage, _ direction: PageDirection) -> RenderedPage? {
         guard let i = index(of: page.position) else { return nil }
         let j = i + direction.step
-        return window.indices.contains(j) ? window[j] : nil
+        if window.indices.contains(j) { return window[j] }
+        if followsMain { fill(direction) }
+        return nil
     }
 
     func move(to page: RenderedPage) {
@@ -140,7 +188,7 @@ final class PageRenderer {
         let lower = max(0, i - Self.depth)
         window = Array(window[lower..<min(window.count, i + Self.depth + 1)])
         center = i - lower
-        for direction in PageDirection.allCases { fill(direction) }
+        render()
     }
 
     private func index(of position: ReadingPosition) -> Int? {
@@ -148,43 +196,45 @@ final class PageRenderer {
     }
 
     private func installAnchor(_ current: RenderedPage) {
+        target = nil
         window = [current]
+        render()
         onCurrent?(current)
-        for direction in PageDirection.allCases { fill(direction) }
     }
 
     private func fill(_ direction: PageDirection) {
-        guard ready.contains(direction), !rendering.contains(direction),
+        guard !isSuspended, ready.contains(direction), rendering[direction] == nil,
               let reader = readers[direction] else { return }
-        if let (position, page, chapter) = offscreenAnchor {
-            offscreenAnchor = nil
-            let generation = generation
-            rendering.insert(direction)
-            Task {
-                let anchor = await reader.peek(from: position, step: 0)
-                rendering.remove(direction)
-                guard generation == self.generation else {
-                    fill(direction)
-                    return
-                }
-                guard let image = anchor?.image else { return }
-                installAnchor(RenderedPage(image: image, position: position, page: page, chapter: chapter))
-            }
+        let count = direction == .next ? window.count - 1 - center : center
+        guard count < Self.depth else { return }
+        let edge = direction == .next ? window.last : window.first
+        let anchorTask = pendingAnchor
+        let from: ReadingPosition
+        let info: PageInfo
+        if let edge {
+            from = edge.position
+            info = edge.page
+        } else if let target, !target.offscreen, !followsMain, anchorTask != nil {
+            from = target.position
+            info = target.page
+        } else {
             return
         }
-        let count = direction == .next ? window.count - 1 - center : center
-        let edge = direction == .next ? window.last : window.first
-        guard count < Self.depth, let from = edge?.position ?? pendingAnchor?.position else { return }
-        let anchorTask = pendingAnchor?.task
-        let generation = generation
-        rendering.insert(direction)
-        Task {
-            let page = generation == self.generation ? await reader.peek(from: from, step: direction.step) : nil
-            if generation == self.generation { await anchorTask?.value }
-            rendering.remove(direction)
+        if direction == .prev && from.chapter == 0 && info.page == 0 { return }
+        if direction == .next && from.chapter == main.spineIndex.paths.count - 1 && info.page + 1 == info.pageCount { return }
+        rendering[direction] = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            let page = await reader.peek(from: from, step: direction.step)
+            guard !Task.isCancelled else { return }
+            await anchorTask?.value
+            guard !Task.isCancelled, let self else { return }
+            rendering[direction] = nil
             let end = direction == .next ? window.last : window.first
-            let valid = generation == self.generation && end?.position == from
-            if valid, let page {
+            guard end?.position == from else {
+                fill(direction)
+                return
+            }
+            if let page {
                 if direction == .next {
                     window.append(page)
                 } else {
@@ -192,8 +242,8 @@ final class PageRenderer {
                     center += 1
                 }
             }
-            if valid { onFill?(direction) }
-            if !valid || page != nil { fill(direction) }
+            onFill?(direction)
+            if page != nil { fill(direction) }
         }
     }
 }

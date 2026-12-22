@@ -20,9 +20,10 @@ struct AIChatScroll {
 struct AIChatScrollTracking: ViewModifier {
     @Binding var scroll: AIChatScroll
     let threshold: CGFloat
+    var position: Binding<ScrollPosition>?
 
     func body(content: Content) -> some View {
-        content
+        positioned(content)
             .onScrollPhaseChange { _, phase in
                 scroll.isUserScrolling = phase == .interacting || phase == .decelerating
             }
@@ -34,6 +35,23 @@ struct AIChatScrollTracking: ViewModifier {
             } action: { _, metrics in
                 scroll.update(metrics, threshold: threshold)
             }
+    }
+
+    @ViewBuilder private func positioned(_ content: Content) -> some View {
+        if let position {
+            content
+                .scrollPosition(position)
+                .onAppear {
+                    scroll.isPinnedToBottom = position.wrappedValue.point == nil
+                }
+                .onDisappear {
+                    position.wrappedValue = scroll.isPinnedToBottom
+                        ? ScrollPosition(edge: .bottom)
+                        : ScrollPosition(y: scroll.lastOffset)
+                }
+        } else {
+            content
+        }
     }
 }
 

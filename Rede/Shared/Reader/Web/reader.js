@@ -24,6 +24,11 @@ const LAYOUT_VARS = {
 
 let frame = document.getElementById("chapter");
 let outgoing = null;
+let layoutWidth = 0;
+let layoutHeight = 0;
+const frameObserver = new ResizeObserver(() => {
+  if (frame.clientWidth !== layoutWidth || frame.clientHeight !== layoutHeight) reflow();
+});
 const ROOT = new URL(document.baseURI);
 
 const state = {
@@ -82,7 +87,7 @@ const reader = {
     state.loadedConversion = null;
     state.style = style;
     applyStyle();
-    window.addEventListener("resize", reflow);
+    frameObserver.observe(frame);
     watchGestures(document);
     return goto(start ? start.chapter : 0, start ?? 0);
   },
@@ -210,7 +215,9 @@ async function goto(chapter, at, { searchHit = null, silent = false, forceReload
       pendingReflow = null;
       if (retain) {
         outgoing = frame;
+        frameObserver.unobserve(outgoing);
         frame = outgoing.cloneNode(false);
+        frameObserver.observe(frame);
         outgoing.id = "outgoing";
         outgoing.inert = true;
       }
@@ -503,7 +510,7 @@ function columnCount() {
   const preferred = state.style["--rede-columns"];
   if (preferred === "1" || preferred === "2") return Number(preferred);
   const columnEm = (frame.clientWidth - columnGapPx(2)) / 2 / (16 * fontScale());
-  return columnEm >= MIN_COLUMN_EM ? 2 : 1;
+  return columnEm >= Number(state.style["--rede-min-column-em"] ?? MIN_COLUMN_EM) ? 2 : 1;
 }
 
 // 嵌入内容的尺寸上限：一栏的内容区，高度留出 5% 给图片所在行的行高。
@@ -529,6 +536,8 @@ function applyStyle() {
   for (const [name, value] of Object.entries(state.style)) {
     document.documentElement.style.setProperty(name, value);
   }
+  layoutWidth = frame.clientWidth;
+  layoutHeight = frame.clientHeight;
   state.columns = columnCount();
   const vars = {
     ...LAYOUT_VARS,

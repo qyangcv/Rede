@@ -1,0 +1,284 @@
+import SwiftData
+import SwiftUI
+
+struct PadShelf: View {
+    let books: [Book]
+    let categories: [BookCategory]
+    let category: BookCategory?
+    let actions: LibraryActions
+    let open: (Book) -> Void
+
+    @Environment(\.modelContext) private var modelContext
+    @Query private var spans: [ReadingSpan]
+    @Bindable private var settings = Settings.shared
+    @State private var showSettings = false
+    @State private var isSelecting = false
+    @State private var selection: Set<Book.ID> = []
+    @State private var deleting: [Book] = []
+    @State private var moving: [Book] = []
+    @State private var categoryName = ""
+
+    private var visibleBooks: [Book] {
+        let sorting = settings.librarySorting
+        let comparator = BookComparator(key: sorting.key, order: sorting.order,
+                                        readingTimes: sorting.key == .readingTime ? spans.readingTimes : [:])
+        let filtered = category.map { category in
+            books.filter { $0.category?.id == category.id }
+        } ?? books
+        return filtered.sorted(using: comparator)
+    }
+
+    var body: some View {
+        let visible = visibleBooks
+        let selected = selection.isEmpty ? [] : visible.filter { selection.contains($0.id) }
+        shelf(visible, selected: selected)
+            .overlay {
+                if visible.isEmpty { emptyState }
+            }
+            .navigationTitle(isSelecting ? "已选择 \(selection.count) 本" : category?.name ?? BookCategories.libraryName)
+            .toolbar {
+                if isSelecting {
+                    selectionToolbar(visible, selected: selected)
+                } else {
+                    libraryToolbar(canSelect: !visible.isEmpty)
+                }
+            }
+            .sheet(isPresented: $showSettings) {
+                PadSettingsView()
+                    .presentationSizing(.form)
+            }
+            .onChange(of: category?.id) {
+                endSelecting()
+            }
+            .onChange(of: visible.map(\.id)) { _, ids in
+                selection.formIntersection(ids)
+                if ids.isEmpty { endSelecting() }
+            }
+            .alert(deleting.count == 1 ? "删除：\(deleting.first?.name ?? "")？" : "删除选中的 \(deleting.count) 本书？",
+                   isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }),
+                   presenting: deleting) { targets in
+                Button("删除", role: .destructive) {
+                    actions.delete(targets, in: modelContext)
+                    endSelecting()
+                }
+                Button("取消", role: .cancel) {}
+            } message: { targets in
+                Text(BookRemover.deleteMessage(for: targets, in: modelContext))
+            }
+            .alert("新建分类", isPresented: Binding(get: { !moving.isEmpty }, set: { if !$0 { moving = [] } }),
+                   presenting: moving) { targets in
+                TextField("分类名称", text: $categoryName)
+                Button("取消", role: .cancel) {}
+                Button("创建并移入") {
+                    actions.perform {
+                        _ = try BookCategories.create(named: categoryName, books: targets, in: modelContext)
+                        endSelecting()
+                    }
+                }
+                .disabled(categoryName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+    }
+
+    @ViewBuilder
+    private func shelf(_ visible: [Book], selected: [Book]) -> some View {
+        switch settings.libraryLayout {
+        case .grid:
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: 24, alignment: .top)], spacing: 24) {
+                    ForEach(visible) { book in
+                        bookButton(book, selected: selected) {
+                            BookCard(book: book, isSelected: selection.contains(book.id))
+                                .overlay(alignment: .topTrailing) {
+                                    if isSelecting { BookSelectionMark(selected: selection.contains(book.id)).padding(6) }
+                                }
+                        }
+                    }
+                }
+                .padding(24)
+            }
+        case .list:
+            GeometryReader { proxy in
+                List {
+                    Section {
+                        ForEach(visible) { book in
+                            bookButton(book, selected: selected) {
+                                PadBookRow(content: .book(book), shelfWidth: proxy.size.width,
+                                           isSelecting: isSelecting, selected: selection.contains(book.id))
+                            }
+                            .listRowInsets(.vertical, 4)
+                            .swipeActions(allowsFullSwipe: false) {
+                                if !isSelecting {
+                                    Button(role: .destructive) { deleting = [book] } label: {
+                                        Image(systemName: "trash")
+                                    }
+                                    .accessibilityLabel("删除")
+                                    Button { actions.bookToEdit = book } label: {
+                                        Image(systemName: "pencil")
+                                    }
+                                    .accessibilityLabel("编辑信息")
+                                }
+                            }
+                        }
+                    } header: {
+                        if !visible.isEmpty {
+                            PadBookRow(content: .header, shelfWidth: proxy.size.width, isSelecting: isSelecting)
+                        }
+                    }
+                }
+                .listStyle(.inset)
+            }
+        }
+    }
+
+    private var emptyState: some View {
+        ContentUnavailableView {
+            Label(category == nil ? "书库是空的" : "这个分类是空的",
+                  systemImage: category == nil ? "books.vertical" : "folder")
+        } actions: {
+            Button("导入书籍") { actions.isImporting = true }
+                .buttonStyle(.borderedProminent)
+        }
+    }
+
+    private func bookButton<Label: View>(_ book: Book, selected: [Book], @ViewBuilder label: () -> Label) -> some View {
+        Button {
+            if isSelecting {
+                if selection.remove(book.id) == nil { selection.insert(book.id) }
+            } else {
+                open(book)
+            }
+        } label: {
+            label()
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("library.book.\(book.name)")
+        .accessibilityAddTraits(selection.contains(book.id) ? .isSelected : [])
+        .contextMenu {
+            bookMenu(selection.contains(book.id) ? selected : [book])
+        }
+    }
+
+    @ViewBuilder
+    private func bookMenu(_ targets: [Book]) -> some View {
+        if let book = targets.first {
+            if targets.count == 1 {
+                Button("显示简介", systemImage: "info.circle") { actions.bookToShowInfo = book }
+                Button("编辑信息", systemImage: "pencil") { actions.bookToEdit = book }
+            }
+            bookActions(targets)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private func libraryToolbar(canSelect: Bool) -> some ToolbarContent {
+        if let progress = actions.importProgress {
+            ToolbarItem(placement: .topBarLeading) { ImportProgressRing(progress: progress) }
+                .sharedBackgroundVisibility(.hidden)
+        }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button("设置", systemImage: "gearshape") { showSettings = true }
+                .keyboardShortcut(",")
+            Menu("更多", systemImage: "ellipsis") {
+                Button("导入书籍", systemImage: "plus") { actions.isImporting = true }
+                    .keyboardShortcut("o")
+                    .disabled(actions.importProgress != nil)
+                Button("批量管理", systemImage: "checkmark.circle") { isSelecting = true }
+                    .disabled(!canSelect)
+                Divider()
+                Menu("陈列方式", systemImage: settings.libraryLayout.icon) {
+                    Picker("陈列方式", selection: $settings.libraryLayout) {
+                        ForEach(LibraryLayout.allCases) { Label($0.name, systemImage: $0.icon).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                }
+                Menu("排序方式", systemImage: "arrow.up.arrow.down") {
+                    Picker("排序方式", selection: Binding(get: { settings.librarySorting.key }, set: {
+                        settings.librarySorting = LibrarySorting(key: $0)
+                    })) {
+                        ForEach(LibrarySort.allCases) { Text($0.name).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    Picker("顺序", selection: $settings.librarySorting.order) {
+                        Label("升序", systemImage: "arrow.up").tag(SortOrder.forward)
+                        Label("降序", systemImage: "arrow.down").tag(SortOrder.reverse)
+                    }
+                    .pickerStyle(.inline)
+                }
+                Menu("外观", systemImage: settings.appearance.icon) {
+                    Picker("外观", selection: $settings.appearance) {
+                        ForEach(Appearance.allCases) { Label($0.name, systemImage: $0.icon).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                }
+            }
+        }
+        .sharedBackgroundVisibility(.hidden)
+    }
+
+    @ToolbarContentBuilder
+    private func selectionToolbar(_ visible: [Book], selected: [Book]) -> some ToolbarContent {
+        ToolbarItem {
+            let allSelected = selection.count == visible.count
+            Button(allSelected ? "取消全选" : "全选",
+                   systemImage: allSelected ? "checklist.checked" : "checklist.unchecked") {
+                selection = allSelected ? [] : Set(visible.map(\.id))
+            }
+            .labelStyle(.iconOnly)
+            .tint(.primary)
+            .keyboardShortcut("a")
+        }
+        ToolbarItemGroup {
+            bookActions(selected)
+                .disabled(selected.isEmpty)
+        }
+        ToolbarItem(placement: .confirmationAction) {
+            Button("完成", action: endSelecting)
+        }
+    }
+
+    @ViewBuilder
+    private func bookActions(_ targets: [Book]) -> some View {
+        Menu("移至分类", systemImage: "folder") {
+            if !categories.isEmpty {
+                let current = BookCategories.Selection(targets)
+                ForEach(categories) { category in
+                    let isCurrent = current.commonID == category.id
+                    Button {
+                        assign(targets, to: isCurrent ? nil : category)
+                    } label: {
+                        Label {
+                            Text(category.name)
+                        } icon: {
+                            if isCurrent {
+                                Image(systemName: "checkmark")
+                            } else {
+                                Image(uiImage: UIImage())
+                            }
+                        }
+                    }
+                    .accessibilityAddTraits(isCurrent ? .isSelected : [])
+                }
+                Divider()
+            }
+            Button("新建分类", systemImage: "plus.circle") {
+                categoryName = ""
+                moving = targets
+            }
+        }
+        Button("分享", systemImage: "square.and.arrow.up") { actions.share(targets) }
+            .disabled(!targets.contains { $0.file != nil })
+        Button("删除", systemImage: "trash", role: .destructive) { deleting = targets }
+    }
+
+    private func assign(_ targets: [Book], to category: BookCategory?) {
+        actions.perform {
+            try BookCategories.assign(targets, to: category, in: modelContext)
+            endSelecting()
+        }
+    }
+
+    private func endSelecting() {
+        selection = []
+        isSelecting = false
+    }
+}

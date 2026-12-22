@@ -1,7 +1,5 @@
 import SwiftUI
 import SwiftData
-import UniformTypeIdentifiers
-import ZIPFoundation
 
 private enum LibraryDropdown: Equatable {
     case categories, more
@@ -23,16 +21,11 @@ struct LibraryView: View {
     @State private var categoryID: UUID?
     @State private var categoryPanel: LibraryCategoryPanel?
     @Bindable private var settings = Settings.shared
-    @State private var isImporting = false
-    @State private var importProgress: ImportProgress?
+    @State private var actions = LibraryActions()
     @State private var showSettings = false
-    @State private var errors: [String] = []
     @State private var pendingDeletion: PendingDeletion?
     @State private var isSelecting = false
     @State private var selection: Set<Book.ID> = []
-    @State private var bookToEdit: Book?
-    @State private var bookToShowInfo: Book?
-    @State private var shareItem: ShareItem?
 
     var body: some View {
         NavigationStack {
@@ -45,7 +38,7 @@ struct LibraryView: View {
                                 bookButton(for: book, size: .atTouch(matchAnchorWidth: true)) { open in
                                     BookCard(book: book, isSelected: open)
                                         .overlay(alignment: .topTrailing) {
-                                            if isSelecting { selectionMark(for: book).padding(4) }
+                                            if isSelecting { BookSelectionMark(selected: selection.contains(book.id)).padding(4) }
                                         }
                                         .padding(8)
                                 }
@@ -60,7 +53,7 @@ struct LibraryView: View {
                         ForEach(sortedBooks) { book in
                             bookButton(for: book, size: .standard()) { open in
                                 HStack(spacing: 12) {
-                                    if isSelecting { selectionMark(for: book) }
+                                    if isSelecting { BookSelectionMark(selected: selection.contains(book.id)) }
                                     BookRow(book: book, isHighlighted: open)
                                 }
                             }
@@ -111,7 +104,7 @@ struct LibraryView: View {
                             Text("导入电子书开始阅读")
                         }
                     } actions: {
-                        Button("导入书籍") { isImporting = true }
+                        Button("导入书籍") { actions.isImporting = true }
                             .buttonStyle(.borderedProminent)
                             .padding(.top, categoryID == nil ? 0 : 12)
                     }
@@ -134,13 +127,13 @@ struct LibraryView: View {
                     .sharedBackgroundVisibility(.hidden)
                     ToolbarItem(placement: .topBarLeading) {
                         ZStack {
-                            if let progress = importProgress {
+                            if let progress = actions.importProgress {
                                 ImportProgressRing(progress: progress)
                                     .transition(.opacity)
                             }
                         }
                         .frame(width: 44, height: 44)
-                        .animation(.easeInOut(duration: 0.25), value: importProgress != nil)
+                        .animation(.easeInOut(duration: 0.25), value: actions.importProgress != nil)
                     }
                     .sharedBackgroundVisibility(.hidden)
                     ToolbarItem(placement: .topBarTrailing) {
@@ -154,46 +147,12 @@ struct LibraryView: View {
                     .sharedBackgroundVisibility(.hidden)
                 }
             }
-            .fileImporter(isPresented: $isImporting, allowedContentTypes: BookImporter.supportedContentTypes,
-                          allowsMultipleSelection: true) { result in
-                switch result {
-                case .success(let urls): importBooks(urls)
-                case .failure(let error): errors.append(error.localizedDescription)
-                }
-            }
+            .modifier(LibrarySheets(actions: actions, category: selectedCategory, open: open))
             .sheet(isPresented: $showSettings) {
                 SettingsView()
             }
             .sheet(item: $categoryPanel) { panel in
                 LibraryCategories(panel: panel, onMove: endSelecting)
-            }
-            .sheet(item: $bookToEdit) { book in
-                BookInfoEditor(book: book, onSave: save)
-            }
-            .sheet(item: $bookToShowInfo) { book in
-                BookInfoView(book: book)
-            }
-            .sheet(item: $shareItem) { item in
-                ActivityView(items: [item.url]) {
-                    if shareItem?.id == item.id { shareItem = nil }
-                }
-                .presentationDetents([.medium, .large])
-                .presentationBackground(Color(uiColor: .systemGroupedBackground))
-                .ignoresSafeArea()
-            }
-            .onChange(of: shareItem?.folder) { oldFolder, _ in
-                if let oldFolder { try? FileManager.default.removeItem(at: oldFolder) }
-            }
-            .onOpenURL { url in
-                Task {
-                    ImportProgress.begin(&importProgress, count: 1)
-                    defer { ImportProgress.advance(&importProgress) }
-                    do {
-                        open(try await BookImporter.importBook(from: url, into: modelContext))
-                    } catch {
-                        errors.append("\(url.lastPathComponent)：\(error.localizedDescription)")
-                    }
-                }
             }
             .fullScreenCover(isPresented: Binding(get: { session.reader != nil },
                                                   set: { if !$0 { session.close() } })) {
@@ -214,7 +173,7 @@ struct LibraryView: View {
                             },
                             layout: $settings.libraryLayout,
                             appearance: $settings.appearance,
-                            onImport: { isImporting = true },
+                            onImport: { actions.isImporting = true },
                             onSelect: { isSelecting = true },
                             onSettings: { showSettings = true })
             }
@@ -226,14 +185,14 @@ struct LibraryView: View {
                 LibraryAlert(title: pendingDeletion.title, message: pendingDeletion.message,
                              onDelete: { delete(pendingDeletion.books) },
                              dismiss: { self.pendingDeletion = nil })
-            } else if !errors.isEmpty {
-                LibraryAlert(title: "操作失败", message: errors.joined(separator: "\n"),
-                             dismiss: { errors = [] })
+            } else if !actions.errors.isEmpty {
+                LibraryAlert(title: "操作失败", message: actions.errors.joined(separator: "\n"),
+                             dismiss: { actions.errors = [] })
             }
         }
     }
 
-    private var isShowingAlert: Bool { pendingDeletion != nil || !errors.isEmpty }
+    private var isShowingAlert: Bool { pendingDeletion != nil || !actions.errors.isEmpty }
 
     private var shelfTitle: String { selectedCategory?.name ?? BookCategories.libraryName }
 
@@ -302,21 +261,12 @@ struct LibraryView: View {
                     categoryPanel = .move(selectedBooks.map(\.id))
                 }
                 Spacer()
-                Button(shareTitle(selection.count), systemImage: "square.and.arrow.up") { share(Array(selection)) }
+                Button(shareTitle(selection.count), systemImage: "square.and.arrow.up") { actions.share(selectedBooks) }
                 Spacer()
                 Button("删除", systemImage: "trash", role: .destructive) { confirmDeletion(of: selectedBooks) }
             }
             .sharedBackgroundVisibility(.hidden)
         }
-    }
-
-    private func selectionMark(for book: Book) -> some View {
-        let selected = selection.contains(book.id)
-        return Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-            .font(.title3)
-            .symbolRenderingMode(.palette)
-            .foregroundStyle(selected ? .white : .secondary, selected ? Color.accentColor : .clear)
-            .background(.regularMaterial, in: Circle())
     }
 
     private var selectedBooks: [Book] {
@@ -359,12 +309,12 @@ struct LibraryView: View {
         let targets = isSelecting && selection.contains(book.id) ? selectedBooks : [book]
         let multiple = targets.count > 1
         if !multiple {
-            DropdownRow(title: "显示简介", systemImage: "info.circle") { bookToShowInfo = book }
-            DropdownRow(title: "编辑信息", systemImage: "pencil") { bookToEdit = book }
+            DropdownRow(title: "显示简介", systemImage: "info.circle") { actions.bookToShowInfo = book }
+            DropdownRow(title: "编辑信息", systemImage: "pencil") { actions.bookToEdit = book }
         }
         DropdownRow(title: "移至分类", systemImage: "folder") { categoryPanel = .move(targets.map(\.id)) }
         if multiple || book.file != nil {
-            DropdownRow(title: shareTitle(targets.count), systemImage: "square.and.arrow.up") { share(targets.map(\.id)) }
+            DropdownRow(title: shareTitle(targets.count), systemImage: "square.and.arrow.up") { actions.share(targets) }
         }
         DropdownDivider()
         DropdownRow(title: multiple ? "删除 \(targets.count) 本" : "删除", systemImage: "trash", role: .destructive) {
@@ -376,23 +326,6 @@ struct LibraryView: View {
         count > 1 ? "分享 \(count) 本" : "分享"
     }
 
-    private func share(_ ids: [Book.ID]) {
-        do {
-            let books = try modelContext.books(ids).filter { $0.file != nil }
-            shareItem = try ShareItem(books: books)
-        } catch {
-            errors.append(error.localizedDescription)
-        }
-    }
-
-    private func save() {
-        do {
-            try modelContext.save()
-        } catch {
-            errors.append(error.localizedDescription)
-        }
-    }
-
     private func confirmDeletion(of books: [Book]) {
         guard let first = books.first else { return }
         let title = books.count > 1 ? "删除选中的 \(books.count) 本书？" : "删除：\(first.name)？"
@@ -401,64 +334,11 @@ struct LibraryView: View {
     }
 
     private func delete(_ books: [Book]) {
-        withAnimation {
-            for book in books {
-                do {
-                    try BookRemover.remove(book, from: modelContext)
-                } catch {
-                    errors.append("\(book.name)：\(error.localizedDescription)")
-                }
-            }
-        }
-        if isSelecting { endSelecting() }
+        actions.delete(books, in: modelContext)
+        endSelecting()
     }
 
     private func open(_ book: Book) {
-        do {
-            try session.open(book, context: modelContext)
-        } catch {
-            errors.append(error.localizedDescription)
-        }
-    }
-
-    private func importBooks(_ urls: [URL]) {
-        guard !urls.isEmpty else { return }
-        ImportProgress.begin(&importProgress, count: urls.count)
-        let category = selectedCategory
-        Task {
-            let newErrors = await BookImporter.importBooks(from: urls, into: modelContext, category: category) {
-                ImportProgress.advance(&importProgress)
-            }
-            errors += newErrors
-        }
-    }
-}
-
-private struct ShareItem: Identifiable {
-    let url: URL
-    let folder: URL
-    var id: URL { url }
-
-    init?(books: [Book]) throws {
-        guard let first = books.first else { return nil }
-        folder = URL.temporaryDirectory.appending(component: UUID().uuidString, directoryHint: .isDirectory)
-        let content = books.count == 1 ? folder : folder.appending(component: "Rede 分享", directoryHint: .isDirectory)
-        do {
-            try FileManager.default.createDirectory(at: content, withIntermediateDirectories: true)
-            if books.count == 1 {
-                url = content.appending(component: first.exportName)
-                try first.epubData().write(to: url)
-            } else {
-                var batch = BookExport(folder: content)
-                for book in books {
-                    try batch.write(book.epubData(), named: book.exportName)
-                }
-                url = folder.appending(component: content.lastPathComponent + ".zip")
-                try FileManager.default.zipItem(at: content, to: url, compressionMethod: .none)
-            }
-        } catch {
-            try? FileManager.default.removeItem(at: folder)
-            throw error
-        }
+        actions.perform { try session.open(book, context: modelContext) }
     }
 }

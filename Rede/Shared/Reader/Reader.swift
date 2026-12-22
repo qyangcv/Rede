@@ -1,5 +1,6 @@
 import OpenCC
 import WebKit
+import os
 #if os(macOS)
 import AppKit
 #else
@@ -44,7 +45,8 @@ final class Reader: NSObject,  WKNavigationDelegate {
 
     private let bridge: JSBridge
     private var shellNavigation: WKNavigation?
-    private var style: [String: String] = [:]
+    private(set) var style: [String: String] = [:]
+    private static let log = Logger(subsystem: "Rede", category: "Reader")
 
     static let progressChannel = "reading_progress"
     static let gestureChannel = "gesture"
@@ -56,6 +58,7 @@ final class Reader: NSObject,  WKNavigationDelegate {
     private var anchors: [String: Int] = [:]
 
     var onProgress: ((ProgressReport, TOCItem?) -> Void)?
+    var onContentTermination: (() -> Void)?
     var onPageLayout: ((PageViewport?, [PageHighlightAnchor]) -> Void)?
     var onPublicationNote: ((PublicationNote?) -> Void)?
     var onLink: ((Int, String?) -> Void)?
@@ -118,6 +121,10 @@ final class Reader: NSObject,  WKNavigationDelegate {
     }
 
     func open(style: [String: String]) {
+        if shellNavigation != nil {
+            if self.style != style { apply(style) }
+            return
+        }
         self.style = style
         ready = false
         guard let html = try? AppResourceSchemeHandler.data(named: "reader.html") else { return }
@@ -155,6 +162,10 @@ final class Reader: NSObject,  WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        shellNavigation = nil
+        ready = false
+        selecting = false
+        onContentTermination?()
         open(style: style)
     }
 
@@ -174,9 +185,15 @@ final class Reader: NSObject,  WKNavigationDelegate {
         return .cancel
     }
 
-    func apply(_ style: [String: String]) {
+    private func apply(_ style: [String: String]) {
         self.style = style
+        guard ready else { return }
         Task { await bridge.setStyle(style) }
+    }
+
+    func requestLayout() {
+        guard ready else { return }
+        Task { _ = await bridge.call("return reflow()") }
     }
 
     func go(to entry: EpubTocEntry) {
@@ -227,13 +244,24 @@ final class Reader: NSObject,  WKNavigationDelegate {
         await painted()
     }
 
-    private func painted() async {
-        await bridge.call("await paper.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    @discardableResult
+    private func painted() async -> Bool {
+        await bridge.call("await paper.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); return true") as? Bool == true
     }
 
     func snapshot() async -> PlatformImage? {
-        await painted()
-        return try? await webView.takeSnapshot(configuration: nil)
+        guard ready, !Task.isCancelled, let navigation = shellNavigation else { return nil }
+        for _ in 0..<2 {
+            guard await painted(), !Task.isCancelled, navigation === shellNavigation,
+                  !webView.bounds.isEmpty else { return nil }
+            do {
+                return try await webView.takeSnapshot(configuration: nil)
+            } catch {
+                guard !Task.isCancelled, navigation === shellNavigation else { return nil }
+                Self.log.error("Page snapshot failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        return nil
     }
 
     func restore(_ position: ReadingPosition) {

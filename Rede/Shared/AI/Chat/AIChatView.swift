@@ -12,6 +12,7 @@ struct AIChatView: View {
     let onSend: (String) -> Void
     let onJumpToQuote: (AIQuoteAnchor) -> Void
     let onOpenSettings: (() -> Void)?
+    var scrollPosition: Binding<ScrollPosition>?
 
     @Environment(ReaderSession.self) private var session
     @Environment(\.colorScheme) private var colorScheme
@@ -123,7 +124,7 @@ struct AIChatView: View {
                     }
                     .contentShape(.rect)
                     .scrollDismissesKeyboard(.interactively)
-                    .modifier(AIChatScrollTracking(scroll: $scroll, threshold: 28))
+                    .modifier(AIChatScrollTracking(scroll: $scroll, threshold: 28, position: scrollPosition))
                     .onChange(of: ai.currentConversation?.id) {
                         scroll.isPinnedToBottom = true
                         proxy.scrollTo("chat-bottom", anchor: .bottom)

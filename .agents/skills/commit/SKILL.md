@@ -14,7 +14,7 @@ description: 仅在用户明确要求撰写或润色 git commit message 时使�
 格式为 <type>(<platform>): <描述>
 
 - 类型限定为 feat、fix、perf、clean、docs、chore。
-- 仅影响单个平台时使用 (ios) 或 (mac)，否则省略。
+- 仅影响单个平台时使用 (ios)、(ipados) 或 (mac)，否则省略。
 
 ## 写作
 

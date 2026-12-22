@@ -48,6 +48,9 @@ private struct TOCRow: View {
                 .padding(.leading, 10 + CGFloat(depth) * 16)
                 .padding(.trailing, 10)
                 .padding(.vertical, 6)
+                #if os(iOS)
+                .frame(minHeight: UIDevice.current.userInterfaceIdiom == .pad ? 44 : nil)
+                #endif
                 .fontWeight(isCurrent ? .semibold : nil)
                 .background(isCurrent ? Color.accentColor.opacity(0.15)
                             : isHovering ? Color.primary.opacity(0.08) : Color.clear,
@@ -56,7 +59,9 @@ private struct TOCRow: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 6)
+        #if os(macOS)
         .onHover { isHovering = $0 }
+        #endif
     }
 }
 
