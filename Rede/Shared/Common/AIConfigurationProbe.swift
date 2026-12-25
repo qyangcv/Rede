@@ -55,22 +55,19 @@ struct AIConfigurationProbe: View {
         }
         let provider = CustomAIProvider(config: settings.aiCustomProviders[index])
         let initial = catalog.visibleModels(for: provider).map(\.id).sorted().joined()
-        let preferences = AIModelPreferences.shared
-        guard preferences.needsReview(key: provider.id) == (scenario == "legacy") else {
-            return "unexpected migration prompt"
-        }
         if scenario == "legacy" {
             settings.aiCustomProviders[index].name = "Renamed"
             settings.aiCustomProviders[index].models.append(.init(id: "D"))
             settings.aiCustomProviders[other].models.append(.init(id: "E"))
-            catalog.setModelHidden(true, modelID: "A", for: provider)
-            preferences.confirm(key: provider.id)
             AIConfigSync.shared.pushProvider(id: provider.id)
             AIConfigSync.shared.pushProvider(id: settings.aiCustomProviders[other].id)
         } else {
             guard settings.aiCustomProviders[index].models.contains(where: { $0.id == "D" }),
                   settings.aiCustomProviders[other].models.contains(where: { $0.id == "E" }) else {
                 return "missing model after restart"
+            }
+            if scenario == "migrated" {
+                catalog.setModelHidden(true, modelID: "A", for: provider)
             }
         }
         let second = CustomAIProvider(config: settings.aiCustomProviders[other])
@@ -84,7 +81,7 @@ struct AIConfigurationProbe: View {
     func run() async -> String {
         let settings = Settings.shared
         precondition(!settings.aiEnabled)
-        if scenario == "legacy" || scenario == "restored" { return legacyResult() }
+        if ["legacy", "migrated", "restored"].contains(scenario) { return legacyResult() }
         if scenario == "replicas" {
             do {
                 let errors = try checkAIModelPreferences()

@@ -63,19 +63,6 @@ struct AIModelSection: View {
 
     @ViewBuilder
     private func controls(_ models: [AIModelOption], hasFilter: Bool) -> some View {
-        let key = provider.storageKey(for: endpoint)
-        if !allModels.isEmpty && AIModelPreferences.shared.needsReview(key: key) {
-            HStack {
-                Text("已保留旧版勾选，请核对模型。")
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("确认勾选") {
-                    AIModelPreferences.shared.confirm(key: key)
-                }
-                .buttonStyle(.borderless)
-            }
-            .font(AISettingsTypography.meta)
-        }
         header(models, hasFilter: hasFilter)
         if !allModels.isEmpty && catalog.visibleModels(for: provider, endpoint: endpoint).isEmpty {
             Text("勾选模型后即可在聊天中使用。")

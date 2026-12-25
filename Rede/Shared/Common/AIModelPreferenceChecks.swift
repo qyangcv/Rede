@@ -80,11 +80,10 @@ func checkAIModelPreferences() throws -> [String] {
     let offline = AIModelPreferences()
     offline.load(in: other.mainContext)
     offline.seed(key: "tencent", selected: ["X", "Y"], timestamp: newer)
-    offline.seed(key: "kimi", selected: ["unexpected"], timestamp: newer)
+    offline.seed(key: "kimi", selected: ["known", "kept"], timestamp: newer)
     offline.set(key: "kimi", ids: ["new"], selected: true)
-    deleted.seed(key: "kimi", selected: ["known"], timestamp: newer)
+    deleted.seed(key: "kimi", selected: ["known", "kept"], timestamp: newer)
     deleted.set(key: "kimi", ids: ["known"], selected: false)
-    deleted.confirm(key: "kimi")
     deleted.seed(key: "tencent", selected: ["X"], timestamp: old)
     deleted.set(key: "tencent", ids: ["X"], selected: false)
     deleted.seed(key: "zhipu", selected: ["Q"], timestamp: old)
@@ -94,8 +93,8 @@ func checkAIModelPreferences() throws -> [String] {
     offline.setDefault(providerID: "custom-right", modelID: "R")
     let joined = try receive(records(other), on: fresh)
     expect(joined.selected(key: "tencent").isEmpty, "延迟到达的旧版目录不应补回新模型")
-    expect(joined.selected(key: "kimi") == ["new"] && !joined.needsReview(key: "kimi"),
-           "确认过的目录应保留其他设备的主动勾选，排除旧版隐式勾选")
+    expect(joined.selected(key: "kimi") == ["kept", "new"],
+           "迁移后应保留未改动的旧勾选，并合并两端的增删")
     if let winner = joined.preferred {
         joined.deleteProvider(id: winner.providerID)
         expect(joined.preferred?.modelID == "", "删除并发选出的默认提供商不应恢复已落败的偏好")

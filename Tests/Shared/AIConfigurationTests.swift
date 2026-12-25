@@ -33,7 +33,8 @@ extension UITests {
     }
 
     func testAIMigrationUsesOriginalCacheAndDoesNotRepeatAfterRestart() {
-        checkAI("legacy", expected: "AC/-/C/medium/A/max")
+        checkAI("legacy", expected: "AC/-/A/max/A/max")
+        checkAI("migrated", expected: "AC/-/C/medium/A/max")
         checkAI("restored", expected: "C/-/C/medium/A/max")
     }
 

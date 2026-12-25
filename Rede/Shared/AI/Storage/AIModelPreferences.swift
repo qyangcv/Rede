@@ -35,7 +35,7 @@ final class AIModelPreferences {
     }
 
     private enum MigrationStage: Int, Codable {
-        case imported, edited, confirmed
+        case imported, edited, legacyConfirmed
     }
 
     private enum Change: Codable {
@@ -182,16 +182,6 @@ final class AIModelPreferences {
             guard isLoaded else { return }
         }
         append(.set(key: key, ids: ids, selected: selected))
-    }
-
-    func needsReview(key: String) -> Bool {
-        guard case let .baseline(_, ids, stage) = state.seeds[key]?.change, stage != .confirmed else { return false }
-        return !ids.isEmpty && !state.deleted.contains(key)
-    }
-
-    func confirm(key: String) {
-        guard needsReview(key: key) else { return }
-        append(.baseline(key: key, ids: selected(key: key), stage: .confirmed))
     }
 
     func selected(key: String) -> Set<String> {
