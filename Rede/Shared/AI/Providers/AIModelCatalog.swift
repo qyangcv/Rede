@@ -67,7 +67,6 @@ final class AIModelCatalog {
             list.append(provider.id)
         }
         Settings.shared.aiDisabledProviderIDs = list
-        reconcileActiveSelectionIfNeeded()
     }
 
     func isProviderActive(_ provider: any AIProvider, endpoint: AIProviderEndpoint? = nil) -> Bool {
@@ -112,7 +111,7 @@ final class AIModelCatalog {
 
     func isModelHidden(_ modelID: String, for provider: any AIProvider, endpoint: AIProviderEndpoint? = nil) -> Bool {
         let key = storageKey(for: provider, endpoint: endpoint)
-        return Settings.shared.aiHiddenModelIDs[key]?.contains(modelID) ?? false
+        return !AIModelPreferences.shared.selected(key: key).contains(modelID)
     }
 
     func setModelHidden(_ hidden: Bool, modelID: String, for provider: any AIProvider, endpoint: AIProviderEndpoint? = nil) {
@@ -122,18 +121,7 @@ final class AIModelCatalog {
     func setModelsHidden(_ hidden: Bool, modelIDs: [String], for provider: any AIProvider, endpoint: AIProviderEndpoint? = nil) {
         guard !modelIDs.isEmpty else { return }
         let key = storageKey(for: provider, endpoint: endpoint)
-        var set = Set(Settings.shared.aiHiddenModelIDs[key] ?? [])
-        if hidden {
-            set.formUnion(modelIDs)
-        } else {
-            set.subtract(modelIDs)
-        }
-        if set.isEmpty {
-            Settings.shared.aiHiddenModelIDs.removeValue(forKey: key)
-        } else {
-            Settings.shared.aiHiddenModelIDs[key] = Array(set).sorted()
-        }
-        reconcileActiveSelectionIfNeeded()
+        AIModelPreferences.shared.set(key: key, ids: Set(modelIDs), selected: !hidden)
     }
 
     func removeCustomProvider(id: String) {
@@ -141,12 +129,11 @@ final class AIModelCatalog {
         configuredKeys.remove(id)
         clearLocalCache(for: id)
         Settings.shared.performCloudSyncUpdate {
-            Settings.shared.aiHiddenModelIDs.removeValue(forKey: id)
+            AIModelPreferences.shared.deleteProvider(id: id)
             Settings.shared.aiDisabledProviderIDs.removeAll { $0 == id }
             Settings.shared.aiCustomProviders.removeAll { $0.id == id }
         }
         AIConfigSync.shared.pushDeletedCustomProvider(id: id)
-        reconcileActiveSelectionIfNeeded()
     }
 
     func clearLocalCache(for id: String) {
@@ -159,10 +146,8 @@ final class AIModelCatalog {
 
     func visibleModels(for provider: any AIProvider, endpoint: AIProviderEndpoint? = nil) -> [AIModelOption] {
         let key = storageKey(for: provider, endpoint: endpoint)
-        let hidden = Set(Settings.shared.aiHiddenModelIDs[key] ?? [])
-        let all = allModels(for: provider, endpoint: endpoint)
-        if hidden.isEmpty { return all }
-        return all.filter { !hidden.contains($0.id) }
+        let selected = AIModelPreferences.shared.selected(key: key)
+        return allModels(for: provider, endpoint: endpoint).filter { selected.contains($0.id) }
     }
 
     func currentModel(for provider: any AIProvider, selectedID: String, endpoint: AIProviderEndpoint? = nil) -> AIModelOption? {
@@ -204,15 +189,13 @@ final class AIModelCatalog {
     }
 
     func select(providerID: String, modelID: String) {
+        guard let group = configuredModelGroups().first(where: { $0.provider.id == providerID }),
+              let model = group.models.first(where: { $0.id == modelID }) else { return }
+        AIModelPreferences.shared.setDefault(providerID: providerID, modelID: modelID)
         let settings = Settings.shared
-        let provider = AIProviderRegistry.provider(id: providerID)
-        let endpoint = activeEndpoint(for: provider)
-        let model = visibleModels(for: provider, endpoint: endpoint).first { $0.id == modelID }
-        settings.setAISelection(
-            providerID: provider.id,
-            modelID: modelID,
-            effort: model?.resolvedEffort(settings.aiReasoningEffort)
-        )
+        if let effort = model.resolvedEffort(settings.aiReasoningEffort) {
+            settings.aiReasoningEffort = effort
+        }
     }
 
     func markKeyUpdated(for storageKey: String, hasKey: Bool, clearModels: Bool = false) {
@@ -227,7 +210,6 @@ final class AIModelCatalog {
                 saveCache()
             }
         }
-        reconcileActiveSelectionIfNeeded()
     }
 
     func reloadConfiguredKeys() {
@@ -273,6 +255,7 @@ final class AIModelCatalog {
     }
 
     func refresh(provider: any AIProvider, endpoint: AIProviderEndpoint? = nil, apiKey: String? = nil) async {
+        guard Settings.shared.legacyModelSelection == nil else { return }
         let resolvedEndpoint = endpoint ?? activeEndpoint(for: provider)
         let key = provider.storageKey(for: resolvedEndpoint)
         let resolvedKey = apiKey ?? AIKeychain.apiKey(for: key) ?? ""
@@ -299,10 +282,6 @@ final class AIModelCatalog {
             if provider.requiresAPIKey, !configuredKeys.contains(key) { return }
             cache[key] = CacheEntry(models: fetched, baseURL: provider.isCustom ? resolvedEndpoint.baseURL : nil)
             saveCache()
-            let settings = Settings.shared
-            if settings.aiProviderID == provider.id || settings.aiModelID.isEmpty {
-                reconcileActiveSelectionIfNeeded()
-            }
         } catch {
             guard refreshIDs[key] == requestID, !Task.isCancelled else { return }
             if provider.requiresAPIKey, !configuredKeys.contains(key) {
@@ -310,16 +289,6 @@ final class AIModelCatalog {
             }
             errorsByKey[key] = error.localizedDescription
         }
-    }
-
-    func reconcileActiveSelectionIfNeeded() {
-        let settings = Settings.shared
-        guard let resolved = activeSelection() else { return }
-        settings.setAISelection(
-            providerID: resolved.provider.id,
-            modelID: resolved.model.id,
-            effort: resolved.model.resolvedEffort(settings.aiReasoningEffort)
-        )
     }
 
     private func loadCache() {

@@ -48,6 +48,13 @@ nonisolated enum TestEnvironment {
             #endif
         case .resume:
             precondition(FileManager.default.fileExists(atPath: AppPaths.store.path))
+            if ProcessInfo.processInfo.environment["REDE_AI_SCENARIO"] == "legacy" {
+                do {
+                    try AIConfigurationProbe.seedLegacyAI()
+                } catch {
+                    fatalError("Failed to seed legacy AI settings: \(error)")
+                }
+            }
         case .cleanup:
             if FileManager.default.fileExists(atPath: root.path) {
                 do {
@@ -67,6 +74,8 @@ struct TestLibraryView: View {
     var body: some View {
         if TestEnvironment.action == .cleanup {
             Text("已清理")
+        } else if let scenario = ProcessInfo.processInfo.environment["REDE_AI_SCENARIO"] {
+            AIConfigurationProbe(scenario: scenario)
         } else if ready {
             LibraryView()
                 .modelContainer(.library)

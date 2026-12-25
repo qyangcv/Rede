@@ -185,7 +185,6 @@ struct AIPresetProviderDetailView: View {
         #if os(macOS)
         checkClipboard()
         #endif
-        catalog.reconcileActiveSelectionIfNeeded()
     }
 
     private func loadKey() {
@@ -440,7 +439,6 @@ struct AICustomProviderDetailView: View {
         }
         .onChange(of: config.baseURL) {
             editor.resetTest()
-            catalog.reconcileActiveSelectionIfNeeded()
         }
         .onChange(of: config.serviceHostKey) { _, newHost in
             guard !isCreating,

@@ -31,10 +31,6 @@ struct AIChatView: View {
 
     private var catalog: AIModelCatalog { AIModelCatalog.shared }
 
-    private var hasConfiguredProvider: Bool {
-        catalog.hasAnyActiveProvider()
-    }
-
     private func triggerTitle(for selection: AIModelCatalog.Selection?, in modelGroups: [AIModelGroup]) -> String {
         guard let selection else { return "选择模型" }
         let duplicateCount = modelGroups.filter { group in
@@ -168,10 +164,6 @@ struct AIChatView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                     Spacer()
-                    if !hasConfiguredProvider, let onOpenSettings {
-                        Button("打开设置", action: onOpenSettings)
-                            .font(.system(size: typography.secondary, weight: .medium))
-                    }
                     Button {
                         draft.errorMessage = nil
                     } label: {
@@ -251,6 +243,9 @@ struct AIChatView: View {
         return HStack(alignment: .center, spacing: 6) {
             if !groups.isEmpty {
                 modelButton(groups: groups, selection: selection)
+            } else if let onOpenSettings {
+                Button("配置模型", action: onOpenSettings)
+                    .font(.system(size: typography.secondary, weight: .medium))
             }
 
             if let model = selection?.model, model.supportsReasoningSelection,
@@ -265,6 +260,11 @@ struct AIChatView: View {
             sendButton
                 .fixedSize()
                 .layoutPriority(2)
+        }
+        .onChange(of: selection != nil, initial: true) {
+            if selection != nil && ai.draft.needsModelConfiguration {
+                ai.draft.errorMessage = nil
+            }
         }
         #if os(macOS)
         .padding(.leading, 8)
@@ -550,7 +550,7 @@ struct AIChatView: View {
             .toolbar {
                 ToolbarButton(title: "完成", confirmationColor: .primary) { showModelPicker = false }
             }
-            .modifier(AIModelSearchModifier(text: $modelSearch, enabled: totalVisibleModels > 10))
+            .modifier(AIModelSearchModifier(text: $modelSearch, enabled: totalVisibleModels > 10 || !modelSearch.isEmpty))
         }
     }
     #endif

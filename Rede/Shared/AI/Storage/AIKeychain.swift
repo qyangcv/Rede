@@ -2,6 +2,24 @@ import Foundation
 import Security
 
 enum AIKeychain {
+    #if REDE_TESTING
+    @MainActor private static var testKeys: [String: String] = [:]
+
+    @MainActor static func apiKey(for storageKey: String) -> String? {
+        testKeys[storageKey]
+    }
+
+    @discardableResult
+    @MainActor static func save(apiKey: String, for storageKey: String) -> Bool {
+        let value = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        testKeys[storageKey] = value.isEmpty ? nil : value
+        return true
+    }
+
+    @MainActor static func delete(for storageKey: String) {
+        testKeys[storageKey] = nil
+    }
+    #else
     private static let service = "dev.qyang.Rede.ai"
 
     static func apiKey(for storageKey: String) -> String? {
@@ -78,4 +96,5 @@ enum AIKeychain {
         }
         SecItemDelete(query as CFDictionary)
     }
+    #endif
 }

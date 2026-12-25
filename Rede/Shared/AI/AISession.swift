@@ -13,7 +13,10 @@ final class AISession {
         var content = ""
         var inputText = ""
         var quote: AIQuoteAnchor?
-        var errorMessage: String?
+        var errorMessage: String? {
+            didSet { needsModelConfiguration = false }
+        }
+        fileprivate(set) var needsModelConfiguration = false
         fileprivate var task: Task<Void, Never>?
         var isStreaming: Bool { task != nil }
 
@@ -190,7 +193,6 @@ final class AISession {
             resolvedProvider = active.provider
             resolvedEndpoint = active.endpoint
             modelOption = active.model
-            settings.setAISelection(providerID: resolvedProvider.id, modelID: modelOption.id)
         } else {
             if !catalog.hasAnyConfiguredProvider() {
                 let fallbackProvider = AIProviderRegistry.provider(id: settings.aiProviderID)
@@ -202,6 +204,7 @@ final class AISession {
             } else {
                 draft.errorMessage = "尚未勾选或获取到可用模型，请在设置中配置模型"
             }
+            draft.needsModelConfiguration = true
             return
         }
 

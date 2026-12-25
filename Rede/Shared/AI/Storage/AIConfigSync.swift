@@ -27,9 +27,9 @@ final class AIConfigSync {
                 self?.pullAndMerge()
             }
         }
-        Task { @MainActor in
-            self.syncOnLaunch()
-        }
+        pullAndMerge(onLaunch: true)
+        pushMissingOrNewerLocalRecords()
+        Task { await AIModelCatalog.shared.refreshOnLaunchIfNeeded() }
     }
 
     func pushSettings() {
@@ -49,8 +49,6 @@ final class AIConfigSync {
             return record
         }()
         target.aiEnabled = settings.aiEnabled
-        target.aiProviderID = settings.aiProviderID
-        target.aiModelID = settings.aiModelID
         target.aiReasoningEffortRaw = settings.aiReasoningEffort.rawValue
         target.aiFontSizeRaw = settings.aiFontSize.rawValue
         target.updatedAt = timestamp
@@ -104,7 +102,6 @@ final class AIConfigSync {
         }
 
         target.isEnabled = !settings.aiDisabledProviderIDs.contains(id)
-        target.hiddenModelsJSON = Self.encodeJSON(hiddenModelsMap(for: id, from: settings.aiHiddenModelIDs))
         target.updatedAt = timestamp
         save(context)
     }
@@ -132,55 +129,58 @@ final class AIConfigSync {
         save(context)
     }
 
-    func pullAndMerge() {
+    func pullAndMerge(onLaunch: Bool = false) {
         guard started else { return }
         let context = ModelContainer.library.mainContext
         let settings = Settings.shared
         let catalog = AIModelCatalog.shared
 
-        var needsContextSave = false
+        let preferences = AIModelPreferences.shared
+        preferences.load(in: context)
+        let global = resolveUniqueSettingsRecord(in: context)
+        let (providerWinners, prunedProviders) = resolveUniqueProviderRecords(in: context)
+        migrateModelSelection(settings: settings, catalog: catalog, preferences: preferences,
+                              global: global?.0, providers: providerWinners)
 
-        if let (winner, pruned) = resolveUniqueSettingsRecord(in: context) {
-            if pruned { needsContextSave = true }
-            if winner.updatedAt > settings.aiSettingsUpdatedAt {
-                settings.performCloudSyncUpdate {
-                    settings.aiEnabled = winner.aiEnabled
-                    settings.setAISelection(
-                        providerID: winner.aiProviderID,
-                        modelID: winner.aiModelID,
-                        effort: AIReasoningEffort(rawValue: winner.aiReasoningEffortRaw)
-                    )
-                    settings.aiFontSize = AIFontSize(rawValue: winner.aiFontSizeRaw) ?? .follow
-                    settings.aiSettingsUpdatedAt = winner.updatedAt
-                }
+        if let winner = global?.0, winner.updatedAt > settings.aiSettingsUpdatedAt {
+            settings.performCloudSyncUpdate {
+                settings.aiEnabled = winner.aiEnabled
+                settings.aiReasoningEffort = AIReasoningEffort(rawValue: winner.aiReasoningEffortRaw)
+                settings.aiFontSize = AIFontSize(rawValue: winner.aiFontSizeRaw) ?? .follow
+                settings.aiSettingsUpdatedAt = winner.updatedAt
             }
         }
 
-        let (providerWinners, prunedProviders) = resolveUniqueProviderRecords(in: context)
-        if prunedProviders { needsContextSave = true }
-
-        var deletedCustomIDs: [String] = []
+        for record in providerWinners where record.isCustom && record.isDeleted {
+            preferences.deleteProvider(id: record.id)
+        }
+        for id in preferences.deletedProviderIDs where settings.aiCustomProviders.contains(where: { $0.id == id }) {
+            pendingProviderPushes.removeValue(forKey: id)?.cancel()
+            settings.performCloudSyncUpdate {
+                settings.aiCustomProviders.removeAll { $0.id == id }
+                settings.aiDisabledProviderIDs.removeAll { $0 == id }
+            }
+            catalog.clearLocalCache(for: id)
+        }
 
         for record in providerWinners {
-            guard !record.id.isEmpty else { continue }
+            guard !record.id.isEmpty, !preferences.deletedProviderIDs.contains(record.id),
+                  !record.isDeleted else { continue }
             let localUpdatedAt = settings.aiProviderUpdatedAt[record.id] ?? .distantPast
             guard record.updatedAt > localUpdatedAt else { continue }
-            pendingProviderPushes.removeValue(forKey: record.id)?.cancel()
-
-            if record.isCustom, record.isDeleted {
-                deletedCustomIDs.append(record.id)
-                settings.performCloudSyncUpdate {
-                    settings.aiCustomProviders.removeAll { $0.id == record.id }
-                    settings.aiDisabledProviderIDs.removeAll { $0 == record.id }
-                    removeHiddenKeys(for: record.id, in: &settings.aiHiddenModelIDs)
-                    settings.aiProviderUpdatedAt[record.id] = record.updatedAt
+            let models: [AICustomModelConfig]?
+            if record.isCustom {
+                guard let decoded = Self.decodeJSON([AICustomModelConfig].self, from: record.customModelsJSON) else {
+                    Self.log.error("自定义模型配置无效")
+                    continue
                 }
-                continue
+                models = decoded
+            } else {
+                models = nil
             }
-
+            pendingProviderPushes.removeValue(forKey: record.id)?.cancel()
             settings.performCloudSyncUpdate {
-                if record.isCustom {
-                    let models = Self.decodeJSON([AICustomModelConfig].self, from: record.customModelsJSON) ?? []
+                if let models {
                     let proto = AIWireProtocol(rawValue: record.wireProtocolRaw) ?? .responses
                     let updated = AICustomProviderConfig(
                         id: record.id,
@@ -208,51 +208,62 @@ final class AIConfigSync {
                     settings.aiDisabledProviderIDs.append(record.id)
                 }
 
-                removeHiddenKeys(for: record.id, in: &settings.aiHiddenModelIDs)
-                if let remoteHidden = Self.decodeJSON([String: [String]].self, from: record.hiddenModelsJSON) {
-                    for (key, list) in remoteHidden where !list.isEmpty {
-                        settings.aiHiddenModelIDs[key] = list
-                    }
-                }
-
                 settings.aiProviderUpdatedAt[record.id] = record.updatedAt
             }
         }
 
-        if needsContextSave {
+        if prunedProviders || global?.1 == true {
             save(context)
         }
 
-        for id in deletedCustomIDs {
-            catalog.clearLocalCache(for: id)
-        }
-
         catalog.reloadConfiguredKeys()
-        if settings.aiEnabled {
+        if settings.aiEnabled && !onLaunch {
             Task {
                 await catalog.refreshMissingModelsForActiveProviders()
             }
         }
     }
 
-    private func syncOnLaunch() {
-        pullAndMerge()
-        pushMissingOrNewerLocalRecords()
+    private func migrateModelSelection(settings: Settings, catalog: AIModelCatalog, preferences: AIModelPreferences,
+                                       global: AISyncedSettings?, providers: [AIProviderRecord]) {
+        guard preferences.isLoaded, let legacy = settings.legacyModelSelection else { return }
+        for provider in AIProviderRegistry.all() {
+            var stamp = settings.aiProviderUpdatedAt[provider.id] ?? .distantPast
+            var hidden = legacy.hidden
+            if let record = providers.first(where: { $0.id == provider.id }), record.updatedAt > stamp,
+               let decoded = Self.decodeJSON([String: [String]].self, from: record.hiddenModelsJSON) {
+                stamp = record.updatedAt
+                hidden = decoded
+            }
+            for endpoint in provider.endpoints {
+                let key = provider.storageKey(for: endpoint)
+                let models = catalog.allModels(for: provider, endpoint: endpoint)
+                guard !models.isEmpty else { continue }
+                let selected = Set(models.map(\.id)).subtracting(hidden[key] ?? [])
+                preferences.seed(key: key, selected: selected, timestamp: stamp)
+                guard preferences.isLoaded else { return }
+            }
+        }
+        if let global, global.updatedAt > settings.aiSettingsUpdatedAt, !global.aiModelID.isEmpty {
+            preferences.seedDefault(providerID: global.aiProviderID, modelID: global.aiModelID,
+                                    timestamp: global.updatedAt)
+        } else if !legacy.modelID.isEmpty {
+            preferences.seedDefault(providerID: legacy.providerID, modelID: legacy.modelID,
+                                    timestamp: settings.aiSettingsUpdatedAt)
+        }
+        if preferences.isLoaded { settings.finishModelMigration() }
     }
 
     private func pushMissingOrNewerLocalRecords() {
         let context = ModelContainer.library.mainContext
         let settings = Settings.shared
-        let seedTimestamp = Self.settingsFileTimestamp()
+        let seedTimestamp = Date(timeIntervalSince1970: 1)
 
         let existingSettings = fetchUniqueSettingsRecord(in: context)
         let hasLocalGlobalState = settings.aiEnabled
             || !settings.aiCustomProviders.isEmpty
             || !settings.aiProviderEndpoints.isEmpty
             || !settings.aiDisabledProviderIDs.isEmpty
-            || !settings.aiHiddenModelIDs.isEmpty
-            || !settings.aiModelID.isEmpty
-            || settings.aiProviderID != AIProviderRegistry.deepseek.id
             || settings.aiFontSize != .follow
         if existingSettings == nil, hasLocalGlobalState {
             if settings.aiSettingsUpdatedAt <= .distantPast {
@@ -280,7 +291,6 @@ final class AIConfigSync {
         for preset in AIProviderRegistry.presets where existing[preset.id] == nil {
             let hasLocalState = settings.aiProviderEndpoints[preset.id] != nil
                 || settings.aiDisabledProviderIDs.contains(preset.id)
-                || !hiddenModelsMap(for: preset.id, from: settings.aiHiddenModelIDs).isEmpty
             if hasLocalState {
                 if settings.aiProviderUpdatedAt[preset.id] == nil {
                     settings.performCloudSyncUpdate {
@@ -290,14 +300,6 @@ final class AIConfigSync {
                 pushProvider(id: preset.id)
             }
         }
-    }
-
-    private static func settingsFileTimestamp() -> Date {
-        if let values = try? AppPaths.settings.resourceValues(forKeys: [.contentModificationDateKey]),
-           let date = values.contentModificationDate {
-            return date
-        }
-        return Date(timeIntervalSince1970: 1)
     }
 
     private func fetchUniqueSettingsRecord(in context: ModelContext) -> AISyncedSettings? {
@@ -356,24 +358,6 @@ final class AIConfigSync {
             }
         }
         return (winners, pruned)
-    }
-
-    private func hiddenModelsMap(for providerID: String, from all: [String: [String]]) -> [String: [String]] {
-        let prefix = "\(providerID)."
-        var result: [String: [String]] = [:]
-        for (key, value) in all where key == providerID || key.hasPrefix(prefix) {
-            if !value.isEmpty {
-                result[key] = value
-            }
-        }
-        return result
-    }
-
-    private func removeHiddenKeys(for providerID: String, in all: inout [String: [String]]) {
-        let prefix = "\(providerID)."
-        for key in Array(all.keys) where key == providerID || key.hasPrefix(prefix) {
-            all.removeValue(forKey: key)
-        }
     }
 
     private func save(_ context: ModelContext) {

@@ -154,35 +154,19 @@ final class Settings {
     var aiEnabled: Bool {
         didSet {
             guard aiEnabled != oldValue else { return }
-            if aiEnabled {
+            if aiEnabled && !isApplyingCloudSync {
                 Task { await AIModelCatalog.shared.refreshOnLaunchIfNeeded() }
             }
             aiSettingsDidChange()
         }
     }
 
-    private struct AISelection: Equatable {
-        let providerID: String
-        let modelID: String
-        var effort: AIReasoningEffort
-    }
-
-    private var aiSelection: AISelection {
-        didSet { aiSettingsDidChange() }
-    }
-
-    var aiProviderID: String { aiSelection.providerID }
-    var aiModelID: String { aiSelection.modelID }
+    var aiProviderID: String { AIModelPreferences.shared.preferred?.providerID ?? AIProviderRegistry.deepseek.id }
+    var aiModelID: String { AIModelPreferences.shared.preferred?.modelID ?? "" }
     var aiReasoningEffort: AIReasoningEffort {
-        get { aiSelection.effort }
-        set {
-            if newValue != aiSelection.effort { aiSelection.effort = newValue }
+        didSet {
+            if aiReasoningEffort != oldValue { aiSettingsDidChange() }
         }
-    }
-
-    func setAISelection(providerID: String, modelID: String, effort: AIReasoningEffort? = nil) {
-        let selection = AISelection(providerID: providerID, modelID: modelID, effort: effort ?? aiReasoningEffort)
-        if selection != aiSelection { aiSelection = selection }
     }
 
     var aiFontSize: AIFontSize {
@@ -197,18 +181,13 @@ final class Settings {
             aiProvidersDidChange(keys.filter { aiProviderEndpoints[$0] != oldValue[$0] })
         }
     }
-    var aiHiddenModelIDs: [String: [String]] {
-        didSet {
-            guard aiHiddenModelIDs != oldValue, !isApplyingCloudSync else { return }
-            let keys = Set(aiHiddenModelIDs.keys).union(oldValue.keys)
-            var changedProviderIDs = Set<String>()
-            for key in keys where aiHiddenModelIDs[key] != oldValue[key] {
-                let providerID = String(key.split(separator: ".", maxSplits: 1).first ?? Substring(key))
-                changedProviderIDs.insert(providerID)
-            }
-            aiProvidersDidChange(changedProviderIDs)
-        }
+    @ObservationIgnored private(set) var legacyModelSelection: (providerID: String, modelID: String, hidden: [String: [String]])?
+
+    func finishModelMigration() {
+        legacyModelSelection = nil
+        save()
     }
+
     var aiDisabledProviderIDs: [String] {
         didSet {
             guard aiDisabledProviderIDs != oldValue, !isApplyingCloudSync else { return }
@@ -309,6 +288,7 @@ final class Settings {
         var aiFontSize: AIFontSize?
         var aiProviderEndpoints: [String: String]?
         var aiHiddenModelIDs: [String: [String]]?
+        var aiModelsMigrated: Bool?
         var aiDisabledProviderIDs: [String]?
         var aiCustomProviders: [AICustomProviderConfig]?
         var aiCustomProvider: AICustomProviderConfig?
@@ -345,14 +325,13 @@ final class Settings {
         librarySorting = LibrarySorting(key: snapshot?.librarySort ?? .imported, order: snapshot?.libraryOrder)
         iCloudSync = snapshot?.iCloudSync ?? Self.defaultICloudSync
         aiEnabled = snapshot?.aiEnabled ?? false
-        aiSelection = AISelection(
-            providerID: snapshot?.aiProviderID ?? AIProviderRegistry.deepseek.id,
-            modelID: snapshot?.aiModelID ?? "",
-            effort: snapshot?.aiReasoningEffort ?? .high
-        )
+        aiReasoningEffort = snapshot?.aiReasoningEffort ?? .high
+        if let snapshot, snapshot.aiModelsMigrated != true {
+            legacyModelSelection = (snapshot.aiProviderID ?? AIProviderRegistry.deepseek.id,
+                                    snapshot.aiModelID ?? "", snapshot.aiHiddenModelIDs ?? [:])
+        }
         aiFontSize = snapshot?.aiFontSize ?? .follow
         aiProviderEndpoints = snapshot?.aiProviderEndpoints ?? [:]
-        aiHiddenModelIDs = snapshot?.aiHiddenModelIDs ?? [:]
         aiDisabledProviderIDs = snapshot?.aiDisabledProviderIDs ?? []
         if let savedList = snapshot?.aiCustomProviders {
             aiCustomProviders = savedList
@@ -363,9 +342,6 @@ final class Settings {
         }
         aiSettingsUpdatedAt = snapshot?.aiSettingsUpdatedAt ?? .distantPast
         aiProviderUpdatedAt = snapshot?.aiProviderUpdatedAt ?? [:]
-        if aiEnabled {
-            Task { await AIModelCatalog.shared.refreshOnLaunchIfNeeded() }
-        }
     }
 
     private func save() {
@@ -381,12 +357,13 @@ final class Settings {
                                     libraryOrder: librarySorting.order,
                                     iCloudSync: iCloudSync,
                                     aiEnabled: aiEnabled,
-                                    aiProviderID: aiProviderID,
-                                    aiModelID: aiModelID,
+                                    aiProviderID: legacyModelSelection?.providerID,
+                                    aiModelID: legacyModelSelection?.modelID,
                                     aiReasoningEffort: aiReasoningEffort,
                                     aiFontSize: aiFontSize,
                                     aiProviderEndpoints: aiProviderEndpoints,
-                                    aiHiddenModelIDs: aiHiddenModelIDs,
+                                    aiHiddenModelIDs: legacyModelSelection?.hidden,
+                                    aiModelsMigrated: legacyModelSelection == nil,
                                     aiDisabledProviderIDs: aiDisabledProviderIDs,
                                     aiCustomProviders: aiCustomProviders,
                                     aiSettingsUpdatedAt: aiSettingsUpdatedAt,
