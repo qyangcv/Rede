@@ -43,7 +43,7 @@ print("\n\n".join(
 PY
 )
 
-NOTES=$(gum write --height 15 --value="$DRAFT" --header "$HEADER" \
+NOTES=$(gum write --width "$(tput cols)" --height 15 --value="$DRAFT" --header "$HEADER" \
   --placeholder "没有匹配的提交，请填写本次更新内容")
 [[ $NOTES =~ [^[:space:]] ]] || { echo "Empty release notes. Cancelled." >&2; exit 1; }
 printf '%s\n' "$NOTES"
