@@ -308,6 +308,11 @@ private struct ReaderWindowContent: View {
         ReaderView(reader: reader, pages: turner.pages)
             .background {
                 settings.readerStyle.background.swatch(for: colorScheme)
+                    .overlay {
+                        if settings.readerStyle.paper {
+                            PaperBackground(background: settings.readerStyle.background)
+                        }
+                    }
                     .ignoresSafeArea()
             }
             .background {
