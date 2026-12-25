@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 import os
 
-struct AIQuoteAnchor: Equatable, Sendable {
+nonisolated struct AIQuoteAnchor: Codable, Equatable, Sendable {
     let text: String
     let chapter: Int
     let start: Int

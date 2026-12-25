@@ -58,7 +58,7 @@ private struct ReaderWindowContent: View {
     @State private var activeSearchRow: Int?
     @State private var searchBarOffset: CGSize = .zero
     @State private var ai = AISession()
-    @State private var annotationKind = Annotation.Kind.bookmark
+    @AppStorage(ReaderToolState.annotationKindKey) private var annotationKind = Annotation.Kind.bookmark
 
     init(reader: Reader, turner: any PageTurner, screenWidth: CGFloat) {
         self.reader = reader

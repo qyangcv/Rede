@@ -31,7 +31,7 @@ struct PadReaderScreen: View {
     @State private var bar: Bar?
     @State private var panel: Panel?
     @State private var modal: Modal?
-    @State private var annotationKind = Annotation.Kind.bookmark
+    @AppStorage(ReaderToolState.annotationKindKey) private var annotationKind = Annotation.Kind.bookmark
     @State private var search = ReaderSearch()
     @State private var ai = AISession()
     @State private var showsAI = false

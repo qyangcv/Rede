@@ -11,8 +11,25 @@ final class AISession {
         var id = UUID().uuidString
         var reasoning = ""
         var content = ""
-        var inputText = ""
-        var quote: AIQuoteAnchor?
+        fileprivate var input: ReaderToolState.Input {
+            didSet { onEdit?() }
+        }
+        @ObservationIgnored fileprivate var onEdit: (() -> Void)?
+
+        init(_ input: ReaderToolState.Input = .init()) {
+            self.input = input
+        }
+
+        var inputText: String {
+            get { input.text }
+            set { input.text = newValue }
+        }
+
+        var quote: AIQuoteAnchor? {
+            get { input.quote }
+            set { input.quote = newValue }
+        }
+
         var errorMessage: String? {
             didSet { needsModelConfiguration = false }
         }
@@ -29,8 +46,7 @@ final class AISession {
             id = UUID().uuidString
             reasoning = ""
             content = ""
-            inputText = ""
-            quote = nil
+            input = .init()
             errorMessage = nil
         }
 
@@ -45,7 +61,10 @@ final class AISession {
 
     private(set) var draft = Draft()
     private(set) var unsentDrafts: [Draft] = []
-    private(set) var conversations: [AIConversation] = []
+    @ObservationIgnored private var conversationIDs: Set<String> = []
+    private(set) var conversations: [AIConversation] = [] {
+        didSet { conversationIDs = Set(conversations.map(\.id)) }
+    }
     private(set) var currentConversation: AIConversation?
     private(set) var messages: [AIMessage] = []
     private(set) var quoteRequest = 0
@@ -54,7 +73,7 @@ final class AISession {
         currentConversation == nil && draft.preview.isEmpty
     }
 
-    private var awaitingFirstConversation = false
+    private var selection = ReaderToolState.Chat.Selection.automatic
     private var drafts: [String: Draft] = [:]
     private var bookID: String?
     private var store: AIStore?
@@ -87,42 +106,88 @@ final class AISession {
             return
         }
         cancelAll()
-        drafts.removeAll()
-        unsentDrafts.removeAll()
         idleToolbox = nil
         bookID = book.id
         store = AIStore(bookID: book.id, context: context)
         conversations = store?.conversations() ?? []
-        open(conversations.first)
+        let saved = ReaderToolState.chat(for: book.id)
+        drafts = saved.drafts.mapValues { Draft($0) }
+        unsentDrafts = saved.unsent.map { Draft($0) }
+        selection = saved.selection
+        switch selection {
+        case .automatic:
+            open(conversations.first)
+        case .new(let input):
+            display(nil, unsent: Draft(input))
+        case .conversation(let id):
+            display(conversations.first { $0.id == id })
+        }
+    }
+
+    private func saveChat() {
+        guard let bookID else { return }
+        var chat = ReaderToolState.Chat(selection: selection)
+        chat.unsent = unsentDrafts.map(\.input)
+        chat.drafts = drafts.compactMapValues { draft in
+            draft.inputText.isEmpty && draft.quote == nil ? nil : draft.input
+        }
+        ReaderToolState.save(chat, for: bookID)
     }
 
     func refreshFromStore() {
         guard let latest = store?.conversations() else { return }
-        let ids = Set(latest.map(\.id))
-        for id in drafts.keys where !ids.contains(id) {
+        let previousIDs = conversationIDs
+        conversations = latest
+        let removed = previousIDs.subtracting(conversationIDs)
+        for id in removed {
             drafts.removeValue(forKey: id)?.task?.cancel()
         }
-        conversations = latest
-        if currentConversation != nil {
-            if let matched = latest.first(where: { drafts[$0.id] === draft }) {
-                currentConversation = matched
-                reloadMessages()
-            } else {
+        switch selection {
+        case .conversation(let id):
+            if let matched = latest.first(where: { $0.id == id }) {
+                if currentConversation == nil {
+                    display(matched)
+                } else {
+                    currentConversation = matched
+                    reloadMessages()
+                }
+            } else if removed.contains(id) {
                 open(latest.first)
+                return
             }
-        } else if awaitingFirstConversation, isFreshConversation, let first = latest.first {
-            open(first)
+        case .automatic:
+            if let first = latest.first { open(first) }
+        case .new:
+            break
         }
+        if !removed.isEmpty { saveChat() }
     }
 
     private func open(_ conversation: AIConversation?, unsent: Draft? = nil) {
-        awaitingFirstConversation = conversation == nil && unsent == nil
+        if let conversation {
+            selection = .conversation(conversation.id)
+        } else if let unsent {
+            selection = .new(unsent.input)
+        } else {
+            selection = .automatic
+        }
+        display(conversation, unsent: unsent)
+        saveChat()
+    }
+
+    private func display(_ conversation: AIConversation?, unsent: Draft? = nil) {
+        draft.onEdit = nil
         currentConversation = conversation
         if let conversation {
             draft = drafts[conversation.id] ?? Draft()
             drafts[conversation.id] = draft
         } else {
             draft = unsent ?? Draft()
+        }
+        draft.onEdit = { [weak self] in
+            guard let self else { return }
+            if self.currentConversation == nil { self.selection = .new(self.draft.input) }
+            self.saveChat()
         }
         draft.errorMessage = nil
         reloadMessages()
@@ -159,7 +224,11 @@ final class AISession {
         conversations.removeAll { $0.id == id }
         store.deleteConversation(conversation)
         if let latest = store.conversations() { conversations = latest }
-        if selected { open(conversations.first) }
+        if selected {
+            open(conversations.first)
+        } else {
+            saveChat()
+        }
     }
 
     func attachQuote(_ quote: AIQuoteAnchor) {
@@ -224,7 +293,7 @@ final class AISession {
                 anchorChapter: quote?.chapter ?? snapshot.currentChapter,
                 anchorOffset: quote?.start ?? snapshot.currentOffset
             )
-            awaitingFirstConversation = false
+            selection = .conversation(conversation.id)
             currentConversation = conversation
             drafts[conversation.id] = draft
         }

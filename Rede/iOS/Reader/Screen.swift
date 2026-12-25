@@ -15,13 +15,14 @@ struct ReaderScreen: View {
     @State private var toolbarSearch = false
     @State private var tool: Panel?
     @State private var directPanel: Panel?
-    @State private var annotationKind = Annotation.Kind.bookmark
+    @AppStorage(ReaderToolState.annotationKindKey) private var annotationKind = Annotation.Kind.bookmark
     @State private var dismissal = Dismissal()
     @State private var search = ReaderSearch()
     @State private var searchDetent: PresentationDetent = .large
     @State private var navigatingSearch = false
     @State private var ai = AISession()
-    @State private var aiDetent: PresentationDetent = .medium
+    private static var lastAIDetent: PresentationDetent = .medium
+    @State private var aiDetent = Self.lastAIDetent
 
     private var toolbarExposed: Bool {
         toolbarVisible && !toolbarSearch && tool == nil
@@ -301,6 +302,7 @@ struct ReaderScreen: View {
                 session.jump(to: quote)
             })
             .presentationDetents([.medium, .large], selection: $aiDetent)
+            .onChange(of: aiDetent) { _, height in Self.lastAIDetent = height }
             .presentationContentInteraction(.scrolls)
             .presentationDragIndicator(.visible)
         case .note(let id):
@@ -323,7 +325,6 @@ struct ReaderScreen: View {
         if let quote {
             ai.attachQuote(quote)
         }
-        aiDetent = .medium
         if toolbarVisible { tool = .ai }
         else { directPanel = .ai }
     }

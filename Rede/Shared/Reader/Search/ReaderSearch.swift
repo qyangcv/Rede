@@ -15,6 +15,7 @@ final class ReaderSearch {
     #if os(macOS)
     var focusRequest = 0
     #endif
+    @ObservationIgnored private var queryKey: String?
     @ObservationIgnored private var baseIndex: BookSearch?
     @ObservationIgnored private var conversion: ChineseConversion?
     @ObservationIgnored private var preparation: Task<Void, Never>?
@@ -22,6 +23,11 @@ final class ReaderSearch {
     @ObservationIgnored private var task: Task<Void, Never>?
 
     func prepare(book: Book, reader: Reader, conversion: ChineseConversion?) {
+        if queryKey == nil {
+            let key = ReaderToolState.searchKey(book.id)
+            queryKey = key
+            query = UserDefaults.standard.string(forKey: key) ?? ""
+        }
         if baseIndex != nil {
             setConversion(conversion, reader: reader)
             if index == nil && conversionTask == nil { applyConversion() }
@@ -87,6 +93,9 @@ final class ReaderSearch {
     func update(_ text: String, reader: Reader) {
         guard !text.utf16.elementsEqual(query.utf16) else { return }
         query = text
+        if let queryKey {
+            UserDefaults.standard.set(text.isEmpty ? nil : text, forKey: queryKey)
+        }
         reader.clearSearchHit()
         runQuery()
     }
