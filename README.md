@@ -11,6 +11,7 @@
 [![Release](https://img.shields.io/github/v/release/qyangcv/Rede?label=Release)](https://github.com/qyangcv/Rede/releases/latest)
 ![macOS](https://img.shields.io/badge/macOS-26.0+-000?logo=apple&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-26.0+-000?logo=apple&logoColor=white)
+![iPasOS](https://img.shields.io/badge/iPadOS-26.0+-000?logo=apple&logoColor=white)
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red)](LICENSE)
 ![AI: Assisted](https://img.shields.io/badge/AI-Assisted-0969da)
 
