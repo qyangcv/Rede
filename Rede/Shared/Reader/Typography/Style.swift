@@ -226,7 +226,7 @@ struct ReaderStyle: Equatable {
 
     static let fontScaleRange = 80...300
     static let fontScaleStep = 5
-    static let `default` = ReaderStyle(fontScale: 100, font: .original, fontWeights: [:],
+    static let `default` = ReaderStyle(fontScale: 125, font: .original, fontWeights: [:],
                                       lineSpacing: .standard, paraSpacing: .standard,
                                       background: .neutral)
 
