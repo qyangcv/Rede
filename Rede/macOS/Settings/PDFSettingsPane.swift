@@ -39,9 +39,9 @@ private struct MinerUAPISection: View {
             Text("MinerU API")
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
-                Text("MinerU 由 [上海人工智能实验室](https://www.shlab.org.cn) 开发并开源。")
+                Text("MinerU 由 [上海人工智能实验室](https://www.shlab.org.cn) 开源并免费提供 API 服务。")
                 Text("前往 [mineru.net](https://mineru.net/apiManage/token) 获取 API Token。")
-                Text("免费额度与限流规则详见 [API 限流说明](https://mineru.net/apiManage/limit)（每个账号每天享有 1000 页高速解析额度，超过 1000 页的部分可能会被降速）。")
+                Text("免费额度与限流规则详见 [API 限流说明](https://mineru.net/apiManage/limit)（每个账号每天享有 1000 页的高速解析额度，超过 1000 页的部分可能会被降速）。")
             }
         }
     }

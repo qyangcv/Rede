@@ -47,6 +47,10 @@ struct TouchReaderPage: View {
                         .id(ObjectIdentifier(spread))
                         .ignoresSafeArea()
                         .allowsHitTesting(false)
+                } else if !turner.coversDecor {
+                    turner.layer
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
                 }
             }
             .overlay {
@@ -59,10 +63,13 @@ struct TouchReaderPage: View {
                         highlightMenu = nil
                         onNote(id)
                     }
+                    .opacity(turner.isTransitioning ? 0 : 1)
+                    .allowsHitTesting(!turner.isTransitioning)
+                    .animation(.easeOut(duration: 0.12), value: turner.isTransitioning)
                 }
             }
             .overlay {
-                if spread == nil {
+                if spread == nil && turner.coversDecor {
                     turner.layer
                         .ignoresSafeArea()
                         .allowsHitTesting(false)
@@ -71,6 +78,7 @@ struct TouchReaderPage: View {
             .background {
                 if let pages = turner.pages {
                     PageRendererHost(pages: pages)
+                        .id(ObjectIdentifier(pages))
                 }
             }
             .overlay { selectionActions }
@@ -112,7 +120,10 @@ struct TouchReaderPage: View {
     private func connectReader() {
         reader.onGesture = handle
         reader.onAnnotationAction = perform
-        reader.onJump = { _ in clearTextActions() }
+        reader.onJump = { _ in
+            turner.cancelTurn()
+            clearTextActions()
+        }
         reader.onTurn = {
             clearTextActions()
             onTurn()

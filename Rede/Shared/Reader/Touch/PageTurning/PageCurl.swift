@@ -38,6 +38,7 @@ final class PageCurl: NSObject, PageTurner, UIPageViewControllerDataSource, UIPa
 
     var pages: PageRenderer? { renderer }
     var layer: AnyView { AnyView(PageCurlLayer(curl: self)) }
+    var coversDecor: Bool { true }
 
     private func reset() {
         spread?.reset()
