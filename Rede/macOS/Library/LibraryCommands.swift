@@ -71,10 +71,24 @@ struct LibraryBookContextMenu: View {
 
 struct LibraryFileCommands: View {
     @FocusedValue(\.libraryMenuContext) private var context
+    #if DEBUG
+    @AppStorage(PdfConversionSpeed.storageKey) private var pdfSpeed = PdfConversionSpeed.throttled
+    #endif
 
     var body: some View {
         Button("导入书籍") { context?.beginImport() }
             .disabled(context == nil)
+        #if DEBUG
+        Menu("PDF 解析速度") {
+            Picker("PDF 解析速度", selection: $pdfSpeed) {
+                ForEach(PdfConversionSpeed.allCases, id: \.self) { speed in
+                    Text(speed.menuTitle).tag(speed)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        }
+        #endif
         Button("打开") { context?.open?() }
             .disabled(context?.open == nil)
 

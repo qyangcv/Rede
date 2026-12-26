@@ -112,6 +112,7 @@ final class Settings {
     var readerWindowMode: ReaderWindowMode { didSet { save() } }
     var restoreReaderWindows: Bool { didSet { save() } }
     var useMetadataTitle: Bool { didSet { save() } }
+    var pdfConversionEnabled: Bool { didSet { save() } }
     var aiPanelOpen: Bool {
         didSet { if aiPanelOpen != oldValue { save() } }
     }
@@ -269,6 +270,7 @@ final class Settings {
         var readerWindowMode: ReaderWindowMode?
         var restoreReaderWindows: Bool?
         var useMetadataTitle: Bool?
+        var pdfConversionEnabled: Bool?
         var aiPanelOpen: Bool?
         var aiPanelWidth: Double?
         #endif
@@ -313,6 +315,7 @@ final class Settings {
         readerWindowMode = snapshot?.readerWindowMode ?? .single
         restoreReaderWindows = snapshot?.restoreReaderWindows ?? true
         useMetadataTitle = snapshot?.useMetadataTitle ?? false
+        pdfConversionEnabled = snapshot?.pdfConversionEnabled ?? false
         aiPanelOpen = snapshot?.aiPanelOpen ?? false
         aiPanelWidth = max(snapshot?.aiPanelWidth ?? Self.defaultAIPanelWidth, 300)
         #endif
@@ -377,6 +380,7 @@ final class Settings {
             snapshot.readerWindowMode = readerWindowMode
             snapshot.restoreReaderWindows = restoreReaderWindows
             snapshot.useMetadataTitle = useMetadataTitle
+            snapshot.pdfConversionEnabled = pdfConversionEnabled
             snapshot.aiPanelOpen = aiPanelOpen
             snapshot.aiPanelWidth = aiPanelWidth
             #endif

@@ -12,7 +12,8 @@ struct LibraryView: View {
     @State private var categoryToEdit: CategoryEdit?
     @State private var categoryToDelete: BookCategory?
     @State private var isImporting = false
-    @State private var importProgress: ImportProgress?
+    @State private var importQueue = LibraryImportQueue()
+    @State private var needsPDFSettings = false
     @State private var errors: [String] = []
     @State private var booksToDelete: [Book] = []
     @State private var selection: Set<Book.ID> = []
@@ -22,6 +23,7 @@ struct LibraryView: View {
     @State private var bookToShowInfo: Book?
     @Environment(ReaderWindowStore.self) private var readers
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @Environment(\.dismissWindow) private var dismissWindow
     @Bindable private var settings = Settings.shared
 
@@ -157,9 +159,17 @@ struct LibraryView: View {
         }
         .navigationTitle(selectedCategory?.name ?? BookCategories.libraryName)
         .toolbar {
-            if let progress = importProgress {
+            if importQueue.isActive || (importQueue.hasPDFInBatch && importQueue.hasItems) {
                 ToolbarItem {
-                    ImportProgressRing(progress: progress)
+                    if importQueue.hasPDFInBatch {
+                        LibraryImportProgressMenu(queue: importQueue) {
+                            SettingsRouter.shared.selectedTab = .pdf
+                            openSettings()
+                        }
+                    } else {
+                        ImportProgressRing(progress: ImportProgress(completed: importQueue.completedCount,
+                                                                    total: importQueue.totalCount))
+                    }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -198,10 +208,9 @@ struct LibraryView: View {
             isPresented: $isImporting,
             allowedContentTypes: BookImporter.supportedContentTypes,
             allowsMultipleSelection: true
-        ){
-            result in
+        ) { result in
             switch result {
-            case .success(let urls): importBooks(urls)
+            case .success(let urls): importBooks(urls, category: selectedCategory)
             case .failure(let error): errors.append(error.localizedDescription)
             }
         }
@@ -232,24 +241,24 @@ struct LibraryView: View {
             Text(BookRemover.deleteMessage(for: books, in: modelContext))
         }
         .alert(
-            "操作失败",
+            needsPDFSettings ? "请检查 PDF 转换设置" : "操作失败",
             isPresented: Binding(get: { !errors.isEmpty },
-                                 set: { if !$0 {errors = [] }})
+                                 set: { if !$0 { errors = []; needsPDFSettings = false } })
         ) {
-            Button("好") {}
+            if needsPDFSettings {
+                Button("前往设置") {
+                    SettingsRouter.shared.selectedTab = .pdf
+                    openSettings()
+                }
+                Button("取消", role: .cancel) {}
+            } else {
+                Button("好") {}
+            }
         } message: {
             Text(errors.joined(separator: "\n"))
         }
         .onOpenURL { url in
-            Task {
-                ImportProgress.begin(&importProgress, count: 1)
-                defer { ImportProgress.advance(&importProgress) }
-                do {
-                    open(try await BookImporter.importBook(from: url, into: modelContext))
-                } catch {
-                    errors.append("\(url.lastPathComponent)：\(error.localizedDescription)")
-                }
-            }
+            importBooks([url], category: nil, openAfterImport: true)
         }
     }
 
@@ -405,24 +414,17 @@ struct LibraryView: View {
         }
     }
 
-    private func importBooks(_ urls: [URL]) {
-        importBooks(urls, category: selectedCategory)
-    }
-
     private func importFiles(_ urls: [URL], category: BookCategory?) -> Bool {
         let supported = urls.filter(BookImporter.supports)
         importBooks(supported, category: category)
         return !supported.isEmpty
     }
 
-    private func importBooks(_ urls: [URL], category: BookCategory?) {
-        guard !urls.isEmpty else { return }
-        ImportProgress.begin(&importProgress, count: urls.count)
-        Task {
-            let newErrors = await BookImporter.importBooks(from: urls, into: modelContext, category: category) {
-                ImportProgress.advance(&importProgress)
-            }
-            errors += newErrors
+    private func importBooks(_ urls: [URL], category: BookCategory?, openAfterImport: Bool = false) {
+        importQueue.enqueue(urls, category: category, openAfterImport: openAfterImport,
+                            in: modelContext, onOpen: open) { failures, pdfSettingsError in
+            if pdfSettingsError { needsPDFSettings = true }
+            errors += failures
         }
     }
 }

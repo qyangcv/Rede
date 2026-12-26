@@ -328,14 +328,19 @@ struct ImportProgress: Equatable {
 }
 
 enum BookImporter {
+    typealias ConversionProgress = @Sendable (Double, String) -> Void
     nonisolated private static let coverSize = 600
-    nonisolated static let supportedExtensions: Set<String> = ["epub", "azw3", "mobi", "txt"]
-    static let supportedContentTypes: [UTType] = {
+    private static let supportedExtensions: Set<String> = ["epub", "azw3", "mobi", "txt"]
+
+    static var supportedContentTypes: [UTType] {
         var types: [UTType] = [.epub, .plainText]
+        #if os(macOS)
+        if Settings.shared.pdfConversionEnabled { types.append(.pdf) }
+        #endif
         if let azw3 = UTType(filenameExtension: "azw3") { types.append(azw3) }
         if let mobi = UTType(filenameExtension: "mobi") { types.append(mobi) }
         return types
-    }()
+    }
 
     nonisolated private struct PreparedBook: Sendable {
         let id: String
@@ -346,8 +351,12 @@ enum BookImporter {
         let epubData: Data
     }
 
-    nonisolated static func supports(_ url: URL) -> Bool {
-        supportedExtensions.contains(url.pathExtension.lowercased())
+    static func supports(_ url: URL) -> Bool {
+        let fileExtension = url.pathExtension.lowercased()
+        #if os(macOS)
+        if fileExtension == "pdf" { return Settings.shared.pdfConversionEnabled }
+        #endif
+        return supportedExtensions.contains(fileExtension)
     }
 
     static func importBooks(
@@ -370,8 +379,14 @@ enum BookImporter {
 
     @discardableResult
     static func importBook(from source: URL, into context: ModelContext,
-                           category: BookCategory? = nil) async throws -> Book {
+                           category: BookCategory? = nil, onProgress: ConversionProgress? = nil) async throws -> Book {
+        #if os(macOS)
+        if source.pathExtension.lowercased() == "pdf" && !Settings.shared.pdfConversionEnabled {
+            throw MinerUError.disabled
+        }
+        #endif
         let (id, rawData) = try await readSource(source)
+        try Task.checkCancellation()
         let existing = FetchDescriptor<Book>(predicate: #Predicate { $0.id == id })
         if let book = try context.fetch(existing).first {
             if let category { try BookCategories.assign([book], to: category, in: context) }
@@ -385,7 +400,8 @@ enum BookImporter {
         #endif
 
         let prepared = try await buildBook(id: id, rawData: rawData, source: source,
-                                           useMetadataTitle: useMetadataTitle)
+                                           useMetadataTitle: useMetadataTitle, onProgress: onProgress)
+        try Task.checkCancellation()
         let book = Book(id: prepared.id,
                         name: prepared.name,
                         author: prepared.author)
@@ -411,10 +427,11 @@ enum BookImporter {
 
     @concurrent
     nonisolated private static func buildBook(id: String, rawData: Data, source: URL,
-                                              useMetadataTitle: Bool) async throws -> PreparedBook {
+                                              useMetadataTitle: Bool, onProgress: ConversionProgress?) async throws -> PreparedBook {
         let fileExtension = source.pathExtension.lowercased()
         let filename = source.deletingPathExtension().lastPathComponent
-        let data = try normalizedEpubData(from: rawData, fileExtension: fileExtension, title: filename)
+        let data = try await normalizedEpubData(from: rawData, fileExtension: fileExtension,
+                                                title: filename, onProgress: onProgress)
         let epub = try parseEpub(data)
         guard !epub.model.spine.isEmpty else { throw LibraryError.emptyContent }
         let metadataTitle = epub.model.metadata.title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -431,8 +448,15 @@ enum BookImporter {
         )
     }
 
-    nonisolated private static func normalizedEpubData(from data: Data, fileExtension: String, title: String) throws -> Data {
+    nonisolated private static func normalizedEpubData(from data: Data, fileExtension: String,
+                                                       title: String, onProgress: ConversionProgress?) async throws -> Data {
         switch fileExtension {
+        #if os(macOS)
+        case "pdf":
+            return try await PdfToEpub.convert(data, title: title) { progress in
+                onProgress?(progress.fraction, progress.stageLabel)
+            }
+        #endif
         case "azw3", "mobi":
             return try MobiToEpub.convert(data)
         case "txt":

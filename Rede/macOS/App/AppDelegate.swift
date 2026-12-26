@@ -6,6 +6,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var helpMenuObservation: NSKeyValueObservation?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Task.detached(priority: .background) {
+            PdfConversionCache.pruneExpired()
+        }
         helpMenuObservation = NSApp.observe(\.helpMenu, options: [.initial]) { [weak self] app, _ in
             MainActor.assumeIsolated {
                 guard let self, app.helpMenu !== self.searchMenu else { return }

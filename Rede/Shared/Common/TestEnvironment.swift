@@ -76,7 +76,21 @@ struct TestLibraryView: View {
             Text("已清理")
         } else if let scenario = ProcessInfo.processInfo.environment["REDE_AI_SCENARIO"] {
             AIConfigurationProbe(scenario: scenario)
-        } else if ready {
+        } else {
+            #if os(macOS)
+            if let scenario = ProcessInfo.processInfo.environment["REDE_PDF_SCENARIO"] {
+                PdfConversionProbe(scenario: scenario)
+            } else {
+                library
+            }
+            #else
+            library
+            #endif
+        }
+    }
+
+    @ViewBuilder private var library: some View {
+        if ready {
             LibraryView()
                 .modelContainer(.library)
         } else {
