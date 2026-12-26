@@ -8,8 +8,8 @@ struct PDFSettingsPane: View {
         Form {
             Section {
                 Toggle(isOn: $settings.pdfConversionEnabled) {
-                    Text("PDF 转换")
-                    Text("开启后，支持导入、转换 PDF，通过 MinerU API 处理")
+                    Text("PDF 功能")
+                    Text("开启后可以导入 PDF，通过 MinerU API 解析")
                 }
             }
 
@@ -40,8 +40,8 @@ private struct MinerUAPISection: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text("MinerU 由 [上海人工智能实验室](https://www.shlab.org.cn) 开发并开源。")
-                Text("前往 [mineru.net](https://mineru.net/apiManage/token) 获取 API Token（需要注册，Token 免费）。")
-                Text("免费额度与限流规则详见 [API 限流说明](https://mineru.net/apiManage/limit)（每个账号每天享有 1000 页最高优先级解析额度，超过 1000 页的部分优先级降低）。")
+                Text("前往 [mineru.net](https://mineru.net/apiManage/token) 获取 API Token。")
+                Text("免费额度与限流规则详见 [API 限流说明](https://mineru.net/apiManage/limit)（每个账号每天享有 1000 页高速解析额度，超过 1000 页的部分可能会被降速）。")
             }
         }
     }

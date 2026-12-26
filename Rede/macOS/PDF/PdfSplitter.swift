@@ -52,7 +52,7 @@ nonisolated enum PdfSplitter {
     }
 
     static func inspect(_ data: Data) throws -> PdfDocumentInfo {
-        try info(for: open(data))
+        try inspect(open(data))
     }
 
     static func split(
@@ -62,15 +62,24 @@ nonisolated enum PdfSplitter {
     ) throws -> (info: PdfDocumentInfo, chunks: [PdfChunk]) {
         guard maxPagesPerChunk > 0, maxBytesPerChunk > 0 else { throw SplitError.invalidLimits }
         let document = try open(data)
-        let info = info(for: document)
-        if info.pageCount <= maxPagesPerChunk, data.count <= maxBytesPerChunk {
-            return (info, [PdfChunk(index: 0, startPage: 0, endPage: info.pageCount - 1, data: data)])
+        let info = inspect(document)
+        let chunks = try split(document, data: data, maxPagesPerChunk: maxPagesPerChunk, maxBytesPerChunk: maxBytesPerChunk)
+        return (info, chunks)
+    }
+
+    static func split(
+        _ document: PDFDocument, data: Data, maxPagesPerChunk: Int, maxBytesPerChunk: Int
+    ) throws -> [PdfChunk] {
+        guard maxPagesPerChunk > 0, maxBytesPerChunk > 0 else { throw SplitError.invalidLimits }
+        let pageCount = document.pageCount
+        if pageCount <= maxPagesPerChunk, data.count <= maxBytesPerChunk {
+            return [PdfChunk(index: 0, startPage: 0, endPage: pageCount - 1, data: data)]
         }
 
         var chunks: [PdfChunk] = []
         var start = 0
-        while start < info.pageCount {
-            var count = min(maxPagesPerChunk, info.pageCount - start)
+        while start < pageCount {
+            var count = min(maxPagesPerChunk, pageCount - start)
             while true {
                 let bytes = try autoreleasepool {
                     try serialize(document, pages: start..<(start + count))
@@ -84,10 +93,10 @@ nonisolated enum PdfSplitter {
                 count /= 2
             }
         }
-        return (info, chunks)
+        return chunks
     }
 
-    private static func open(_ data: Data) throws -> PDFDocument {
+    static func open(_ data: Data) throws -> PDFDocument {
         try Task.checkCancellation()
         guard let document = PDFDocument(data: data) else { throw SplitError.invalidDocument }
         guard !document.isLocked else { throw SplitError.locked }
@@ -106,7 +115,7 @@ nonisolated enum PdfSplitter {
         return data
     }
 
-    private static func info(for document: PDFDocument) -> PdfDocumentInfo {
+    static func inspect(_ document: PDFDocument) -> PdfDocumentInfo {
         let attributes = document.documentAttributes
         func attribute(_ key: PDFDocumentAttribute) -> String? {
             guard let value = attributes?[key] as? String else { return nil }

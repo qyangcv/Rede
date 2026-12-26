@@ -268,6 +268,11 @@ nonisolated enum MinerUResultMerger {
             }
         }
 
+        return finalize(pages, images: images, sectionStarts: sectionStarts)
+    }
+
+    static func finalize(_ pages: [PdfParsedPage], images: [PdfImageAsset], sectionStarts: Set<Int> = []) -> PdfMergedDocument {
+        var pages = pages
         filterHeaders(&pages)
         var samples = [[PdfBBox](), [PdfBBox]()]
         for page in pages {

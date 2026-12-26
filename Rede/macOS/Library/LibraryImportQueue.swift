@@ -189,7 +189,7 @@ final class LibraryImportQueue {
         }) else { return nil }
         if isPDF {
             activePDFID = item.id
-            item.state = .converting(fraction: 0, stage: .uploading)
+            item.state = .converting(fraction: 0, stage: .localParsing)
             startSmoothingIfNeeded()
         } else {
             item.state = .importing
@@ -222,6 +222,7 @@ final class LibraryImportQueue {
             guard case .converting(let displayed, let stage) = item.state else { continue }
             let target = item.targetFraction
             let softCap = switch stage {
+            case .localParsing: min(max(target + 0.14, 0.24), 0.90)
             case .uploading: min(max(target + 0.08, 0.09), 0.10)
             case .parsing: min(max(target + 0.14, 0.24), 0.90)
             case .building: min(max(target + 0.05, 0.94), 0.95)

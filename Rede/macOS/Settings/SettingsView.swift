@@ -39,7 +39,7 @@ struct SettingsView: View {
                 AISettingsPane()
                     .frame(width: 600, height: 460)
             }
-            Tab("PDF 转换", systemImage: "doc.text.viewfinder", value: SettingsTab.pdf) {
+            Tab("PDF", systemImage: "doc.text.viewfinder", value: SettingsTab.pdf) {
                 PDFSettingsPane()
                     .frame(width: 480, height: 300)
             }

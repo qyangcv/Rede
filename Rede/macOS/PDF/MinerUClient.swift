@@ -40,7 +40,7 @@ nonisolated enum MinerUModelVersion: String, Sendable {
 
 nonisolated struct PdfConversionProgress: Sendable {
     enum Stage: Sendable, Comparable, CaseIterable {
-        case uploading, parsing, building
+        case localParsing, uploading, parsing, building
     }
 
     let stage: Stage

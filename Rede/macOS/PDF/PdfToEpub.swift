@@ -64,6 +64,7 @@ nonisolated enum PdfConversionSpeed: String, CaseIterable, Sendable {
 nonisolated extension PdfConversionProgress.Stage {
     var label: String {
         switch self {
+        case .localParsing: "本地解析中"
         case .uploading: "正在上传"
         case .parsing: "MinerU 解析中"
         case .building: "正在生成 EPUB"
@@ -94,7 +95,7 @@ nonisolated enum PdfToEpub {
 
     @concurrent
     static func convert(
-        _ data: Data, title: String, token: String? = nil, client: MinerUClient = MinerUClient(),
+        _ data: Data, title: String, token: String? = nil, client: MinerUClient? = nil,
         cacheRoot: URL? = nil,
         onProgress: (@Sendable (PdfConversionProgress) -> Void)? = nil
     ) async throws -> Data {
@@ -104,34 +105,58 @@ nonisolated enum PdfToEpub {
         PdfConversionCache.pruneExpired(in: cacheRoot)
         guard let value = await resolveToken(token)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !value.isEmpty else { throw MinerUError.missingToken }
-        onProgress?(PdfConversionProgress(stage: .uploading, completedPages: 0, totalPages: 0,
-                                           completedChunks: 0, totalChunks: 0, fraction: 0))
-        let (info, chunks) = try PdfSplitter.split(
-            data, maxPagesPerChunk: speed.maxPagesPerChunk, maxBytesPerChunk: speed.maxBytesPerChunk
-        )
-        onProgress?(PdfConversionProgress(stage: .uploading, completedPages: 0, totalPages: info.pageCount,
-                                           completedChunks: 0, totalChunks: chunks.count, fraction: 0.05))
-        let modelVersion = MinerUModelVersion.vlm.rawValue
-        let session = PdfConversionCache.Session(pdfData: data, modelVersion: modelVersion, chunks: chunks, root: cacheRoot)
-        let archives = try await client.parseChunks(
-            chunks, token: value, modelVersion: modelVersion,
-            maxBatchSize: speed.maxBatchSize,
-            maxConcurrentUploads: speed.maxConcurrentTransfers,
-            maxConcurrentDownloads: speed.maxConcurrentTransfers,
-            cache: session
-        ) { update in
-            onProgress?(PdfConversionProgress(
-                stage: update.stage, completedPages: update.completedPages, totalPages: update.totalPages,
-                completedChunks: update.completedChunks, totalChunks: update.totalChunks,
-                fraction: 0.05 + 0.85 * update.fraction
-            ))
-        }
+        let document = try PdfSplitter.open(data)
+        let info = PdfSplitter.inspect(document)
+        let merged: PdfMergedDocument
+        let session: PdfConversionCache.Session?
+        let chunkCount: Int
+
         func building(_ fraction: Double) {
             onProgress?(PdfConversionProgress(stage: .building, completedPages: info.pageCount, totalPages: info.pageCount,
-                                               completedChunks: chunks.count, totalChunks: chunks.count, fraction: fraction))
+                                               completedChunks: chunkCount, totalChunks: chunkCount, fraction: fraction))
         }
-        building(0.9)
-        let merged = try MinerUResultMerger.merge(archives, sectionStarts: info.sectionStarts)
+
+        let localProgress: @Sendable (Int, Int) -> Void = { completed, total in
+            onProgress?(PdfConversionProgress(
+                stage: .localParsing, completedPages: completed, totalPages: total,
+                completedChunks: completed == total ? 1 : 0, totalChunks: 1,
+                fraction: 0.02 + 0.86 * Double(completed) / Double(max(1, total))
+            ))
+        }
+
+        if NativePdfParser.canParseNatively(document) {
+            session = nil
+            chunkCount = 1
+            localProgress(0, info.pageCount)
+            merged = try NativePdfParser.parse(document, sectionStarts: info.sectionStarts, onProgress: localProgress)
+        } else {
+            onProgress?(PdfConversionProgress(stage: .uploading, completedPages: 0, totalPages: info.pageCount,
+                                               completedChunks: 0, totalChunks: 0, fraction: 0))
+            let chunks = try PdfSplitter.split(
+                document, data: data, maxPagesPerChunk: speed.maxPagesPerChunk, maxBytesPerChunk: speed.maxBytesPerChunk
+            )
+            onProgress?(PdfConversionProgress(stage: .uploading, completedPages: 0, totalPages: info.pageCount,
+                                               completedChunks: 0, totalChunks: chunks.count, fraction: 0.05))
+            let modelVersion = MinerUModelVersion.vlm.rawValue
+            let cache = PdfConversionCache.Session(pdfData: data, modelVersion: modelVersion, chunks: chunks, root: cacheRoot)
+            let archives = try await (client ?? MinerUClient()).parseChunks(
+                chunks, token: value, modelVersion: modelVersion,
+                maxBatchSize: speed.maxBatchSize,
+                maxConcurrentUploads: speed.maxConcurrentTransfers,
+                maxConcurrentDownloads: speed.maxConcurrentTransfers,
+                cache: cache
+            ) { update in
+                onProgress?(PdfConversionProgress(
+                    stage: update.stage, completedPages: update.completedPages, totalPages: update.totalPages,
+                    completedChunks: update.completedChunks, totalChunks: update.totalChunks,
+                    fraction: 0.05 + 0.85 * update.fraction
+                ))
+            }
+            session = cache
+            chunkCount = chunks.count
+            merged = try MinerUResultMerger.merge(archives, sectionStarts: info.sectionStarts)
+        }
+        building(0.90)
         try Task.checkCancellation()
         building(0.94)
         let book = try PdfBookBuilder.build(info: info, merged: merged, fallbackTitle: title)
@@ -141,7 +166,7 @@ nonisolated enum PdfToEpub {
         guard !parsed.model.spine.isEmpty, parsed.model.spine.count == book.chapters.count,
               !parsed.model.toc.isEmpty else { throw LibraryError.emptyContent }
         try Task.checkCancellation()
-        session.clear()
+        session?.clear()
         building(1)
         return epub
     }
