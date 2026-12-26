@@ -12,6 +12,7 @@ final class ReaderSession {
     private(set) var pageViewport: PageViewport?
     private(set) var pageHighlights: [PageHighlightAnchor] = []
     private(set) var chapter: TOCItem?
+    var collapsedTOC: Set<TOCItem.ID> = []
     private(set) var progressRevision = 0
     private(set) var isTraditionalBook = false
     private(set) var chineseConversion: ChineseConversion?
@@ -114,6 +115,7 @@ final class ReaderSession {
         self.pageViewport = nil
         self.pageHighlights = []
         self.chapter = nil
+        self.collapsedTOC = []
         self.progressRevision = 0
         self.shownPosition = book.position
         self.chineseConversion = book.chineseConversion
@@ -163,6 +165,7 @@ final class ReaderSession {
         pageViewport = nil
         pageHighlights = []
         chapter = nil
+        collapsedTOC = []
         progressRevision = 0
         isTraditionalBook = false
         chineseConversion = nil

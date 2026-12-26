@@ -1,14 +1,109 @@
 struct TOCItem: Identifiable {
     let entry: EpubTocEntry
     let path: [EpubTocEntry]
+    let hasChildren: Bool
+    let isNavigable: Bool
     var depth: Int { path.count - 1 }
     var id: String { entry.id }
 
-    static func flatten(_ entries: [EpubTocEntry], ancestors: [EpubTocEntry] = []) -> [TOCItem] {
+    static func flatten(_ entries: [EpubTocEntry],
+                        ancestors: [EpubTocEntry] = [],
+                        spine: SpineIndex? = nil) -> [TOCItem] {
         entries.flatMap { entry in
             let path = ancestors + [entry]
-            return [TOCItem(entry: entry, path: path)] + flatten(entry.children, ancestors: path)
+            let isNavigable = spine.map { $0[entry.path] != nil } ?? !entry.path.isEmpty
+            return [TOCItem(entry: entry, path: path,
+                            hasChildren: !entry.children.isEmpty,
+                            isNavigable: isNavigable)]
+                + flatten(entry.children, ancestors: path, spine: spine)
         }
+    }
+}
+
+enum TOCTree {
+    static func collapsibleIDs(in items: [TOCItem]) -> Set<TOCItem.ID> {
+        Set(items.lazy.filter(\.hasChildren).map(\.id))
+    }
+
+    static func hasHierarchy(in items: [TOCItem]) -> Bool {
+        items.contains(where: \.hasChildren)
+    }
+
+    static func areAllCollapsed(_ collapsed: Set<TOCItem.ID>, in items: [TOCItem]) -> Bool {
+        let ids = collapsibleIDs(in: items)
+        return !ids.isEmpty && ids.isSubset(of: collapsed)
+    }
+
+    static func visibleItems(in items: [TOCItem], collapsed: Set<TOCItem.ID>) -> [TOCItem] {
+        guard !collapsed.isEmpty else { return items }
+        var result: [TOCItem] = []
+        result.reserveCapacity(items.count)
+        var hiddenDepth: Int?
+        for item in items {
+            if let depth = hiddenDepth {
+                if item.depth > depth { continue }
+                hiddenDepth = nil
+            }
+            result.append(item)
+            if item.hasChildren, collapsed.contains(item.id) {
+                hiddenDepth = item.depth
+            }
+        }
+        return result
+    }
+
+    static func highlightedID(
+        for current: TOCItem.ID?,
+        in items: [TOCItem],
+        collapsed: Set<TOCItem.ID>
+    ) -> (id: TOCItem.ID, isCollapsedAncestor: Bool)? {
+        guard let current, let item = items.first(where: { $0.id == current }) else { return nil }
+        if let ancestor = item.path.dropLast().first(where: { collapsed.contains($0.id) }) {
+            return (ancestor.id, true)
+        }
+        return (current, false)
+    }
+
+    static func descendantCollapsibleIDs(of id: TOCItem.ID, in items: [TOCItem]) -> Set<TOCItem.ID> {
+        guard let startIndex = items.firstIndex(where: { $0.id == id }) else { return [] }
+        let root = items[startIndex]
+        guard root.hasChildren else { return [] }
+        var result: Set<TOCItem.ID> = [root.id]
+        for item in items.dropFirst(startIndex + 1) {
+            if item.depth <= root.depth { break }
+            if item.hasChildren {
+                result.insert(item.id)
+            }
+        }
+        return result
+    }
+
+    static func toggle(
+        _ id: TOCItem.ID,
+        recursive: Bool,
+        in items: [TOCItem],
+        collapsed: inout Set<TOCItem.ID>
+    ) {
+        if recursive {
+            let ids = descendantCollapsibleIDs(of: id, in: items)
+            if collapsed.contains(id) {
+                collapsed.subtract(ids)
+            } else {
+                collapsed.formUnion(ids)
+            }
+        } else if collapsed.contains(id) {
+            collapsed.remove(id)
+        } else {
+            collapsed.insert(id)
+        }
+    }
+
+    static func collapseAll(in items: [TOCItem], collapsed: inout Set<TOCItem.ID>) {
+        collapsed = collapsibleIDs(in: items)
+    }
+
+    static func expandAll(collapsed: inout Set<TOCItem.ID>) {
+        collapsed.removeAll()
     }
 }
 
@@ -34,7 +129,7 @@ final class TOCIndex {
 
     init(model: EpubModel) {
         let spine = SpineIndex(model.spine)
-        let items = TOCItem.flatten(model.toc)
+        let items = TOCItem.flatten(model.toc, spine: spine)
         var anchorsByPath: [String: [String]] = [:]
         var destinations: [(Int, String?, Int)] = []
         for (index, item) in items.enumerated() {
@@ -79,7 +174,9 @@ final class TOCIndex {
             )
             path.removeLast(path.count - item.depth)
             path.append(converted)
-            return TOCItem(entry: converted, path: path)
+            return TOCItem(entry: converted, path: path,
+                           hasChildren: item.hasChildren,
+                           isNavigable: item.isNavigable)
         }
         convertedItems[conversion] = result
         return result

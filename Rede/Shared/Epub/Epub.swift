@@ -175,7 +175,7 @@ nonisolated private func parseNavPoints(_ parent: Searchable, ncxPath: String, i
 
         let title = node.at_xpath("./*[local-name()='navLabel']/*[local-name()='text']")?.text ?? ""
         let src = node.at_xpath("./*[local-name()='content']/@src")?.text ?? ""
-        let (path, fragment) = resolveHref(src, relativeTo: ncxPath)
+        let (path, fragment) = src.isEmpty ? ("", nil) : resolveHref(src, relativeTo: ncxPath)
 
         let children = parseNavPoints(node, ncxPath: ncxPath, idPrefix: id)
         toc.append(EpubTocEntry(id: id,
@@ -204,7 +204,7 @@ nonisolated private func parseNavList(_ list: Searchable, navPath: String, idPre
         let label = li.at_xpath("./*[local-name()='a' or local-name()='span']")
         let title = label?.text ?? ""
         let href = label?["href"] ?? ""
-        let (path, fragment) = resolveHref(href, relativeTo: navPath)
+        let (path, fragment) = href.isEmpty ? ("", nil) : resolveHref(href, relativeTo: navPath)
 
         let children = li.at_xpath("./*[local-name()='ol']")
             .map { parseNavList($0, navPath: navPath, idPrefix: id) } ?? []

@@ -16,6 +16,7 @@ enum PadReaderSection: String, CaseIterable {
 
 struct PadReaderSidebar: View {
     @Environment(ReaderSession.self) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let section: PadReaderSection
     let reader: Reader
     let search: ReaderSearch
@@ -56,9 +57,36 @@ struct PadReaderSidebar: View {
             Divider()
             switch section {
             case .toc:
-                TOCList(items: session.toc, current: session.chapter?.id) { entry in
+                TOCList(items: session.toc, current: session.chapter?.id,
+                        collapsed: Binding(get: { session.collapsedTOC }, set: { session.collapsedTOC = $0 })) { entry in
                     onNavigate()
                     session.jump(to: entry)
+                }
+                if TOCTree.hasHierarchy(in: session.toc) {
+                    let allCollapsed = TOCTree.areAllCollapsed(session.collapsedTOC, in: session.toc)
+                    Divider()
+                    HStack {
+                        Spacer()
+                        Button {
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                                if allCollapsed {
+                                    TOCTree.expandAll(collapsed: &session.collapsedTOC)
+                                } else {
+                                    TOCTree.collapseAll(in: session.toc, collapsed: &session.collapsedTOC)
+                                }
+                            }
+                        } label: {
+                            Label(allCollapsed ? "全部展开" : "全部折叠",
+                                  systemImage: allCollapsed ? "rectangle.expand.vertical" : "rectangle.compress.vertical")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .frame(minHeight: PadReaderChrome.target)
+                                .padding(.horizontal, 10)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, PadReaderChrome.spacing)
                 }
             case .annotations:
                 AnnotationSheet(kind: $annotationKind) { annotation in

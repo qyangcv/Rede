@@ -784,9 +784,38 @@ private struct ReaderWindowContent: View {
                 Group {
                     switch drawer {
                     case .toc:
-                        TOCList(items: session.toc, current: session.chapter?.id) { entry in
-                            closeDrawer()
-                            session.jump(to: entry)
+                        VStack(spacing: 0) {
+                            TOCList(items: session.toc, current: session.chapter?.id,
+                                    collapsed: Binding(get: { session.collapsedTOC }, set: { session.collapsedTOC = $0 })) { entry in
+                                closeDrawer()
+                                session.jump(to: entry)
+                            }
+                            if TOCTree.hasHierarchy(in: session.toc) {
+                                let allCollapsed = TOCTree.areAllCollapsed(session.collapsedTOC, in: session.toc)
+                                Divider()
+                                HStack {
+                                    Spacer()
+                                    Button {
+                                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                                            if allCollapsed {
+                                                TOCTree.expandAll(collapsed: &session.collapsedTOC)
+                                            } else {
+                                                TOCTree.collapseAll(in: session.toc, collapsed: &session.collapsedTOC)
+                                            }
+                                        }
+                                    } label: {
+                                        Label(allCollapsed ? "全部展开" : "全部折叠",
+                                              systemImage: allCollapsed ? "rectangle.expand.vertical" : "rectangle.compress.vertical")
+                                            .labelStyle(.iconOnly)
+                                            .frame(width: 28, height: 28)
+                                            .contentShape(.rect)
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .help(allCollapsed ? "全部展开" : "全部折叠")
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                            }
                         }
                     case .search:
                         ReaderSearchView(search: search, onQueryChange: updateSearch, onChoose: chooseHit, onClose: closeDrawer)

@@ -10,6 +10,7 @@ struct ReaderScreen: View {
 
     @Environment(ReaderSession.self) private var session
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var settings: Settings { .shared }
     @State private var toolbarVisible = false
     @State private var toolbarSearch = false
@@ -275,8 +276,31 @@ struct ReaderScreen: View {
             }
         case .toc:
             VStack(spacing: 0) {
-                PanelHeader(title: "目录") { EmptyView() }
-                TOCList(items: session.toc, current: session.chapter?.id) { entry in
+                PanelHeader(title: "目录") {
+                    if TOCTree.hasHierarchy(in: session.toc) {
+                        let allCollapsed = TOCTree.areAllCollapsed(session.collapsedTOC, in: session.toc)
+                        Button {
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                                if allCollapsed {
+                                    TOCTree.expandAll(collapsed: &session.collapsedTOC)
+                                } else {
+                                    TOCTree.collapseAll(in: session.toc, collapsed: &session.collapsedTOC)
+                                }
+                            }
+                        } label: {
+                            Label(allCollapsed ? "全部展开" : "全部折叠",
+                                  systemImage: allCollapsed ? "rectangle.expand.vertical" : "rectangle.compress.vertical")
+                                .labelStyle(.iconOnly)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .frame(minWidth: 44, minHeight: 32)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                TOCList(items: session.toc, current: session.chapter?.id,
+                        collapsed: Binding(get: { session.collapsedTOC }, set: { session.collapsedTOC = $0 })) { entry in
                     dismissPanels()
                     session.jump(to: entry)
                 }
