@@ -63,6 +63,23 @@ DEFINE SCHEMA
         GRANT READ TO "_world"
     );
 
+    RECORD TYPE CD_AIModelPreferenceRecord (
+        CD_entityName          STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_moveReceipt         BYTES QUERYABLE SORTABLE,
+        CD_moveReceipt_ckAsset ASSET,
+        CD_payload             BYTES QUERYABLE SORTABLE,
+        CD_payload_ckAsset     ASSET,
+        "___createTime"        TIMESTAMP,
+        "___createdBy"         REFERENCE,
+        "___etag"              STRING,
+        "___modTime"           TIMESTAMP,
+        "___modifiedBy"        REFERENCE,
+        "___recordID"          REFERENCE,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
     RECORD TYPE CD_AIProviderRecord (
         CD_baseURL                  STRING QUERYABLE SEARCHABLE SORTABLE,
         CD_baseURL_ckAsset          ASSET,
