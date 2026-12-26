@@ -3,25 +3,26 @@
     <channel>
         <title>Rede</title>
         <item>
-            <title>2.8.5</title>
-            <pubDate>Mon, 21 Dec 2026 11:13:44 +0800</pubDate>
-            <sparkle:version>202612211111</sparkle:version>
-            <sparkle:shortVersionString>2.8.5</sparkle:shortVersionString>
+            <title>2.8.6</title>
+            <pubDate>Sat, 26 Dec 2026 18:41:20 +0800</pubDate>
+            <sparkle:version>202612261838</sparkle:version>
+            <sparkle:shortVersionString>2.8.6</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <description>&lt;h3&gt;新增功能&lt;/h3&gt;
 &lt;ul&gt;
-&lt;li&gt;新增可拖拽的搜索导航条&lt;/li&gt;
-&lt;li&gt;设置中新增「清理」面板，支持查看和管理 Rede 的存储占用&lt;/li&gt;
-&lt;li&gt;支持 AI 使用服务端提供的联网搜索工具&lt;/li&gt;
+&lt;li&gt;支持多级目录折叠&lt;/li&gt;
+&lt;li&gt;（实验性）支持导入 PDF，通过 MinerU API 解析，需要手动开启并配置 API Token&lt;/li&gt;
+&lt;li&gt;长期持久化 AI 会话打开等交互状态&lt;/li&gt;
+&lt;li&gt;默认字号从 100% 改为 125%，符合大多数电子书的默认字号偏小的情况&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;问题修复&lt;/h3&gt;
 &lt;ul&gt;
-&lt;li&gt;修复阅读器侧栏背景偏灰的问题，跟随阅读主题并用轻微色差区分&lt;/li&gt;
-&lt;li&gt;将「新建分类」图标改为与 ios 一致的圆圈加号&lt;/li&gt;
-&lt;li&gt;移除高亮列表右键菜单中残留的「更改颜色」选项&lt;/li&gt;
+&lt;li&gt;修复模型列表意外变更的问题&lt;/li&gt;
+&lt;li&gt;修复搜索框粘贴长文本后，光标无法滚动到末尾的问题&lt;/li&gt;
+&lt;li&gt;修复潜在的卡顿问题，优化阅读器与书库加载性能&lt;/li&gt;
 &lt;/ul&gt;
 </description>
-            <enclosure url="https://github.com/qyangcv/Rede/releases/download/v2.8.5/Rede-2.8.5.dmg" length="14602874" type="application/octet-stream" sparkle:edSignature="nUQSVS5jUYe35N/1MAvBO728tA+mO3yHbSbHV4g0EaDap6B+iN2SRr1mursQgSWKcfypiQJk14Qh8VM1nHHVDw==" />
+            <enclosure url="https://github.com/qyangcv/Rede/releases/download/v2.8.6/Rede-2.8.6.dmg" length="15439355" type="application/octet-stream" sparkle:edSignature="HBrcZtMEKXg85z2ncECDm9+rRJUskDPndLrTvIhInq41Bk2WQdHh5Phj+NeGmD4sLce/Q2gYqp0YsVvh5mvNDg==" />
         </item>
         <item>
             <title>2.8.5-beta.3</title>
