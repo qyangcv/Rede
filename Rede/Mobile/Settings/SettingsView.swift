@@ -1,5 +1,15 @@
 import SwiftUI
 
+struct SettingsView: View {
+    var body: some View {
+        NavigationStack {
+            SettingsList()
+                .navigationTitle("设置")
+                .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
 struct SettingsList: View {
     private static let version: String = {
         let info = Bundle.main.infoDictionary

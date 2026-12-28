@@ -64,7 +64,7 @@ private struct PadShelfContent: View {
                 }
             }
             .sheet(isPresented: $showSettings) {
-                PadSettingsView()
+                SettingsView()
                     .presentationSizing(.form)
             }
             .onChange(of: category?.id) {

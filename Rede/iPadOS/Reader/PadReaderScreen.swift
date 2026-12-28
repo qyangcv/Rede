@@ -211,7 +211,7 @@ struct PadReaderScreen: View {
     @ViewBuilder private func modalContent(_ item: Modal) -> some View {
         switch item {
         case .settings:
-            PadSettingsView()
+            SettingsView()
         case .note(let id):
             if let annotation = session.annotation(id: id) {
                 NoteEditor(annotation: annotation)
