@@ -84,15 +84,6 @@ nonisolated enum PdfToEpub {
         return error is CancellationError
     }
 
-    private static func resolveToken(_ token: String?) async -> String? {
-        if let token { return token }
-        #if REDE_TESTING
-        return await MinerUTokenStore.token()
-        #else
-        return MinerUTokenStore.token()
-        #endif
-    }
-
     @concurrent
     static func convert(
         _ data: Data, title: String, token: String? = nil, client: MinerUClient? = nil,
@@ -103,7 +94,7 @@ nonisolated enum PdfToEpub {
         let speed = PdfConversionSpeed.current
         let cacheRoot = cacheRoot ?? PdfConversionCache.defaultRoot
         PdfConversionCache.pruneExpired(in: cacheRoot)
-        guard let value = await resolveToken(token)?.trimmingCharacters(in: .whitespacesAndNewlines),
+        guard let value = (token ?? KeychainStore.mineruToken.string())?.trimmingCharacters(in: .whitespacesAndNewlines),
               !value.isEmpty else { throw MinerUError.missingToken }
         let document = try PdfSplitter.open(data)
         let info = PdfSplitter.inspect(document)

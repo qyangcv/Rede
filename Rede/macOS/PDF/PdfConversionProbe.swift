@@ -26,9 +26,9 @@ struct PdfConversionProbe: View {
             case "cache": return try await cache()
             case "pipeline": return try pipeline()
             case "tokenStore":
-                guard MinerUTokenStore.token() == nil,
-                      MinerUTokenStore.save("  example\n"), MinerUTokenStore.token() == "example",
-                      MinerUTokenStore.delete(), MinerUTokenStore.token() == nil else { return "token lifecycle" }
+                guard KeychainStore.mineruToken.string() == nil,
+                      KeychainStore.mineruToken.save("  example\n"), KeychainStore.mineruToken.string() == "example",
+                      KeychainStore.mineruToken.delete(), KeychainStore.mineruToken.string() == nil else { return "token lifecycle" }
                 return "passed"
             default: return "unknown PDF scenario"
             }

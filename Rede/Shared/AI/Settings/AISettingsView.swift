@@ -111,7 +111,7 @@ struct AIPresetProviderDetailView: View {
             #endif
         }
         .task(id: storageKey) {
-            let key = AIKeychain.apiKey(for: storageKey) ?? ""
+            let key = KeychainStore.ai.string(for: storageKey) ?? ""
             if !key.isEmpty, allModels.isEmpty {
                 await catalog.refresh(provider: provider, endpoint: endpoint, apiKey: key)
             }
@@ -188,7 +188,7 @@ struct AIPresetProviderDetailView: View {
     }
 
     private func loadKey() {
-        editor.load(AIKeychain.apiKey(for: storageKey) ?? "")
+        editor.load(KeychainStore.ai.string(for: storageKey) ?? "")
     }
 
     private func beginEditing() {
@@ -446,7 +446,7 @@ struct AICustomProviderDetailView: View {
                   let confirmedKeyHost,
                   let newHost,
                   newHost != confirmedKeyHost else { return }
-            AIKeychain.delete(for: storageKey)
+            KeychainStore.ai.delete(for: storageKey)
             catalog.markKeyUpdated(for: storageKey, hasKey: false)
             pendingHostChangeKey = editor.savedKey
             editor.load("")
@@ -615,7 +615,7 @@ struct AICustomProviderDetailView: View {
     }
 
     private func loadKey() {
-        let key = activeProviderID == nil ? "" : (AIKeychain.apiKey(for: storageKey) ?? "")
+        let key = activeProviderID == nil ? "" : (KeychainStore.ai.string(for: storageKey) ?? "")
         editor.load(key)
         confirmedKeyHost = key.isEmpty ? nil : config.serviceHostKey
         pendingHostChangeKey = nil

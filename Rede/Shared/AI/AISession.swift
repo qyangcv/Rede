@@ -293,7 +293,7 @@ final class AISession {
         }
 
         let storageKey = resolvedProvider.storageKey(for: resolvedEndpoint)
-        let apiKey = AIKeychain.apiKey(for: storageKey) ?? ""
+        let apiKey = KeychainStore.ai.string(for: storageKey) ?? ""
         if resolvedProvider.requiresAPIKey, apiKey.isEmpty {
             draft.errorMessage = "请先在设置中配置 \(resolvedProvider.name) API Key"
             return

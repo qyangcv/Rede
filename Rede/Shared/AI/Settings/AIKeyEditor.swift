@@ -86,7 +86,7 @@ struct AIKeyEditor {
     }
 
     mutating func store(_ key: String, for slot: String) -> Bool {
-        guard AIKeychain.save(apiKey: key, for: slot) else {
+        guard KeychainStore.ai.save(key, for: slot) else {
             connectionState = .failure("无法将密钥保存到钥匙串")
             return false
         }
@@ -110,7 +110,7 @@ struct AIKeyEditor {
 
     mutating func remove(for slot: String, clearModels: Bool) {
         resetTest()
-        AIKeychain.delete(for: slot)
+        KeychainStore.ai.delete(for: slot)
         AIModelCatalog.shared.markKeyUpdated(for: slot, hasKey: false, clearModels: clearModels)
         load("")
         justSaved = false

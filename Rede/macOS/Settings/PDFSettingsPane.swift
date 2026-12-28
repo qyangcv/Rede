@@ -94,7 +94,7 @@ private struct MinerUAPISection: View {
             }
         }
         .onAppear {
-            editor.load(MinerUTokenStore.token() ?? "")
+            editor.load(KeychainStore.mineruToken.string() ?? "")
         }
         .onDisappear {
             editor = AIKeyEditor()
@@ -191,7 +191,7 @@ private struct MinerUAPISection: View {
     private func save() {
         guard editor.canSave else { return }
         let token = editor.trimmedInput
-        guard MinerUTokenStore.save(token) else {
+        guard KeychainStore.mineruToken.save(token) else {
             keychainError = "无法将 Token 保存到钥匙串"
             return
         }
@@ -202,7 +202,7 @@ private struct MinerUAPISection: View {
     }
 
     private func remove() {
-        guard MinerUTokenStore.delete() else {
+        guard KeychainStore.mineruToken.delete() else {
             keychainError = "无法从钥匙串移除 Token"
             return
         }

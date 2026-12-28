@@ -125,7 +125,7 @@ final class AIModelCatalog {
     }
 
     func removeCustomProvider(id: String) {
-        AIKeychain.delete(for: id)
+        KeychainStore.ai.delete(for: id)
         configuredKeys.remove(id)
         clearLocalCache(for: id)
         Settings.shared.performCloudSyncUpdate {
@@ -217,7 +217,7 @@ final class AIModelCatalog {
         for provider in AIProviderRegistry.all() {
             for endpoint in provider.endpoints {
                 let key = provider.storageKey(for: endpoint)
-                if let saved = AIKeychain.apiKey(for: key), !saved.isEmpty {
+                if let saved = KeychainStore.ai.string(for: key), !saved.isEmpty {
                     keys.insert(key)
                 }
             }
@@ -258,7 +258,7 @@ final class AIModelCatalog {
         guard Settings.shared.legacyModelSelection == nil else { return }
         let resolvedEndpoint = endpoint ?? activeEndpoint(for: provider)
         let key = provider.storageKey(for: resolvedEndpoint)
-        let resolvedKey = apiKey ?? AIKeychain.apiKey(for: key) ?? ""
+        let resolvedKey = apiKey ?? KeychainStore.ai.string(for: key) ?? ""
         if provider.requiresAPIKey, resolvedKey.isEmpty {
             return
         }

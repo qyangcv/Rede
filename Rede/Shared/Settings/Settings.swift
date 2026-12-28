@@ -209,7 +209,7 @@ final class Settings {
                     if let previousHost = previous.serviceHostKey,
                        let currentHost = item.serviceHostKey,
                        previousHost != currentHost {
-                        AIKeychain.delete(for: item.id)
+                        KeychainStore.ai.delete(for: item.id)
                         AIModelCatalog.shared.markKeyUpdated(for: item.id, hasKey: false)
                     }
                 }
