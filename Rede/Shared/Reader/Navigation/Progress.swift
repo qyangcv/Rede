@@ -106,15 +106,18 @@ struct ProgressReport: Decodable {
 nonisolated extension EpubBook {
     func textStats() -> (chapterLengths: [Int], wordCount: Int) {
         let media = "local-name()='img' or local-name()='svg' or local-name()='video'"
+        let excludedWord = "\(media) or local-name()='script' or local-name()='style' or local-name()='template' or local-name()='rt'"
         let body = "//*[local-name()='body']"
         var wordCount = 0
         let lengths = model.spine.map { item -> Int in
-            guard let data = try? fetcher.data(at: item.path),
-                  let xml = try? XML(xml: data, encoding: .utf8)
+            guard item.isTextDocument,
+                  let data = try? fetcher.data(at: item.path),
+                  let doc = parseEpubDocument(data)
             else { return 0 }
-            let texts = xml.xpath("\(body)//text()[not(ancestor::*[\(media)])]").compactMap { $0.text }
-            let mediaCount = xml.xpath("\(body)//*[(\(media)) and not(ancestor::*[\(media)])]").count
-            wordCount += countWords(texts.joined(separator: " "))
+            let texts = doc.xpath("\(body)//text()[not(ancestor::*[\(media)])]").compactMap { $0.text }
+            let visibleTexts = doc.xpath("\(body)//text()[not(ancestor::*[\(excludedWord)])]").compactMap { $0.text }
+            let mediaCount = doc.xpath("\(body)//*[(\(media)) and not(ancestor::*[\(media)])]").count
+            wordCount += countWords(visibleTexts.joined(separator: " "))
             return texts.reduce(0) { $0 + $1.utf16.count } + mediaCount
         }
         return (lengths, wordCount)
