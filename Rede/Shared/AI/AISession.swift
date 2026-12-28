@@ -75,6 +75,8 @@ final class AISession {
 
     private var selection = ReaderToolState.Chat.Selection.automatic
     private var drafts: [String: Draft] = [:]
+    @ObservationIgnored private var titleJobs: [String: (revision: Int, task: Task<Void, Never>)] = [:]
+    @ObservationIgnored private var titleRevision = 0
     private var bookID: String?
     private var store: AIStore?
     private var idleToolbox: AIBookToolbox?
@@ -95,6 +97,7 @@ final class AISession {
     }
 
     isolated deinit {
+        cancelAllTitleJobs()
         if let syncObserver {
             NotificationCenter.default.removeObserver(syncObserver)
         }
@@ -140,6 +143,7 @@ final class AISession {
         conversations = latest
         let removed = previousIDs.subtracting(conversationIDs)
         for id in removed {
+            cancelTitleJob(for: id)
             drafts.removeValue(forKey: id)?.task?.cancel()
         }
         switch selection {
@@ -220,6 +224,7 @@ final class AISession {
         guard let store else { return }
         let id = conversation.id
         let selected = currentConversation?.id == id
+        cancelTitleJob(for: id)
         drafts.removeValue(forKey: id)?.task?.cancel()
         conversations.removeAll { $0.id == id }
         store.deleteConversation(conversation)
@@ -241,10 +246,20 @@ final class AISession {
     }
 
     func cancelAll() {
+        cancelAllTitleJobs()
         draft.task?.cancel()
         for state in drafts.values {
             state.task?.cancel()
         }
+    }
+
+    private func cancelTitleJob(for conversationID: String) {
+        titleJobs.removeValue(forKey: conversationID)?.task.cancel()
+    }
+
+    private func cancelAllTitleJobs() {
+        for job in titleJobs.values { job.task.cancel() }
+        titleJobs.removeAll()
     }
 
     func send(_ rawText: String, snapshot: AIBookSnapshot) {
@@ -298,6 +313,7 @@ final class AISession {
             drafts[conversation.id] = draft
         }
 
+        cancelTitleJob(for: conversation.id)
         let nextOrder = (messages.last?.orderIndex ?? -1) + 1
         _ = store.appendMessage(
             to: conversation,
@@ -312,7 +328,6 @@ final class AISession {
         let historySnapshot: [(AIMessage.Role, String, String?)] = messages.dropLast().map {
             ($0.role, $0.content, $0.quotedText)
         }
-        let model = modelOption.id
         let effort = modelOption.resolvedEffort(settings.aiReasoningEffort)
 
         draft.begin()
@@ -334,7 +349,7 @@ final class AISession {
                 provider: resolvedProvider,
                 endpoint: resolvedEndpoint,
                 apiKey: apiKey,
-                model: model,
+                modelOption: modelOption,
                 effort: effort,
                 orderIndex: nextOrder + 1
             )
@@ -353,12 +368,13 @@ final class AISession {
         provider: any AIProvider,
         endpoint: AIProviderEndpoint,
         apiKey: String,
-        model: String,
+        modelOption: AIModelOption,
         effort: AIReasoningEffort?,
         orderIndex: Int
     ) async {
         await toolbox.update(snapshot)
         let instructions = await toolbox.instructions()
+        let model = modelOption.id
         let search = provider.webSearch(forModelID: model, endpoint: endpoint)
         let toolInstructions = search == nil ? instructions : instructions + "\n" + AIBookToolbox.webSearchInstructions
         var definitions = AIBookToolbox.toolDefinitions
@@ -420,7 +436,11 @@ final class AISession {
             conversationID: conversationID,
             conversation: conversation,
             toolbox: toolbox,
-            model: model,
+            provider: provider,
+            endpoint: endpoint,
+            apiKey: apiKey,
+            modelOption: modelOption,
+            bookTitle: snapshot.title,
             orderIndex: orderIndex
         )
     }
@@ -534,7 +554,11 @@ final class AISession {
         conversationID: String,
         conversation: AIConversation,
         toolbox: AIBookToolbox,
-        model: String,
+        provider: any AIProvider,
+        endpoint: AIProviderEndpoint,
+        apiKey: String,
+        modelOption: AIModelOption,
+        bookTitle: String,
         orderIndex: Int
     ) {
         guard drafts[conversationID] === draft, let store else { return }
@@ -553,15 +577,96 @@ final class AISession {
                 role: .assistant,
                 content: answer.content,
                 reasoning: answer.reasoning,
-                model: model,
+                model: modelOption.id,
                 status: answer.status,
                 orderIndex: orderIndex
+            )
+        }
+
+        if answer.status == .completed, !answer.content.isEmpty {
+            scheduleTitleUpdateIfNeeded(
+                for: conversation,
+                answer: answer,
+                bookTitle: bookTitle,
+                provider: provider,
+                endpoint: endpoint,
+                apiKey: apiKey,
+                modelOption: modelOption
             )
         }
 
         draft.reset()
         if let latest = store.conversations() { conversations = latest }
         if self.draft === draft { reloadMessages() }
+    }
+
+    private func scheduleTitleUpdateIfNeeded(
+        for conversation: AIConversation,
+        answer: Answer,
+        bookTitle: String,
+        provider: any AIProvider,
+        endpoint: AIProviderEndpoint,
+        apiKey: String,
+        modelOption: AIModelOption
+    ) {
+        guard let store, conversation.modelContext != nil, !conversation.isDeleted else { return }
+        let conversationID = conversation.id
+        let userMessages = store.messages(in: conversationID).filter { $0.role == .user }
+        let userCount = userMessages.count
+        let currentQuoteChapter = userMessages.last?.anchorChapter
+        guard AITitleGenerator.shouldGenerate(
+            lastMessageCount: conversation.titleMessageCount,
+            lastAnchorChapter: conversation.titleAnchorChapter,
+            currentUserMessageCount: userCount,
+            currentQuoteChapter: currentQuoteChapter
+        ) else { return }
+
+        let existingAITitle = conversation.titleMessageCount > 0 && !conversation.title.isEmpty ? conversation.title : nil
+        let context = AITitleGenerator.Context(
+            bookTitle: bookTitle,
+            currentTitle: existingAITitle,
+            userTurnCount: userCount,
+            firstAssistantReply: userCount == 1 ? answer.content : nil
+        ) { index in
+            let message = userMessages[index]
+            return .init(text: message.content, quote: message.quotedText)
+        }
+        let request = AITitleGenerator.makeRequest(
+            context: context,
+            provider: provider,
+            endpoint: endpoint,
+            apiKey: apiKey,
+            model: modelOption
+        )
+
+        cancelTitleJob(for: conversationID)
+        titleRevision += 1
+        let revision = titleRevision
+        let anchorChapter = currentQuoteChapter ?? conversation.titleAnchorChapter
+        let isRevision = existingAITitle != nil
+        let task = Task { [weak self, client] in
+            if isRevision {
+                try? await Task.sleep(for: .seconds(2))
+            }
+            guard !Task.isCancelled else { return }
+            let outcome = await AITitleGenerator.generate(
+                request: request,
+                currentTitle: existingAITitle,
+                client: client
+            )
+            guard let self, self.titleJobs[conversationID]?.revision == revision else { return }
+            self.titleJobs.removeValue(forKey: conversationID)
+            guard let outcome, let store = self.store, conversation.modelContext != nil, !conversation.isDeleted else {
+                return
+            }
+            switch outcome {
+            case .title(let newTitle):
+                store.updateTitle(newTitle, messageCount: userCount, anchorChapter: anchorChapter, for: conversation)
+            case .keep:
+                store.recordTitleCheck(messageCount: userCount, anchorChapter: anchorChapter, for: conversation)
+            }
+        }
+        titleJobs[conversationID] = (revision, task)
     }
 
     private func reloadMessages() {

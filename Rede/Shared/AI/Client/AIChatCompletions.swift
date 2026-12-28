@@ -55,6 +55,7 @@ nonisolated struct ChatCompletionsRequest: Encodable {
     init(_ request: AIStreamRequest) {
         model = request.model
         stream = true
+        maxTokens = request.maxOutputTokens
         let reasoning = request.reasoning
         reasoningEffort = reasoning?.effort
         thinking = reasoning?.thinking

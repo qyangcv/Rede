@@ -36,6 +36,31 @@ nonisolated struct AIStreamRequest: Sendable {
     let items: [AIRequestItem]
     let tools: [AIToolDefinition]
     let webSearch: AIWebSearch?
+    let maxOutputTokens: Int?
+
+    nonisolated init(
+        provider: any AIProvider,
+        endpoint: AIProviderEndpoint,
+        apiKey: String,
+        model: String,
+        reasoningEffort: AIReasoningEffort?,
+        instructions: String,
+        items: [AIRequestItem],
+        tools: [AIToolDefinition],
+        webSearch: AIWebSearch?,
+        maxOutputTokens: Int? = nil
+    ) {
+        self.provider = provider
+        self.endpoint = endpoint
+        self.apiKey = apiKey
+        self.model = model
+        self.reasoningEffort = reasoningEffort
+        self.instructions = instructions
+        self.items = items
+        self.tools = tools
+        self.webSearch = webSearch
+        self.maxOutputTokens = maxOutputTokens
+    }
 
     var reasoning: AIReasoningParameters? {
         reasoningEffort.map { provider.reasoningParameters(for: $0, endpoint: endpoint) }

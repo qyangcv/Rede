@@ -105,6 +105,7 @@ nonisolated struct ResponsesRequest: Encodable {
     init(_ request: AIStreamRequest) {
         model = request.model
         stream = true
+        maxOutputTokens = request.maxOutputTokens
         instructions = request.instructions
         reasoning = request.reasoning?.effort.map(Reasoning.init)
         var definitions = request.tools.map(Tool.init)

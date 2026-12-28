@@ -19,10 +19,13 @@ final class AIConversation {
     var updatedAt: Date = Date.now
     var anchorChapter: Int?
     var anchorOffset: Int?
+    var titleMessageCount: Int = 0
+    var titleAnchorChapter: Int?
 
     init(id: String = UUID().uuidString, bookID: String, title: String = "",
          createdAt: Date = .now, updatedAt: Date = .now,
-         anchorChapter: Int? = nil, anchorOffset: Int? = nil) {
+         anchorChapter: Int? = nil, anchorOffset: Int? = nil,
+         titleMessageCount: Int = 0, titleAnchorChapter: Int? = nil) {
         self.id = id
         self.bookID = bookID
         self.title = title
@@ -30,6 +33,8 @@ final class AIConversation {
         self.updatedAt = updatedAt
         self.anchorChapter = anchorChapter
         self.anchorOffset = anchorOffset
+        self.titleMessageCount = titleMessageCount
+        self.titleAnchorChapter = titleAnchorChapter
     }
 }
 
@@ -245,6 +250,17 @@ final class AIStore {
         }
         save()
         return message
+    }
+
+    func updateTitle(_ title: String, messageCount: Int, anchorChapter: Int?, for conversation: AIConversation) {
+        conversation.title = title
+        recordTitleCheck(messageCount: messageCount, anchorChapter: anchorChapter, for: conversation)
+    }
+
+    func recordTitleCheck(messageCount: Int, anchorChapter: Int?, for conversation: AIConversation) {
+        conversation.titleMessageCount = messageCount
+        conversation.titleAnchorChapter = anchorChapter
+        save()
     }
 
     func deleteConversation(_ conversation: AIConversation) {
