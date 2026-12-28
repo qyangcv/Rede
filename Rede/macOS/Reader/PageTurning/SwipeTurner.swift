@@ -221,9 +221,10 @@ private final class SwipePageView: NSView {
         layer?.masksToBounds = true
         layer?.addSublayer(strip)
         strip.anchorPoint = .zero
-        strip.addSublayer(outgoing)
-        strip.addSublayer(current)
-        strip.addSublayer(target)
+        for page in [outgoing, current, target] {
+            page.edgeAntialiasingMask = []
+            strip.addSublayer(page)
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
