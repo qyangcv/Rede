@@ -33,6 +33,7 @@ struct ReaderWindow: View {
 
 private struct ReaderWindowContent: View {
     private enum Drawer { case toc, search, annotations, style }
+    private enum Companion { case ai, essay }
 
     let reader: Reader
     let turner: any PageTurner
@@ -49,7 +50,8 @@ private struct ReaderWindowContent: View {
     @State private var hoveredMarginNoteID: String?
     @State private var marginNoteRects: [CGRect] = []
     @State private var drawer: Drawer?
-    @State private var showAIPanel: Bool
+    @State private var showPanel: Bool
+    @State private var companion: Companion = .ai
     @State private var outgoingPage: NSImage?
     @State private var resizingAI = false
     @State private var aiPanelWidth: CGFloat
@@ -58,6 +60,7 @@ private struct ReaderWindowContent: View {
     @State private var activeSearchRow: Int?
     @State private var searchBarOffset: CGSize = .zero
     @State private var ai = AISession()
+    @State private var essay = EssaySession()
     @AppStorage(ReaderToolState.annotationKindKey) private var annotationKind = Annotation.Kind.bookmark
 
     init(reader: Reader, turner: any PageTurner, screenWidth: CGFloat) {
@@ -65,7 +68,7 @@ private struct ReaderWindowContent: View {
         self.turner = turner
         self.screenWidth = screenWidth
         let initialOpen = Settings.shared.aiEnabled && Settings.shared.aiPanelOpen
-        _showAIPanel = State(initialValue: initialOpen)
+        _showPanel = State(initialValue: initialOpen)
         _aiPanelWidth = State(initialValue: CGFloat(Settings.shared.aiPanelWidth))
     }
 
@@ -80,11 +83,19 @@ private struct ReaderWindowContent: View {
     }
 
     private var panelInset: CGFloat {
-        showAIPanel ? effectiveAIPanelWidth + 2 : 0
+        showPanel ? effectiveAIPanelWidth + 2 : 0
     }
 
     private var panelVisible: Bool {
-        outgoingPage == nil ? showAIPanel : !showAIPanel
+        outgoingPage == nil ? showPanel : !showPanel
+    }
+
+    private var aiPresented: Bool {
+        showPanel && companion == .ai
+    }
+
+    private var essayPresented: Bool {
+        showPanel && companion == .essay
     }
 
     private var panelAnimation: Animation? {
@@ -95,7 +106,7 @@ private struct ReaderWindowContent: View {
         readerPane
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.trailing, panelInset)
-            .overlay(alignment: .trailing) { aiPanelOverlay }
+            .overlay(alignment: .trailing) { companionOverlay }
             .background {
                 settings.readerStyle.background.swatch(for: colorScheme)
                     .ignoresSafeArea()
@@ -118,7 +129,7 @@ private struct ReaderWindowContent: View {
                 marginUnavailable: marginLayout == nil,
                 blockedByOverlay: drawer != nil || session.publicationNote != nil,
                 drawerOpen: drawer != nil,
-                aiOpen: showAIPanel,
+                panelOpen: showPanel,
                 position: session.position,
                 onActiveHighlightChange: { reader.setActiveHighlight($0) },
                 onCommit: commitEditingNote,
@@ -141,12 +152,12 @@ private struct ReaderWindowContent: View {
             .onChange(of: settings.aiEnabled) { _, enabled in
                 if !enabled {
                     ai.cancelAll()
-                    if showAIPanel {
-                        closeAI(persist: false)
+                    if aiPresented {
+                        closePanel(persist: false)
                     }
                 }
             }
-            .onChange(of: showAIPanel) { _, presented in
+            .onChange(of: showPanel) { _, presented in
                 if !presented {
                     reader.focus()
                 }
@@ -157,19 +168,19 @@ private struct ReaderWindowContent: View {
             .focusedSceneValue(\.readerMenuContext, menuContext)
     }
 
-    private var aiPanelOverlay: some View {
+    private var companionOverlay: some View {
         ZStack {
             if panelVisible {
-                aiPanel.transition(.move(edge: .trailing))
+                companionPanel.transition(.move(edge: .trailing))
             }
         }
         .frame(width: effectiveAIPanelWidth + 2)
         .frame(maxHeight: .infinity)
-        .allowsHitTesting(showAIPanel && panelVisible)
+        .allowsHitTesting(showPanel && panelVisible)
         .animation(panelAnimation, value: panelVisible)
     }
 
-    private var aiPanel: some View {
+    private var companionPanel: some View {
         HStack(spacing: 0) {
             SplitDivider(width: $aiPanelWidth, isDragging: $resizingAI,
                          minWidth: 300, maxWidth: effectiveAIPanelMaxWidth) { committed in
@@ -177,12 +188,22 @@ private struct ReaderWindowContent: View {
             }
             .zIndex(2)
 
-            AIPanel(ai: ai, onSend: { text in
-                guard let snapshot = session.aiBookSnapshot() else { return }
-                ai.send(text, snapshot: snapshot)
-            }, onJumpToQuote: { quote in
-                session.jump(to: quote)
-            })
+            Group {
+                switch companion {
+                case .ai:
+                    AIPanel(ai: ai, onSend: { text in
+                        guard let snapshot = session.aiBookSnapshot() else { return }
+                        ai.send(text, snapshot: snapshot)
+                    }, onJumpToQuote: { quote in
+                        session.jump(to: quote)
+                    })
+                case .essay:
+                    if let book = session.book {
+                        EssayPanel(bookID: book.id, session: essay)
+                            .modelContainer((book.modelContext ?? ModelContainer.library.mainContext).container)
+                    }
+                }
+            }
             .frame(width: effectiveAIPanelWidth)
             .frame(maxHeight: .infinity)
             .background {
@@ -377,13 +398,20 @@ private struct ReaderWindowContent: View {
             }
             .animation(.easeInOut(duration: 0.18), value: session.history.canGoBack || session.history.canGoForward)
             .overlay(alignment: .bottomTrailing) {
-                if settings.aiEnabled {
-                    AIToggleButton(isActive: showAIPanel, action: toggleAI)
-                        .padding(.trailing, 8)
-                        .padding(.bottom, ReaderLayout.pageNumberBottom - 6)
-                        .offset(x: panelInset - (panelVisible ? effectiveAIPanelWidth + 2 : 0))
-                        .animation(panelAnimation, value: panelVisible)
+                HStack(spacing: 2) {
+                    CompanionToggleButton(systemImage: "pencil.line", label: "随笔",
+                                          help: ("显示随笔（⌥⌘E）", "隐藏随笔（⌥⌘E）"),
+                                          isActive: essayPresented, action: toggleEssay)
+                    if settings.aiEnabled {
+                        CompanionToggleButton(systemImage: AIIcon.systemImage, label: "AI",
+                                              help: ("显示 AI（⌥⌘B）", "隐藏 AI（⌥⌘B）"),
+                                              isActive: aiPresented, action: toggleAI)
+                    }
                 }
+                .padding(.trailing, 8)
+                .padding(.bottom, ReaderLayout.pageNumberBottom - 6)
+                .offset(x: panelInset - (panelVisible ? effectiveAIPanelWidth + 2 : 0))
+                .animation(panelAnimation, value: panelVisible)
             }
             .modifier(PageTurnControls(
                 viewport: session.pageViewport,
@@ -490,7 +518,7 @@ private struct ReaderWindowContent: View {
             guard let quote = session.quoteFromHighlight(id: id) else { return }
             showAI(quote: quote)
         }
-        if showAIPanel {
+        if aiPresented {
             bindAIIfNeeded()
         }
     }
@@ -499,6 +527,7 @@ private struct ReaderWindowContent: View {
         commitEditingNote()
         search.cancel()
         ai.cancelAll()
+        essay.close()
         reader.setActiveHighlight(nil)
         reader.onGesture = nil
         reader.onSelectionChange = nil
@@ -527,7 +556,8 @@ private struct ReaderWindowContent: View {
             canGoForward: session.history.canGoForward,
             hasTOC: !reader.toc.isEmpty,
             tocPresented: drawer == .toc,
-            aiPresented: showAIPanel,
+            aiPresented: aiPresented,
+            essayPresented: essayPresented,
             canBookmark: session.canBookmark,
             isBookmarked: session.isBookmarked,
             turn: turn,
@@ -535,6 +565,7 @@ private struct ReaderWindowContent: View {
             goForward: session.goForward,
             toggleTOC: { toggleDrawer(.toc) },
             toggleAI: toggleAI,
+            toggleEssay: toggleEssay,
             showSearch: showSearch,
             hasSearchHits: !search.hits.isEmpty && (activeSearchRow == nil || search.hits.count > 1),
             stepSearch: moveSearch,
@@ -689,11 +720,28 @@ private struct ReaderWindowContent: View {
     }
 
     private func toggleAI() {
-        if showAIPanel {
-            closeAI()
+        if aiPresented {
+            closePanel()
         } else {
             showAI(quote: nil)
         }
+    }
+
+    private func toggleEssay() {
+        if essayPresented {
+            closePanel()
+        } else {
+            showEssay()
+        }
+    }
+
+    private func showEssay() {
+        guard let book = session.book else { return }
+        let context = book.modelContext ?? ModelContainer.library.mainContext
+        essay.prepare(bookID: book.id, context: context)
+        settings.aiPanelOpen = false
+        companion = .essay
+        setPanelPresented(true)
     }
 
     private func bindAIIfNeeded() {
@@ -709,26 +757,27 @@ private struct ReaderWindowContent: View {
             ai.attachQuote(quote)
         }
         settings.aiPanelOpen = true
-        setAIPanelPresented(true)
+        companion = .ai
+        setPanelPresented(true)
     }
 
-    private func closeAI(persist: Bool = true) {
+    private func closePanel(persist: Bool = true) {
         if persist {
             settings.aiPanelOpen = false
         }
         resizingAI = false
-        setAIPanelPresented(false)
+        setPanelPresented(false)
     }
 
-    private func setAIPanelPresented(_ presented: Bool) {
-        guard showAIPanel != presented else { return }
+    private func setPanelPresented(_ presented: Bool) {
+        guard showPanel != presented else { return }
         if !reduceMotion, outgoingPage == nil, let page = turner.pages?.anchor,
            page.position == reader.position, page.image.size == reader.webView.bounds.size {
             outgoingPage = page.image
         } else {
             outgoingPage = nil
         }
-        showAIPanel = presented
+        showPanel = presented
     }
 
     private func closeDrawer() {
@@ -880,7 +929,10 @@ private struct HistoryButton: View {
     }
 }
 
-private struct AIToggleButton: View {
+private struct CompanionToggleButton: View {
+    let systemImage: String
+    let label: String
+    let help: (show: String, hide: String)
     let isActive: Bool
     let action: () -> Void
 
@@ -900,7 +952,7 @@ private struct AIToggleButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: AIIcon.systemImage)
+            Image(systemName: systemImage)
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(foregroundColor)
                 .frame(width: 28, height: 28)
@@ -908,8 +960,8 @@ private struct AIToggleButton: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help(isActive ? "隐藏 AI（⌥⌘B）" : "显示 AI（⌥⌘B）")
-        .accessibilityLabel("AI")
+        .help(isActive ? help.hide : help.show)
+        .accessibilityLabel(label)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.14), value: hovering)
         .animation(.easeOut(duration: 0.14), value: isActive)
@@ -923,7 +975,7 @@ private struct NoteObservers: ViewModifier {
     let marginUnavailable: Bool
     let blockedByOverlay: Bool
     let drawerOpen: Bool
-    let aiOpen: Bool
+    let panelOpen: Bool
     let position: ReadingPosition?
     let onActiveHighlightChange: (String?) -> Void
     let onCommit: () -> Void
@@ -932,7 +984,7 @@ private struct NoteObservers: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: editingNote == nil) { _, closed in
-                if closed, !drawerOpen, !aiOpen { onRefocus() }
+                if closed, !drawerOpen, !panelOpen { onRefocus() }
             }
             .onChange(of: blockedByOverlay) { _, blocked in
                 if blocked { onCommit() }

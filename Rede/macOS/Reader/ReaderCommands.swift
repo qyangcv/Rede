@@ -8,6 +8,7 @@ struct ReaderMenuContext {
     let hasTOC: Bool
     let tocPresented: Bool
     let aiPresented: Bool
+    let essayPresented: Bool
     let canBookmark: Bool
     let isBookmarked: Bool
     let turn: (PageDirection) -> Void
@@ -15,6 +16,7 @@ struct ReaderMenuContext {
     let goForward: () -> Void
     let toggleTOC: () -> Void
     let toggleAI: () -> Void
+    let toggleEssay: () -> Void
     let showSearch: () -> Void
     let hasSearchHits: Bool
     let stepSearch: (Int) -> Void
@@ -72,6 +74,9 @@ struct ReaderMenuCommands: View {
                 .keyboardShortcut("b", modifiers: [.command, .option])
                 .disabled(context == nil)
         }
+        Button(context?.essayPresented == true ? "隐藏随笔" : "显示随笔") { context?.toggleEssay() }
+            .keyboardShortcut("e", modifiers: [.command, .option])
+            .disabled(context == nil)
         Button("搜索") { context?.showSearch() }
             .keyboardShortcut(context == nil ? nil : KeyboardShortcut("f"))
             .disabled(context == nil)
