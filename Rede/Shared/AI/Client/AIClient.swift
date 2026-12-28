@@ -118,23 +118,23 @@ nonisolated final class AIClient: AIStreamingClient {
     static let shared = AIClient()
 
     private let session: URLSession
+    private let streamSession: URLSession
     private let streamQueue: OperationQueue
+    private let streamRouter: SSEStreamRouter
 
-    init(session: URLSession? = nil) {
+    init() {
         let queue = OperationQueue()
         queue.name = "dev.qyang.Rede.ai.stream"
         queue.maxConcurrentOperationCount = 1
         queue.qualityOfService = .userInitiated
+        let router = SSEStreamRouter()
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 180
+        config.timeoutIntervalForResource = 900
         self.streamQueue = queue
-
-        if let session {
-            self.session = session
-        } else {
-            let config = URLSessionConfiguration.default
-            config.timeoutIntervalForRequest = 180
-            config.timeoutIntervalForResource = 900
-            self.session = URLSession(configuration: config)
-        }
+        self.streamRouter = router
+        self.session = URLSession(configuration: config)
+        self.streamSession = URLSession(configuration: config, delegate: router, delegateQueue: queue)
     }
 
     func stream(_ request: AIStreamRequest) -> AsyncThrowingStream<AIStreamEvent, Error> {
@@ -158,18 +158,14 @@ nonisolated final class AIClient: AIStreamingClient {
                     payload: body,
                     acceptStream: true
                 )
-                let delegate = SSEStreamDelegate(continuation: continuation, parser: parser)
-                let config = URLSessionConfiguration.default
-                config.timeoutIntervalForRequest = 180
-                config.timeoutIntervalForResource = 900
-                let streamSession = URLSession(configuration: config, delegate: delegate, delegateQueue: streamQueue)
                 let task = streamSession.dataTask(with: urlRequest)
-                continuation.onTermination = { _ in
+                let taskID = task.taskIdentifier
+                let state = SSEStreamState(continuation: continuation, parser: parser)
+                streamRouter.start(task: task, id: taskID, state: state, on: streamQueue)
+                continuation.onTermination = { [streamRouter, streamQueue] _ in
                     task.cancel()
-                    streamSession.invalidateAndCancel()
+                    streamRouter.remove(id: taskID, on: streamQueue)
                 }
-                task.resume()
-                streamSession.finishTasksAndInvalidate()
             } catch {
                 continuation.finish(throwing: error)
             }
@@ -308,31 +304,65 @@ nonisolated struct AIErrorResponse: Decodable {
     let message: String?
 }
 
-private nonisolated final class SSEStreamDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    private let continuation: AsyncThrowingStream<AIStreamEvent, Error>.Continuation
-    private var parser: any AISSEParser
-    private var statusCode: Int = 200
-    private var errorBuffer = Data()
-    private var lineBuffer = Data()
-    private var dataLines: [String] = []
-    private var finished = false
+private nonisolated final class SSEStreamRouter: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private var tasks: [Int: SSEStreamState] = [:]
 
-    init(continuation: AsyncThrowingStream<AIStreamEvent, Error>.Continuation, parser: any AISSEParser) {
-        self.continuation = continuation
-        self.parser = parser
+    func start(task: URLSessionDataTask, id: Int, state: SSEStreamState, on queue: OperationQueue) {
+        queue.addOperation {
+            self.tasks[id] = state
+            task.resume()
+        }
+    }
+
+    func remove(id: Int, on queue: OperationQueue) {
+        queue.addOperation {
+            self.tasks.removeValue(forKey: id)
+        }
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
                     didReceive response: URLResponse,
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         if let http = response as? HTTPURLResponse {
-            statusCode = http.statusCode
+            tasks[dataTask.taskIdentifier]?.receive(statusCode: http.statusCode)
         }
         completionHandler(.allow)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        guard !finished else { return }
+        guard let state = tasks[dataTask.taskIdentifier] else { return }
+        state.receive(data: data)
+        if state.isFinished {
+            tasks.removeValue(forKey: dataTask.taskIdentifier)
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let state = tasks.removeValue(forKey: task.taskIdentifier) else { return }
+        state.complete(error: error)
+    }
+}
+
+private nonisolated final class SSEStreamState: @unchecked Sendable {
+    private let continuation: AsyncThrowingStream<AIStreamEvent, Error>.Continuation
+    private var parser: any AISSEParser
+    private var statusCode: Int = 200
+    private var errorBuffer = Data()
+    private var lineBuffer = Data()
+    private var dataLines: [String] = []
+    private(set) var isFinished = false
+
+    init(continuation: AsyncThrowingStream<AIStreamEvent, Error>.Continuation, parser: any AISSEParser) {
+        self.continuation = continuation
+        self.parser = parser
+    }
+
+    func receive(statusCode: Int) {
+        self.statusCode = statusCode
+    }
+
+    func receive(data: Data) {
+        guard !isFinished else { return }
         if !(200..<300).contains(statusCode) {
             if errorBuffer.count < 65536 {
                 errorBuffer.append(data)
@@ -351,7 +381,7 @@ private nonisolated final class SSEStreamDelegate: NSObject, URLSessionDataDeleg
                 lineBuffer.removeAll(keepingCapacity: true)
                 processLine(line)
                 cursor = data.index(after: newline)
-                if finished { return }
+                if isFinished { return }
             } else {
                 lineBuffer.append(data[cursor...])
                 break
@@ -359,9 +389,9 @@ private nonisolated final class SSEStreamDelegate: NSObject, URLSessionDataDeleg
         }
     }
 
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard !finished else { return }
-        finished = true
+    func complete(error: Error?) {
+        guard !isFinished else { return }
+        isFinished = true
         if let error {
             if (error as NSError).code == NSURLErrorCancelled {
                 continuation.finish()
@@ -406,7 +436,7 @@ private nonisolated final class SSEStreamDelegate: NSObject, URLSessionDataDeleg
                 for event in parser.finish(sawDone: true) {
                     continuation.yield(event)
                 }
-                finished = true
+                isFinished = true
                 continuation.finish()
                 return
             }
