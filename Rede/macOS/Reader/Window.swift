@@ -1,5 +1,4 @@
 import AppKit
-import SwiftData
 import SwiftUI
 
 struct ReaderWindow: View {
@@ -32,110 +31,48 @@ struct ReaderWindow: View {
 }
 
 private struct ReaderWindowContent: View {
-    private enum Drawer { case toc, search, annotations, style }
-    private enum Companion { case ai, essay }
-
     let reader: Reader
     let turner: any PageTurner
     let screenWidth: CGFloat
     @Environment(ReaderSession.self) private var session
-    @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Bindable private var settings = Settings.shared
+    private var settings: Settings { .shared }
     private var aiConfig: AIConfig { .shared }
-    @State private var editingNote: EditingNote?
     #if DEBUG
     @State private var showPaletteTuner = false
     #endif
-    @State private var hoveredMarginNoteID: String?
-    @State private var marginNoteRects: [CGRect] = []
-    @State private var drawer: Drawer?
-    @State private var showPanel: Bool
-    @State private var companion: Companion = .ai
-    @State private var outgoingPage: NSImage?
-    @State private var resizingAI = false
-    @State private var aiPanelWidth: CGFloat
-    @State private var containerWidth: CGFloat = 0
+    @State private var notes = ReaderNoteState()
+    @State private var drawer: ReaderDrawer?
+    @State private var companion = ReaderCompanionState()
     @State private var search = ReaderSearch()
     @State private var activeSearchRow: Int?
     @State private var searchBarOffset: CGSize = .zero
-    @State private var ai = AISession()
-    @State private var essay = EssaySession()
     @AppStorage(ReaderToolState.annotationKindKey) private var annotationKind = Annotation.Kind.bookmark
 
-    init(reader: Reader, turner: any PageTurner, screenWidth: CGFloat) {
-        self.reader = reader
-        self.turner = turner
-        self.screenWidth = screenWidth
-        let initialOpen = AIConfig.shared.isEnabled && Settings.shared.aiPanelOpen
-        _showPanel = State(initialValue: initialOpen)
-        _aiPanelWidth = State(initialValue: CGFloat(Settings.shared.aiPanelWidth))
-    }
-
-    private var effectiveAIPanelMaxWidth: CGFloat {
-        let halfScreen = screenWidth > 0 ? screenWidth * 0.5 : (NSScreen.main?.frame.width ?? 1440) * 0.5
-        guard containerWidth > 0 else { return max(300, halfScreen) }
-        return max(300, min(halfScreen, containerWidth - 320))
-    }
-
-    private var effectiveAIPanelWidth: CGFloat {
-        min(max(aiPanelWidth, 300), effectiveAIPanelMaxWidth)
-    }
-
-    private var panelInset: CGFloat {
-        showPanel ? effectiveAIPanelWidth + 2 : 0
-    }
-
-    private var panelVisible: Bool {
-        outgoingPage == nil ? showPanel : !showPanel
-    }
-
-    private var aiPresented: Bool {
-        showPanel && companion == .ai
-    }
-
-    private var essayPresented: Bool {
-        showPanel && companion == .essay
-    }
-
-    private var panelAnimation: Animation? {
-        reduceMotion ? nil : .easeInOut(duration: 0.24)
+    private var isSwiping: Bool {
+        (turner as? SwipePageTurner)?.slide != nil
     }
 
     var body: some View {
         readerPane
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.trailing, panelInset)
-            .overlay(alignment: .trailing) { companionOverlay }
+            .padding(.trailing, companion.inset(screenWidth: screenWidth))
+            .overlay(alignment: .trailing) {
+                ReaderCompanionOverlay(companion: companion, screenWidth: screenWidth)
+            }
             .background {
                 settings.readerStyle.background.swatch(for: colorScheme)
                     .ignoresSafeArea()
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
-                containerWidth = $0
-                outgoingPage = nil
+                companion.updateContainerWidth($0)
             }
             .onChange(of: session.pageViewport?.width) { _, width in
-                guard outgoingPage != nil, let width,
-                      abs(CGFloat(width) - reader.webView.bounds.width) < 1 else { return }
-                outgoingPage = nil
+                companion.handleViewportWidth(width, webViewWidth: reader.webView.bounds.width)
             }
             .toolbar { readerToolbar }
             .onAppear(perform: attachReaderCallbacks)
-            .modifier(NoteObservers(
-                editingNote: $editingNote,
-                hoveredMarginNoteID: $hoveredMarginNoteID,
-                marginNoteRects: $marginNoteRects,
-                marginUnavailable: marginLayout == nil,
-                blockedByOverlay: drawer != nil || session.publicationNote != nil,
-                drawerOpen: drawer != nil,
-                panelOpen: showPanel,
-                position: session.position,
-                onActiveHighlightChange: { reader.setActiveHighlight($0) },
-                onCommit: commitEditingNote,
-                onRefocus: { reader.focus() }
-            ))
             #if DEBUG
             .onChange(of: showPaletteTuner) { _, shown in
                 if !shown { reader.focus() }
@@ -151,14 +88,9 @@ private struct ReaderWindowContent: View {
                 search.setConversion(conversion, reader: reader)
             }
             .onChange(of: aiConfig.isEnabled) { _, enabled in
-                if !enabled {
-                    ai.cancelAll()
-                    if aiPresented {
-                        closePanel(persist: false)
-                    }
-                }
+                companion.handleAIEnabledChange(enabled, in: session, reduceMotion: reduceMotion)
             }
-            .onChange(of: showPanel) { _, presented in
+            .onChange(of: companion.isPresented) { _, presented in
                 if !presented {
                     reader.focus()
                 }
@@ -169,106 +101,20 @@ private struct ReaderWindowContent: View {
             .focusedSceneValue(\.readerMenuContext, menuContext)
     }
 
-    private var companionOverlay: some View {
-        ZStack {
-            if panelVisible {
-                companionPanel.transition(.move(edge: .trailing))
-            }
-        }
-        .frame(width: effectiveAIPanelWidth + 2)
-        .frame(maxHeight: .infinity)
-        .allowsHitTesting(showPanel && panelVisible)
-        .animation(panelAnimation, value: panelVisible)
-    }
-
-    private var companionPanel: some View {
-        HStack(spacing: 0) {
-            SplitDivider(width: $aiPanelWidth, isDragging: $resizingAI,
-                         minWidth: 300, maxWidth: effectiveAIPanelMaxWidth) { committed in
-                settings.aiPanelWidth = Double(committed)
-            }
-            .zIndex(2)
-
-            Group {
-                switch companion {
-                case .ai:
-                    AIPanel(ai: ai, onSend: { text in
-                        guard let snapshot = session.aiBookSnapshot() else { return }
-                        ai.send(text, snapshot: snapshot)
-                    }, onJumpToQuote: { quote in
-                        session.jump(to: quote)
-                    })
-                case .essay:
-                    if let book = session.book {
-                        EssayPanel(bookID: book.id, session: essay)
-                            .modelContainer((book.modelContext ?? ModelContainer.library.mainContext).container)
-                    }
-                }
-            }
-            .frame(width: effectiveAIPanelWidth)
-            .frame(maxHeight: .infinity)
-            .background {
-                settings.readerStyle.background.swatch(for: colorScheme)
-                    .ignoresSafeArea(edges: .top)
-            }
-            .zIndex(1)
-        }
-    }
-
     private var readerPane: some View {
         readerSurface
             .ignoresSafeArea(edges: .top)
             .overlay {
-                if let layout = marginLayout {
-                    MarginNotesOverlay(
-                        layout: layout,
-                        items: marginNotes,
-                        editingID: editingNote?.id,
-                        editingDraft: editingDraftBinding,
-                        hoveredID: $hoveredMarginNoteID,
-                        onStartEditing: startEditingMarginNote,
-                        onChangeColor: { id, color in
-                            guard let annotation = session.annotation(id: id) else { return }
-                            session.setColor(color, of: annotation)
-                        },
-                        onDelete: { id in
-                            if editingNote?.id == id { editingNote = nil }
-                            session.deleteAnnotation(id: id)
-                        },
-                        onCommit: commitEditingNote,
-                        onOccupiedRectsChange: { rects in
-                            if marginNoteRects != rects {
-                                marginNoteRects = rects
-                            }
-                        }
-                    )
-                    .ignoresSafeArea(edges: .top)
-                    .transition(.opacity)
-                }
+                ReaderNotesLayer(
+                    notes: notes,
+                    drawerOpen: drawer != nil,
+                    panelOpen: companion.isPresented,
+                    isSwiping: isSwiping,
+                    onActiveHighlightChange: { reader.setActiveHighlight($0) },
+                    onRefocus: { reader.focus() }
+                )
+                .ignoresSafeArea(edges: .top)
             }
-            .animation(.easeInOut(duration: 0.16), value: marginLayout != nil)
-            .overlay {
-                if marginLayout == nil, drawer == nil,
-                   let editing = editingNote,
-                   let annotation = session.annotation(id: editing.id) {
-                    NoteEditorOverlay(
-                        anchor: liveAnchorRect(for: editing),
-                        draft: editingDraftBinding,
-                        color: annotation.highlightColor,
-                        hasSavedNote: !annotation.note.isEmpty,
-                        onChangeColor: { session.setColor($0, of: annotation) },
-                        onDelete: {
-                            editingNote = nil
-                            session.deleteAnnotation(id: annotation.id)
-                        },
-                        onCommit: commitEditingNote
-                    )
-                    .id(editing.id)
-                    .ignoresSafeArea(edges: .top)
-                    .transition(.opacity)
-                }
-            }
-            .animation(.easeOut(duration: 0.14), value: editingNote?.id)
             .overlay {
                 if let note = session.publicationNote {
                     PublicationNoteOverlay(note: note)
@@ -293,8 +139,14 @@ private struct ReaderWindowContent: View {
             .animation(.easeInOut(duration: 0.16), value: drawer == nil && activeSearchRow != nil)
             .onExitCommand(perform: exitCommandAction)
             .overlay {
-                navigationDrawer
-                    .animation(.snappy(duration: 0.22), value: drawer)
+                ReaderDrawerOverlay(
+                    drawer: drawer,
+                    search: search,
+                    annotationKind: $annotationKind,
+                    onUpdateSearch: updateSearch,
+                    onChooseSearchHit: chooseHit,
+                    onClose: closeDrawer
+                )
             }
             #if DEBUG
             .overlay(alignment: .topTrailing) {
@@ -307,23 +159,6 @@ private struct ReaderWindowContent: View {
             }
             .animation(.easeOut(duration: 0.14), value: showPaletteTuner)
             #endif
-    }
-
-    private var pageTransitionOverlay: some View {
-        ZStack(alignment: .leading) {
-            if let outgoingPage {
-                Image(nsImage: outgoingPage)
-                    .fixedSize()
-                    .frame(width: containerWidth, alignment: .leading)
-                    .background(settings.readerStyle.background.swatch(for: colorScheme))
-                    .compositingGroup()
-                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
-            }
-        }
-        .ignoresSafeArea(edges: .top)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .animation(.easeInOut(duration: 0.14).delay(0.05), value: outgoingPage != nil)
     }
 
     private var readerSurface: some View {
@@ -339,7 +174,7 @@ private struct ReaderWindowContent: View {
             }
             .background {
                 if let pages = turner.pages {
-                    PageRendererHost(pages: pages, resizing: resizingAI, viewportWidth: session.pageViewport?.width)
+                    PageRendererHost(pages: pages, resizing: companion.isResizing, viewportWidth: session.pageViewport?.width)
                         .ignoresSafeArea()
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
@@ -352,7 +187,12 @@ private struct ReaderWindowContent: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            .overlay(alignment: .leading) { pageTransitionOverlay }
+            .overlay(alignment: .leading) {
+                ReaderPageTransitionOverlay(
+                    outgoingPage: companion.outgoingPage,
+                    containerWidth: companion.containerWidth
+                )
+            }
             .overlay(alignment: .bottom) {
                 if let page = session.page {
                     ReaderProgressBar(
@@ -399,27 +239,13 @@ private struct ReaderWindowContent: View {
             }
             .animation(.easeInOut(duration: 0.18), value: session.history.canGoBack || session.history.canGoForward)
             .overlay(alignment: .bottomTrailing) {
-                HStack(spacing: 2) {
-                    CompanionToggleButton(systemImage: "pencil.line", label: "随笔",
-                                          help: ("显示随笔（⌥⌘E）", "隐藏随笔（⌥⌘E）"),
-                                          isActive: essayPresented, action: toggleEssay)
-                    if aiConfig.isEnabled {
-                        CompanionToggleButton(systemImage: AIIcon.systemImage, label: "AI",
-                                              help: ("显示 AI（⌥⌘B）", "隐藏 AI（⌥⌘B）"),
-                                              isActive: aiPresented, action: toggleAI)
-                    }
-                }
-                .padding(.trailing, 8)
-                .padding(.bottom, ReaderLayout.pageNumberBottom - 6)
-                .offset(x: panelInset - (panelVisible ? effectiveAIPanelWidth + 2 : 0))
-                .animation(panelAnimation, value: panelVisible)
+                ReaderCompanionToggles(companion: companion, screenWidth: screenWidth)
             }
             .modifier(PageTurnControls(
                 viewport: session.pageViewport,
-                marginNoteRects: marginNoteRects,
-                enabled: drawer == nil && editingNote == nil && session.publicationNote == nil
-                    && hoveredMarginNoteID == nil && !reader.selecting
-                    && (turner as? SwipePageTurner)?.slide == nil,
+                marginNoteRects: notes.marginNoteRects,
+                enabled: drawer == nil && !notes.isEditing && session.publicationNote == nil
+                    && !notes.isHoveringMarginNote && !reader.selecting && !isSwiping,
                 canTurnBack: canTurnBack,
                 canTurnForward: canTurnForward
             ) { direction in
@@ -489,20 +315,22 @@ private struct ReaderWindowContent: View {
             case .turn(let direction):
                 turn(direction)
             case .highlight(let hit):
-                openNoteEditor(id: hit.id, rect: hit.rect.cgRect)
+                notes.open(id: hit.id, rect: hit.rect.cgRect, in: session)
             case .tap:
-                if editingNote != nil {
-                    commitEditingNote()
+                if notes.isEditing {
+                    notes.commit(in: session)
                 }
             }
         }
         reader.onSelectionChange = { selecting in
             if selecting {
-                commitEditingNote()
+                notes.commit(in: session)
             }
         }
         reader.onAnnotationAction = { action in
-            session.perform(action, editNote: openNoteEditor)
+            session.perform(action) { id, rect in
+                notes.open(id: id, rect: rect, in: session)
+            }
         }
         reader.onCopyHighlight = { id in
             guard let text = session.annotation(id: id)?.text else { return }
@@ -512,23 +340,22 @@ private struct ReaderWindowContent: View {
         reader.onAskAISelection = {
             Task {
                 guard let quote = await session.quoteFromSelection() else { return }
-                showAI(quote: quote)
+                companion.showAI(quote: quote, in: session, reduceMotion: reduceMotion)
             }
         }
         reader.onAskAIHighlight = { id in
             guard let quote = session.quoteFromHighlight(id: id) else { return }
-            showAI(quote: quote)
+            companion.showAI(quote: quote, in: session, reduceMotion: reduceMotion)
         }
-        if aiPresented {
-            bindAIIfNeeded()
+        if companion.aiPresented {
+            companion.bindAIIfNeeded(in: session)
         }
     }
 
     private func detachReaderCallbacks() {
-        commitEditingNote()
+        notes.commit(in: session)
         search.cancel()
-        ai.cancelAll()
-        essay.close()
+        companion.detach()
         reader.setActiveHighlight(nil)
         reader.onGesture = nil
         reader.onSelectionChange = nil
@@ -550,23 +377,23 @@ private struct ReaderWindowContent: View {
     }
 
     private var menuContext: ReaderMenuContext {
-        return ReaderMenuContext(
+        ReaderMenuContext(
             canTurnBack: canTurnBack,
             canTurnForward: canTurnForward,
             canGoBack: session.history.canGoBack,
             canGoForward: session.history.canGoForward,
             hasTOC: !reader.toc.isEmpty,
             tocPresented: drawer == .toc,
-            aiPresented: aiPresented,
-            essayPresented: essayPresented,
+            aiPresented: companion.aiPresented,
+            essayPresented: companion.essayPresented,
             canBookmark: session.canBookmark,
             isBookmarked: session.isBookmarked,
             turn: turn,
             goBack: session.goBack,
             goForward: session.goForward,
             toggleTOC: { toggleDrawer(.toc) },
-            toggleAI: toggleAI,
-            toggleEssay: toggleEssay,
+            toggleAI: { companion.toggleAI(in: session, reduceMotion: reduceMotion) },
+            toggleEssay: { companion.toggleEssay(in: session, reduceMotion: reduceMotion) },
             showSearch: showSearch,
             hasSearchHits: !search.hits.isEmpty && (activeSearchRow == nil || search.hits.count > 1),
             stepSearch: moveSearch,
@@ -581,94 +408,16 @@ private struct ReaderWindowContent: View {
         drawer = .annotations
     }
 
-    private var marginLayout: MarginNotesLayout? {
-        guard settings.showMarginNotes,
-              drawer == nil,
-              (turner as? SwipePageTurner)?.slide == nil,
-              let viewport = session.pageViewport else { return nil }
-        return MarginNotesLayout(viewport: viewport)
-    }
-
     private var exitCommandAction: (() -> Void)? {
         if drawer != nil { return closeDrawer }
-        if editingNote != nil {
-            return commitEditingNote
+        if notes.isEditing {
+            return { notes.commit(in: session) }
         }
         if session.publicationNote != nil {
             return { session.publicationNote = nil }
         }
         if activeSearchRow != nil { return closeSearch }
         return nil
-    }
-
-    private var editingDraftBinding: Binding<String> {
-        Binding(
-            get: { editingNote?.draft ?? "" },
-            set: { editingNote?.draft = $0 }
-        )
-    }
-
-    private func openNoteEditor(id: String, rect: CGRect) {
-        if editingNote?.id == id {
-            editingNote?.anchor = rect
-            return
-        }
-        commitEditingNote()
-        guard let annotation = session.annotation(id: id) else { return }
-        editingNote = EditingNote(id: id, anchor: rect, draft: annotation.note)
-    }
-
-    private func startEditingMarginNote(id: String) {
-        let rect = liveAnchorRect(id: id) ?? .zero
-        openNoteEditor(id: id, rect: rect)
-    }
-
-    private func commitEditingNote() {
-        guard let editing = editingNote else { return }
-        editingNote = nil
-        if let annotation = session.annotation(id: editing.id) {
-            session.setNote(editing.draft, of: annotation)
-        }
-    }
-
-    private func liveAnchorRect(id: String) -> CGRect? {
-        guard let anchor = session.pageHighlights.first(where: { $0.id == id }),
-              let viewport = session.pageViewport else { return nil }
-        let contentWidth = viewport.contentRight - viewport.contentLeft
-        let width = contentWidth * anchor.widthRatio
-        let midX = viewport.contentLeft + contentWidth * anchor.midX
-        return CGRect(x: midX - width / 2, y: anchor.top, width: width, height: anchor.bottom - anchor.top)
-    }
-
-    private func liveAnchorRect(for editing: EditingNote) -> CGRect {
-        liveAnchorRect(id: editing.id) ?? editing.anchor
-    }
-
-    private var marginNotes: [MarginNoteItem] {
-        var items: [MarginNoteItem] = []
-        var seen: Set<String> = []
-        for anchor in session.pageHighlights {
-            guard let annotation = session.annotation(id: anchor.id),
-                  !annotation.note.isEmpty || editingNote?.id == anchor.id else { continue }
-            seen.insert(anchor.id)
-            items.append(MarginNoteItem(id: anchor.id, note: annotation.note,
-                                        color: annotation.highlightColor,
-                                        anchorMidY: CGFloat((anchor.top + anchor.bottom) / 2),
-                                        midX: anchor.midX, widthRatio: anchor.widthRatio))
-        }
-        if let editing = editingNote, !seen.contains(editing.id),
-           let annotation = session.annotation(id: editing.id) {
-            let contentWidth = (session.pageViewport?.contentRight ?? 0) - (session.pageViewport?.contentLeft ?? 0)
-            let midX = contentWidth > 0
-                ? (Double(editing.anchor.midX) - (session.pageViewport?.contentLeft ?? 0)) / contentWidth
-                : 0.5
-            let widthRatio = contentWidth > 0 ? Double(editing.anchor.width) / contentWidth : 1
-            items.append(MarginNoteItem(id: editing.id, note: annotation.note,
-                                        color: annotation.highlightColor,
-                                        anchorMidY: editing.anchor.midY,
-                                        midX: midX, widthRatio: widthRatio))
-        }
-        return items.sorted { $0.anchorMidY < $1.anchorMidY }
     }
 
     private func turn(_ direction: PageDirection) {
@@ -689,7 +438,7 @@ private struct ReaderWindowContent: View {
         }
     }
 
-    private func drawerButton(_ target: Drawer, title: LocalizedStringKey, systemImage: String,
+    private func drawerButton(_ target: ReaderDrawer, title: LocalizedStringKey, systemImage: String,
                               help: LocalizedStringKey? = nil) -> some View {
         let isPresented = Binding(
             get: { drawer == target },
@@ -708,7 +457,7 @@ private struct ReaderWindowContent: View {
             .help(help ?? title)
     }
 
-    private func toggleDrawer(_ target: Drawer) {
+    private func toggleDrawer(_ target: ReaderDrawer) {
         if drawer == target { closeDrawer() } else { drawer = target }
     }
 
@@ -718,67 +467,6 @@ private struct ReaderWindowContent: View {
         drawer = .search
         search.focusRequest += 1
         search.prepare(book: book, reader: reader, conversion: session.chineseConversion)
-    }
-
-    private func toggleAI() {
-        if aiPresented {
-            closePanel()
-        } else {
-            showAI(quote: nil)
-        }
-    }
-
-    private func toggleEssay() {
-        if essayPresented {
-            closePanel()
-        } else {
-            showEssay()
-        }
-    }
-
-    private func showEssay() {
-        guard let book = session.book else { return }
-        let context = book.modelContext ?? ModelContainer.library.mainContext
-        essay.prepare(bookID: book.id, context: context)
-        settings.aiPanelOpen = false
-        companion = .essay
-        setPanelPresented(true)
-    }
-
-    private func bindAIIfNeeded() {
-        guard let book = session.book else { return }
-        let context = book.modelContext ?? ModelContainer.library.mainContext
-        ai.bind(book: book, context: context)
-    }
-
-    private func showAI(quote: AIQuoteAnchor?) {
-        guard session.book != nil else { return }
-        bindAIIfNeeded()
-        if let quote {
-            ai.attachQuote(quote)
-        }
-        settings.aiPanelOpen = true
-        companion = .ai
-        setPanelPresented(true)
-    }
-
-    private func closePanel(persist: Bool = true) {
-        if persist {
-            settings.aiPanelOpen = false
-        }
-        resizingAI = false
-        setPanelPresented(false)
-    }
-
-    private func setPanelPresented(_ presented: Bool) {
-        guard showPanel != presented else { return }
-        if !reduceMotion, outgoingPage == nil, let page = turner.pages?.anchor,
-           page.position == reader.position, page.image.size == reader.webView.bounds.size {
-            outgoingPage = page.image
-        } else {
-            outgoingPage = nil
-        }
-        showPanel = presented
     }
 
     private func closeDrawer() {
@@ -813,94 +501,6 @@ private struct ReaderWindowContent: View {
         }
         return "\(action)（\(shortcut)）"
     }
-
-    private var navigationBackground: Color {
-        settings.readerStyle.background.swatch(for: colorScheme)
-            .mix(with: TextColor.swatch(for: colorScheme), by: colorScheme == .dark ? 0.06 : 0.03)
-    }
-
-    private var navigationDrawer: some View {
-        ZStack {
-            if drawer != nil {
-                Color.clear
-                    .contentShape(.rect)
-                    .onTapGesture(perform: closeDrawer)
-                    .transition(.opacity)
-            }
-
-            if let drawer {
-                let isTrailing = drawer == .annotations || drawer == .style
-                let width: CGFloat = 300
-                Group {
-                    switch drawer {
-                    case .toc:
-                        VStack(spacing: 0) {
-                            TOCList(items: session.toc, current: session.chapter?.id,
-                                    collapsed: Binding(get: { session.collapsedTOC }, set: { session.collapsedTOC = $0 })) { entry in
-                                closeDrawer()
-                                session.jump(to: entry)
-                            }
-                            if TOCTree.hasHierarchy(in: session.toc) {
-                                let allCollapsed = TOCTree.areAllCollapsed(session.collapsedTOC, in: session.toc)
-                                Divider()
-                                HStack {
-                                    Spacer()
-                                    Button {
-                                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
-                                            if allCollapsed {
-                                                TOCTree.expandAll(collapsed: &session.collapsedTOC)
-                                            } else {
-                                                TOCTree.collapseAll(in: session.toc, collapsed: &session.collapsedTOC)
-                                            }
-                                        }
-                                    } label: {
-                                        Label(allCollapsed ? "全部展开" : "全部折叠",
-                                              systemImage: allCollapsed ? "rectangle.expand.vertical" : "rectangle.compress.vertical")
-                                            .labelStyle(.iconOnly)
-                                            .frame(width: 28, height: 28)
-                                            .contentShape(.rect)
-                                    }
-                                    .buttonStyle(.borderless)
-                                    .help(allCollapsed ? "全部展开" : "全部折叠")
-                                }
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                            }
-                        }
-                    case .search:
-                        ReaderSearchView(search: search, onQueryChange: updateSearch, onChoose: chooseHit, onClose: closeDrawer)
-                            .transaction { $0.animation = nil }
-                    case .annotations:
-                        AnnotationPanel(toc: session.toc, bookmarks: session.bookmarks, highlights: session.highlights,
-                                        kind: $annotationKind, progress: session.progress(of:),
-                                        displayText: session.displayText) { annotation in
-                            closeDrawer()
-                            session.jump(to: annotation)
-                        } onDelete: { annotation in
-                            session.deleteAnnotation(id: annotation.id)
-                        }
-                    case .style:
-                        StylePanel(style: $settings.readerStyle, appearance: $settings.appearance,
-                                   pageLayout: $settings.readerPageLayout, pageMargin: $settings.readerPageMargin,
-                                   convertToSimplified: session.showsChineseConversion ? Binding(
-                                       get: { session.chineseConversion == .toSimplified },
-                                       set: { session.setChineseConversion($0 ? .toSimplified : nil, context: modelContext) }
-                                   ) : nil)
-                    }
-                }
-                .frame(width: width)
-                .frame(maxHeight: .infinity)
-                .background {
-                    navigationBackground.ignoresSafeArea(edges: .top)
-                }
-                .geometryGroup()
-                .frame(maxWidth: .infinity, alignment: isTrailing ? .trailing : .leading)
-                .transition(.offset(x: isTrailing ? width : -width))
-                .id(isTrailing)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
 }
 
 private struct HistoryButton: View {
@@ -927,82 +527,5 @@ private struct HistoryButton: View {
         .help(help)
         .accessibilityLabel(title)
         .onHover { hovering = $0 }
-    }
-}
-
-private struct CompanionToggleButton: View {
-    let systemImage: String
-    let label: String
-    let help: (show: String, hide: String)
-    let isActive: Bool
-    let action: () -> Void
-
-    @State private var hovering = false
-
-    private var foregroundColor: Color {
-        if isActive { return Color.accentColor }
-        return hovering ? .primary : .secondary
-    }
-
-    private var backgroundColor: Color {
-        if isActive {
-            return Color.accentColor.opacity(hovering ? 0.2 : 0.14)
-        }
-        return hovering ? Color.primary.opacity(0.08) : .clear
-    }
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(foregroundColor)
-                .frame(width: 28, height: 28)
-                .background(backgroundColor, in: RoundedRectangle(cornerRadius: 7))
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .help(isActive ? help.hide : help.show)
-        .accessibilityLabel(label)
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.14), value: hovering)
-        .animation(.easeOut(duration: 0.14), value: isActive)
-    }
-}
-
-private struct NoteObservers: ViewModifier {
-    @Binding var editingNote: EditingNote?
-    @Binding var hoveredMarginNoteID: String?
-    @Binding var marginNoteRects: [CGRect]
-    let marginUnavailable: Bool
-    let blockedByOverlay: Bool
-    let drawerOpen: Bool
-    let panelOpen: Bool
-    let position: ReadingPosition?
-    let onActiveHighlightChange: (String?) -> Void
-    let onCommit: () -> Void
-    let onRefocus: () -> Void
-
-    func body(content: Content) -> some View {
-        content
-            .onChange(of: editingNote == nil) { _, closed in
-                if closed, !drawerOpen, !panelOpen { onRefocus() }
-            }
-            .onChange(of: blockedByOverlay) { _, blocked in
-                if blocked { onCommit() }
-            }
-            .onChange(of: editingNote?.id ?? hoveredMarginNoteID) { _, id in
-                onActiveHighlightChange(id)
-            }
-            .onChange(of: marginUnavailable) { _, unavailable in
-                if unavailable {
-                    hoveredMarginNoteID = nil
-                    marginNoteRects = []
-                }
-            }
-            .onChange(of: position) {
-                onCommit()
-                hoveredMarginNoteID = nil
-                marginNoteRects = []
-            }
     }
 }
