@@ -155,63 +155,10 @@ struct AIKeyActions: View {
             }
         }
         .controlSize(.small)
-        #if os(iOS)
-        .font(.footnote)
-        #endif
     }
 }
 
-struct AIKeyRow<Accessory: View>: View {
-    @Binding var editor: AIKeyEditor
-    let placeholder: String
-    let fieldWidth: CGFloat
-    let focus: FocusState<Bool>.Binding
-    let submit: () -> Void
-    @ViewBuilder let accessory: () -> Accessory
-
-    var body: some View {
-        LabeledContent("API Key") {
-            HStack(spacing: 8) {
-                if editor.showKeyEditor {
-                    Group {
-                        if editor.revealKey {
-                            TextField("", text: $editor.apiKeyInput, prompt: Text(placeholder))
-                        } else {
-                            SecureField("", text: $editor.apiKeyInput, prompt: Text(placeholder))
-                        }
-                    }
-                    .labelsHidden()
-                    .multilineTextAlignment(.trailing)
-                    .textContentType(.password)
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    .focused(focus)
-                    #if os(macOS)
-                    .focusEffectDisabled()
-                    .frame(maxWidth: fieldWidth)
-                    #endif
-                    .onSubmit(submit)
-                } else {
-                    Text(editor.revealKey ? editor.savedKey : editor.maskedKey)
-                        .font(AISettingsTypography.itemMono)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.trailing)
-                        .textSelection(.enabled)
-                }
-                if !editor.showKeyEditor || !editor.apiKeyInput.isEmpty {
-                    AIRevealKeyButton(revealKey: $editor.revealKey)
-                }
-                if editor.showKeyEditor {
-                    accessory()
-                }
-            }
-        }
-    }
-}
-
-private struct AIRevealKeyButton: View {
+struct AIRevealKeyButton: View {
     @Binding var revealKey: Bool
     @State private var hovering = false
 
@@ -233,6 +180,22 @@ private struct AIRevealKeyButton: View {
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
         .help(revealKey ? "隐藏密钥" : "显示密钥")
+    }
+}
+
+struct AIErrorInlineBanner: View {
+    let message: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 6) {
+            Image(systemName: "xmark.circle.fill")
+                .font(AISettingsTypography.meta)
+                .foregroundStyle(.red)
+            Text(message)
+                .font(AISettingsTypography.meta)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+        }
     }
 }
 

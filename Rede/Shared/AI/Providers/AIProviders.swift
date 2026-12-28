@@ -322,11 +322,7 @@ nonisolated struct CustomAIProvider: AIProvider {
     let name: String
     let isCustom = true
     let requiresAPIKey = false
-    #if os(iOS)
     let apiKeyPlaceholder = "模型密钥"
-    #else
-    let apiKeyPlaceholder = "模型密钥（本地服务可留空）"
-    #endif
     let endpoints: [AIProviderEndpoint]
 
     init(config: AICustomProviderConfig) {
