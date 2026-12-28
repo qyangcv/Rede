@@ -3,6 +3,21 @@
     <channel>
         <title>Rede</title>
         <item>
+            <title>2.8.7-beta.1</title>
+            <pubDate>Mon, 28 Dec 2026 20:12:01 +0800</pubDate>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:version>202612282008</sparkle:version>
+            <sparkle:shortVersionString>2.8.7-beta.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description>&lt;h3&gt;新增功能&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;新增「随笔」功能&lt;/li&gt;
+&lt;li&gt;AI 会话的标题现在由同一模型自动生成&lt;/li&gt;
+&lt;/ul&gt;
+</description>
+            <enclosure url="https://github.com/qyangcv/Rede/releases/download/v2.8.7-beta.1/Rede-2.8.7-beta.1.dmg" length="15579101" type="application/octet-stream" sparkle:edSignature="W6rvDvXPJqCEPbKqC16f4lecQYnW1o1VGK/NcJCOyKDAoDpGB4+llTOmXS8ugQO/gk9NoywobZR6T4SitGjdAA==" />
+        </item>
+        <item>
             <title>2.8.6</title>
             <pubDate>Sat, 26 Dec 2026 18:41:20 +0800</pubDate>
             <sparkle:version>202612261838</sparkle:version>
@@ -23,20 +38,6 @@
 &lt;/ul&gt;
 </description>
             <enclosure url="https://github.com/qyangcv/Rede/releases/download/v2.8.6/Rede-2.8.6.dmg" length="15439355" type="application/octet-stream" sparkle:edSignature="HBrcZtMEKXg85z2ncECDm9+rRJUskDPndLrTvIhInq41Bk2WQdHh5Phj+NeGmD4sLce/Q2gYqp0YsVvh5mvNDg==" />
-        </item>
-        <item>
-            <title>2.8.5-beta.3</title>
-            <pubDate>Sun, 20 Dec 2026 13:59:00 +0800</pubDate>
-            <sparkle:channel>beta</sparkle:channel>
-            <sparkle:version>202612201356</sparkle:version>
-            <sparkle:shortVersionString>2.8.5-beta.3</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description>&lt;h3&gt;问题修复&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;修复阅读器侧栏背景偏灰的问题，跟随阅读主题并用轻微色差区分&lt;/li&gt;
-&lt;/ul&gt;
-</description>
-            <enclosure url="https://github.com/qyangcv/Rede/releases/download/v2.8.5-beta.3/Rede-2.8.5-beta.3.dmg" length="14550335" type="application/octet-stream" sparkle:edSignature="4lhEqvv7oH4o6watIzSxhE4qIkU7JkXsAc1VsUEN/EYm9UCC7pD0cjB1oOt3+lpsgPxUJfLagwCcOXfAuT8MAQ==" />
         </item>
     </channel>
 </rss>
