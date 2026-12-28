@@ -245,13 +245,13 @@ final class LibraryImportQueue {
     private func run(_ item: ImportQueueItem) async {
         do {
             try Task.checkCancellation()
-            let book = try await PdfToEpub.$progressHandler.withValue({ progress in
+            let book = try await BookImporter.importBook(
+                from: item.url, into: item.context, category: item.category
+            ) { progress in
                 DispatchQueue.main.async {
                     guard self.activePDFID == item.id else { return }
                     item.updateConversion(progress)
                 }
-            }) {
-                try await BookImporter.importBook(from: item.url, into: item.context, category: item.category)
             }
             guard !Task.isCancelled, items.contains(where: { $0.id == item.id }) else { return }
             let onOpen = item.onOpen

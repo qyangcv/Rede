@@ -328,7 +328,11 @@ struct ImportProgress: Equatable {
 }
 
 enum BookImporter {
-    typealias ConversionProgress = @Sendable (Double, String) -> Void
+    #if os(macOS)
+    typealias PDFProgressHandler = @Sendable (PdfConversionProgress) -> Void
+    #else
+    typealias PDFProgressHandler = @Sendable (Never) -> Void
+    #endif
     nonisolated private static let coverSize = 600
     private static let supportedExtensions: Set<String> = ["epub", "azw3", "mobi", "txt"]
 
@@ -379,7 +383,7 @@ enum BookImporter {
 
     @discardableResult
     static func importBook(from source: URL, into context: ModelContext,
-                           category: BookCategory? = nil, onProgress: ConversionProgress? = nil) async throws -> Book {
+                           category: BookCategory? = nil, onPDFProgress: PDFProgressHandler? = nil) async throws -> Book {
         #if os(macOS)
         if source.pathExtension.lowercased() == "pdf" && !Settings.shared.pdfConversionEnabled {
             throw MinerUError.disabled
@@ -400,7 +404,7 @@ enum BookImporter {
         #endif
 
         let prepared = try await buildBook(id: id, rawData: rawData, source: source,
-                                           useMetadataTitle: useMetadataTitle, onProgress: onProgress)
+                                           useMetadataTitle: useMetadataTitle, onPDFProgress: onPDFProgress)
         try Task.checkCancellation()
         let book = Book(id: prepared.id,
                         name: prepared.name,
@@ -427,11 +431,11 @@ enum BookImporter {
 
     @concurrent
     nonisolated private static func buildBook(id: String, rawData: Data, source: URL,
-                                              useMetadataTitle: Bool, onProgress: ConversionProgress?) async throws -> PreparedBook {
+                                              useMetadataTitle: Bool, onPDFProgress: PDFProgressHandler?) async throws -> PreparedBook {
         let fileExtension = source.pathExtension.lowercased()
         let filename = source.deletingPathExtension().lastPathComponent
         let data = try await normalizedEpubData(from: rawData, fileExtension: fileExtension,
-                                                title: filename, onProgress: onProgress)
+                                                title: filename, onPDFProgress: onPDFProgress)
         let epub = try parseEpub(data)
         guard !epub.model.spine.isEmpty else { throw LibraryError.emptyContent }
         let metadataTitle = epub.model.metadata.title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -449,13 +453,11 @@ enum BookImporter {
     }
 
     nonisolated private static func normalizedEpubData(from data: Data, fileExtension: String,
-                                                       title: String, onProgress: ConversionProgress?) async throws -> Data {
+                                                       title: String, onPDFProgress: PDFProgressHandler?) async throws -> Data {
         switch fileExtension {
         #if os(macOS)
         case "pdf":
-            return try await PdfToEpub.convert(data, title: title) { progress in
-                onProgress?(progress.fraction, progress.stageLabel)
-            }
+            return try await PdfToEpub.convert(data, title: title, onProgress: onPDFProgress)
         #endif
         case "azw3", "mobi":
             return try MobiToEpub.convert(data)

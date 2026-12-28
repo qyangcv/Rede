@@ -72,13 +72,7 @@ nonisolated extension PdfConversionProgress.Stage {
     }
 }
 
-nonisolated extension PdfConversionProgress {
-    var stageLabel: String { stage.label }
-}
-
 nonisolated enum PdfToEpub {
-    @TaskLocal static var progressHandler: (@Sendable (PdfConversionProgress) -> Void)?
-
     static func isCancellation(_ error: any Error) -> Bool {
         if case MinerUError.cancelled = error { return true }
         return error is CancellationError
@@ -90,7 +84,6 @@ nonisolated enum PdfToEpub {
         cacheRoot: URL? = nil,
         onProgress: (@Sendable (PdfConversionProgress) -> Void)? = nil
     ) async throws -> Data {
-        let onProgress = progressHandler ?? onProgress
         let speed = PdfConversionSpeed.current
         let cacheRoot = cacheRoot ?? PdfConversionCache.defaultRoot
         PdfConversionCache.pruneExpired(in: cacheRoot)
