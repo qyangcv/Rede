@@ -22,7 +22,7 @@ enum AIConnectionState: Equatable {
                 }
                 try Task.checkCancellation()
                 guard let model = catalog.currentModel(
-                    for: provider, selectedID: Settings.shared.aiModelID, endpoint: endpoint
+                    for: provider, selectedID: AIConfig.shared.modelID, endpoint: endpoint
                 ) ?? catalog.allModels(for: provider, endpoint: endpoint).first else {
                     throw AIClientError.invalidResponse
                 }

@@ -12,6 +12,7 @@ struct ReaderScreen: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var settings: Settings { .shared }
+    private var aiConfig: AIConfig { .shared }
     @State private var toolbarVisible = false
     @State private var toolbarSearch = false
     @State private var tool: Panel?
@@ -97,7 +98,7 @@ struct ReaderScreen: View {
                 .onChange(of: dismissal.isActive) { _, active in
                     if active { toolbarVisible = false }
                 }
-                .onChange(of: settings.aiEnabled) { _, enabled in
+                .onChange(of: aiConfig.isEnabled) { _, enabled in
                     if !enabled {
                         ai.cancelAll()
                         if tool == .ai { tool = nil }
@@ -220,7 +221,7 @@ struct ReaderScreen: View {
                 barItem("目录", systemImage: "list.bullet") { tool = .toc }
                 barItem("标注", systemImage: "highlighter") { tool = .annotations }
                 barItem("样式", systemImage: "textformat") { tool = .style }
-                if settings.aiEnabled {
+                if aiConfig.isEnabled {
                     barItem("AI", systemImage: AIIcon.systemImage) { openAI(quote: nil) }
                 }
             }

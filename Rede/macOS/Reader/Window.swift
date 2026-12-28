@@ -43,6 +43,7 @@ private struct ReaderWindowContent: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable private var settings = Settings.shared
+    private var aiConfig: AIConfig { .shared }
     @State private var editingNote: EditingNote?
     #if DEBUG
     @State private var showPaletteTuner = false
@@ -67,7 +68,7 @@ private struct ReaderWindowContent: View {
         self.reader = reader
         self.turner = turner
         self.screenWidth = screenWidth
-        let initialOpen = Settings.shared.aiEnabled && Settings.shared.aiPanelOpen
+        let initialOpen = AIConfig.shared.isEnabled && Settings.shared.aiPanelOpen
         _showPanel = State(initialValue: initialOpen)
         _aiPanelWidth = State(initialValue: CGFloat(Settings.shared.aiPanelWidth))
     }
@@ -149,7 +150,7 @@ private struct ReaderWindowContent: View {
                 closeSearch()
                 search.setConversion(conversion, reader: reader)
             }
-            .onChange(of: settings.aiEnabled) { _, enabled in
+            .onChange(of: aiConfig.isEnabled) { _, enabled in
                 if !enabled {
                     ai.cancelAll()
                     if aiPresented {
@@ -402,7 +403,7 @@ private struct ReaderWindowContent: View {
                     CompanionToggleButton(systemImage: "pencil.line", label: "随笔",
                                           help: ("显示随笔（⌥⌘E）", "隐藏随笔（⌥⌘E）"),
                                           isActive: essayPresented, action: toggleEssay)
-                    if settings.aiEnabled {
+                    if aiConfig.isEnabled {
                         CompanionToggleButton(systemImage: AIIcon.systemImage, label: "AI",
                                               help: ("显示 AI（⌥⌘B）", "隐藏 AI（⌥⌘B）"),
                                               isActive: aiPresented, action: toggleAI)

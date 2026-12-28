@@ -31,7 +31,7 @@ extension FocusedValues {
 
 struct ReaderMenuCommands: View {
     @FocusedValue(\.readerMenuContext) private var context
-    @Bindable private var settings = Settings.shared
+    private var aiConfig: AIConfig { .shared }
     #if DEBUG
     @AppStorage(SwipePageTurner.customReleaseKey) private var customRelease = true
     @AppStorage(SwipePageTurner.releaseSpeedKey) private var releaseSpeed = SwipePageTurner.ReleaseSpeed.slow
@@ -69,7 +69,7 @@ struct ReaderMenuCommands: View {
         Button(context?.tocPresented == true ? "隐藏目录" : "显示目录") { context?.toggleTOC() }
             .keyboardShortcut(context?.hasTOC == true ? KeyboardShortcut("b") : nil)
             .disabled(context?.hasTOC != true)
-        if settings.aiEnabled {
+        if aiConfig.isEnabled {
             Button(context?.aiPresented == true ? "隐藏 AI" : "显示 AI") { context?.toggleAI() }
                 .keyboardShortcut("b", modifiers: [.command, .option])
                 .disabled(context == nil)

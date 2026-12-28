@@ -6,7 +6,7 @@ struct AIPanel: View {
     let onJumpToQuote: (AIQuoteAnchor) -> Void
 
     @Environment(\.openSettings) private var openSettings
-    @Bindable private var settings = Settings.shared
+    @Bindable private var aiConfig = AIConfig.shared
     @State private var hoveringMore = false
 
     var body: some View {
@@ -67,7 +67,7 @@ struct AIPanel: View {
             }
 
             Menu {
-                Picker("字号", selection: $settings.aiFontSize) {
+                Picker("字号", selection: $aiConfig.fontSize) {
                     ForEach(AIFontSize.allCases) { option in
                         Text(option.name).tag(option)
                     }

@@ -15,52 +15,11 @@ enum Appearance: String, CaseIterable, Identifiable, Codable {
     }
 
     var icon: String {
-           switch self {
-           case .system: "circle.lefthalf.filled"
-           case .light: "sun.max"
-           case .dark: "moon"
-           }
-       }
-}
-
-enum AIFontSize: String, CaseIterable, Identifiable, Codable {
-    case follow, small, medium, large
-
-    var id: Self { self }
-
-    var name: String {
         switch self {
-        case .follow: "跟随阅读"
-        case .small: "小"
-        case .medium: "中"
-        case .large: "大"
+        case .system: "circle.lefthalf.filled"
+        case .light: "sun.max"
+        case .dark: "moon"
         }
-    }
-
-    func resolvedSize(fontScale: Int) -> CGFloat {
-        #if os(macOS)
-        switch self {
-        case .follow:
-            min(max((14 * CGFloat(fontScale) / 100 * 0.85).rounded(), 13), 20)
-        case .small:
-            14
-        case .medium:
-            16
-        case .large:
-            18
-        }
-        #else
-        switch self {
-        case .follow:
-            min(max((16 * CGFloat(fontScale) / 100 * 0.95).rounded(), 16), 19)
-        case .small:
-            16
-        case .medium:
-            18
-        case .large:
-            20
-        }
-        #endif
     }
 }
 
@@ -135,9 +94,7 @@ final class Settings {
 
     #if os(iOS)
     var brightness: Double { didSet { save() } }
-
     var showsStatus: Bool { didSet { save() } }
-
     var tapLeftToTurnNext: Bool { didSet { save() } }
     #endif
 
@@ -148,107 +105,6 @@ final class Settings {
     }
 
     var iCloudSync: Bool { didSet { save() } }
-    @ObservationIgnored private(set) var isApplyingCloudSync = false
-    @ObservationIgnored var aiSettingsUpdatedAt: Date
-    @ObservationIgnored var aiProviderUpdatedAt: [String: Date]
-
-    var aiEnabled: Bool {
-        didSet {
-            guard aiEnabled != oldValue else { return }
-            if aiEnabled && !isApplyingCloudSync {
-                Task { await AIModelCatalog.shared.refreshOnLaunchIfNeeded() }
-            }
-            aiSettingsDidChange()
-        }
-    }
-
-    var aiProviderID: String { AIModelPreferences.shared.preferred?.providerID ?? AIProviderRegistry.deepseek.id }
-    var aiModelID: String { AIModelPreferences.shared.preferred?.modelID ?? "" }
-    var aiReasoningEffort: AIReasoningEffort {
-        didSet {
-            if aiReasoningEffort != oldValue { aiSettingsDidChange() }
-        }
-    }
-
-    var aiFontSize: AIFontSize {
-        didSet {
-            if aiFontSize != oldValue { aiSettingsDidChange() }
-        }
-    }
-    var aiProviderEndpoints: [String: String] {
-        didSet {
-            guard aiProviderEndpoints != oldValue, !isApplyingCloudSync else { return }
-            let keys = Set(aiProviderEndpoints.keys).union(oldValue.keys)
-            aiProvidersDidChange(keys.filter { aiProviderEndpoints[$0] != oldValue[$0] })
-        }
-    }
-    @ObservationIgnored private(set) var legacyModelSelection: (providerID: String, modelID: String, hidden: [String: [String]])?
-
-    func finishModelMigration() {
-        legacyModelSelection = nil
-        save()
-    }
-
-    var aiDisabledProviderIDs: [String] {
-        didSet {
-            guard aiDisabledProviderIDs != oldValue, !isApplyingCloudSync else { return }
-            let changedIDs = Set(oldValue).symmetricDifference(Set(aiDisabledProviderIDs))
-            aiProvidersDidChange(changedIDs)
-        }
-    }
-    var aiCustomProviders: [AICustomProviderConfig] {
-        didSet {
-            guard aiCustomProviders != oldValue else { return }
-            let oldByID = Dictionary(oldValue.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
-            var changedIDs = Set<String>()
-            for item in aiCustomProviders where oldByID[item.id] != item {
-                if let previous = oldByID[item.id] {
-                    if previous.parsedBaseURL != item.parsedBaseURL {
-                        AIModelCatalog.shared.clearLocalCache(for: item.id)
-                    }
-                    if let previousHost = previous.serviceHostKey,
-                       let currentHost = item.serviceHostKey,
-                       previousHost != currentHost {
-                        KeychainStore.ai.delete(for: item.id)
-                        AIModelCatalog.shared.markKeyUpdated(for: item.id, hasKey: false)
-                    }
-                }
-                changedIDs.insert(item.id)
-            }
-            if !isApplyingCloudSync {
-                aiProvidersDidChange(changedIDs, deferred: true)
-            }
-        }
-    }
-
-    private func aiSettingsDidChange() {
-        guard !isApplyingCloudSync else { return }
-        aiSettingsUpdatedAt = .now
-        save()
-        AIConfigSync.shared.pushSettings()
-    }
-
-    private func aiProvidersDidChange(_ ids: Set<String>, deferred: Bool = false) {
-        for id in ids { aiProviderUpdatedAt[id] = .now }
-        save()
-        for id in ids {
-            if deferred {
-                AIConfigSync.shared.schedulePushProvider(id: id)
-            } else {
-                AIConfigSync.shared.pushProvider(id: id)
-            }
-        }
-    }
-
-    func performCloudSyncUpdate(_ block: () -> Void) {
-        let previous = isApplyingCloudSync
-        isApplyingCloudSync = true
-        block()
-        isApplyingCloudSync = previous
-        if !previous {
-            save()
-        }
-    }
 
     #if DEBUG
     private static let defaultICloudSync = true
@@ -283,19 +139,6 @@ final class Settings {
         var librarySort: LibrarySort?
         var libraryOrder: SortOrder?
         var iCloudSync: Bool?
-        var aiEnabled: Bool?
-        var aiProviderID: String?
-        var aiModelID: String?
-        var aiReasoningEffort: AIReasoningEffort?
-        var aiFontSize: AIFontSize?
-        var aiProviderEndpoints: [String: String]?
-        var aiHiddenModelIDs: [String: [String]]?
-        var aiModelsMigrated: Bool?
-        var aiDisabledProviderIDs: [String]?
-        var aiCustomProviders: [AICustomProviderConfig]?
-        var aiCustomProvider: AICustomProviderConfig?
-        var aiSettingsUpdatedAt: Date?
-        var aiProviderUpdatedAt: [String: Date]?
     }
 
     private init() {
@@ -327,27 +170,9 @@ final class Settings {
         libraryLayout = snapshot?.libraryLayout ?? .grid
         librarySorting = LibrarySorting(key: snapshot?.librarySort ?? .imported, order: snapshot?.libraryOrder)
         iCloudSync = snapshot?.iCloudSync ?? Self.defaultICloudSync
-        aiEnabled = snapshot?.aiEnabled ?? false
-        aiReasoningEffort = snapshot?.aiReasoningEffort ?? .high
-        if let snapshot, snapshot.aiModelsMigrated != true {
-            legacyModelSelection = (snapshot.aiProviderID ?? AIProviderRegistry.deepseek.id,
-                                    snapshot.aiModelID ?? "", snapshot.aiHiddenModelIDs ?? [:])
-        }
-        aiFontSize = snapshot?.aiFontSize ?? .follow
-        aiProviderEndpoints = snapshot?.aiProviderEndpoints ?? [:]
-        aiDisabledProviderIDs = snapshot?.aiDisabledProviderIDs ?? []
-        if let savedList = snapshot?.aiCustomProviders {
-            aiCustomProviders = savedList
-        } else if let legacy = snapshot?.aiCustomProvider, !legacy.isEmpty {
-            aiCustomProviders = [legacy]
-        } else {
-            aiCustomProviders = []
-        }
-        aiSettingsUpdatedAt = snapshot?.aiSettingsUpdatedAt ?? .distantPast
-        aiProviderUpdatedAt = snapshot?.aiProviderUpdatedAt ?? [:]
     }
 
-    private func save() {
+    func save() {
         do {
             try FileManager.default.createDirectory(at: AppPaths.settings.deletingLastPathComponent(),
                                                     withIntermediateDirectories: true)
@@ -358,19 +183,7 @@ final class Settings {
                                     highlightColor: highlightColor,
                                     libraryLayout: libraryLayout, librarySort: librarySorting.key,
                                     libraryOrder: librarySorting.order,
-                                    iCloudSync: iCloudSync,
-                                    aiEnabled: aiEnabled,
-                                    aiProviderID: legacyModelSelection?.providerID,
-                                    aiModelID: legacyModelSelection?.modelID,
-                                    aiReasoningEffort: aiReasoningEffort,
-                                    aiFontSize: aiFontSize,
-                                    aiProviderEndpoints: aiProviderEndpoints,
-                                    aiHiddenModelIDs: legacyModelSelection?.hidden,
-                                    aiModelsMigrated: legacyModelSelection == nil,
-                                    aiDisabledProviderIDs: aiDisabledProviderIDs,
-                                    aiCustomProviders: aiCustomProviders,
-                                    aiSettingsUpdatedAt: aiSettingsUpdatedAt,
-                                    aiProviderUpdatedAt: aiProviderUpdatedAt)
+                                    iCloudSync: iCloudSync)
             snapshot.readerPageLayout = readerPageLayout
             snapshot.readerPageMargin = readerPageMargin
             snapshot.showMarginNotes = showMarginNotes

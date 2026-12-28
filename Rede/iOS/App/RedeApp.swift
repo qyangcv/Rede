@@ -10,7 +10,7 @@ struct RedeApp: App {
         TestEnvironment.prepare()
         #else
         SyncMonitor.shared.start()
-        AIConfigSync.shared.start()
+        AIConfig.shared.start()
         #endif
     }
 

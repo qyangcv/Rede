@@ -10,7 +10,7 @@ struct AIChatComposer: View {
     let onJumpToQuote: (AIQuoteAnchor) -> Void
     let onSubmit: (String) -> Void
 
-    @Bindable private var settings = Settings.shared
+    private var aiConfig: AIConfig { .shared }
     @State private var inputHeight: CGFloat = 36
     @State private var isInputFocused = false
     @State private var focusTrigger = 0
@@ -92,7 +92,7 @@ struct AIChatComposer: View {
     private func effortSelection(active: AIReasoningEffort) -> Binding<AIReasoningEffort> {
         Binding(
             get: { active },
-            set: { settings.aiReasoningEffort = $0 }
+            set: { aiConfig.reasoningEffort = $0 }
         )
     }
 

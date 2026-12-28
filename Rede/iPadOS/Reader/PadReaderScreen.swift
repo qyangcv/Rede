@@ -27,6 +27,7 @@ struct PadReaderScreen: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable private var settings = Settings.shared
+    private var aiConfig: AIConfig { .shared }
     @State private var dismissal = Dismissal()
     @State private var bar: Bar?
     @State private var panel: Panel?
@@ -91,7 +92,7 @@ struct PadReaderScreen: View {
                     if bar == .searchResults { hideBar() }
                     search.setConversion(conversion, reader: reader)
                 }
-                .onChange(of: settings.aiEnabled) { _, enabled in
+                .onChange(of: aiConfig.isEnabled) { _, enabled in
                     if !enabled {
                         ai.cancelAll()
                         showsAI = false

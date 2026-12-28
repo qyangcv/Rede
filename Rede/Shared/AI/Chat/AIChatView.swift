@@ -17,12 +17,13 @@ struct AIChatView: View {
     var scrollPosition: Binding<ScrollPosition>?
 
     @Environment(ReaderSession.self) private var session
-    @Bindable private var settings = Settings.shared
+    private var settings: Settings { .shared }
+    private var aiConfig: AIConfig { .shared }
     @State private var scroll = AIChatScroll()
     @State private var focusEvents = AIComposerFocusEvents()
 
     private var messageFontSize: CGFloat {
-        settings.aiFontSize.resolvedSize(fontScale: settings.readerStyle.fontScale)
+        aiConfig.fontSize.resolvedSize(fontScale: settings.readerStyle.fontScale)
     }
 
     private var typography: AIChatTypography {
@@ -137,7 +138,7 @@ struct AIComposerFrame<InputContent: View, ModelControl: View, EffortControl: Vi
     @ViewBuilder let effortControl: (AIModelOption, AIReasoningEffort) -> EffortControl
 
     @Environment(\.colorScheme) private var colorScheme
-    @Bindable private var settings = Settings.shared
+    private var aiConfig: AIConfig { .shared }
 
     private var catalog: AIModelCatalog { .shared }
 
@@ -194,7 +195,7 @@ struct AIComposerFrame<InputContent: View, ModelControl: View, EffortControl: Vi
                     }
 
                     if let model = selection?.model, model.supportsReasoningSelection,
-                       let effort = model.resolvedEffort(settings.aiReasoningEffort) {
+                       let effort = model.resolvedEffort(aiConfig.reasoningEffort) {
                         effortControl(model, effort)
                             .fixedSize(horizontal: true, vertical: false)
                             .layoutPriority(1)

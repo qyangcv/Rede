@@ -12,7 +12,8 @@ struct AISheet: View {
     var scrollPosition: Binding<ScrollPosition>?
 
     @Environment(ReaderSession.self) private var session
-    @Bindable private var settings = Settings.shared
+    private var settings: Settings { .shared }
+    private var aiConfig: AIConfig { .shared }
     @State private var showConversations = false
     @State private var showSettings = false
 
@@ -36,8 +37,8 @@ struct AISheet: View {
                 case .options:
                     DropdownHeading(title: "字号")
                     ForEach(AIFontSize.allCases) { option in
-                        DropdownRow(title: option.name, selected: settings.aiFontSize == option) {
-                            settings.aiFontSize = option
+                        DropdownRow(title: option.name, selected: aiConfig.fontSize == option) {
+                            aiConfig.fontSize = option
                         }
                     }
                     DropdownDivider()
@@ -47,11 +48,11 @@ struct AISheet: View {
                     }
                 case .effort:
                     if let model = AIModelCatalog.shared.activeSelection()?.model {
-                        let effort = model.resolvedEffort(settings.aiReasoningEffort)
+                        let effort = model.resolvedEffort(aiConfig.reasoningEffort)
                         DropdownHeading(title: "思考强度")
                         ForEach(model.reasoningEfforts) { option in
                             DropdownRow(title: option.label, selected: option == effort) {
-                                settings.aiReasoningEffort = option
+                                aiConfig.reasoningEffort = option
                             }
                         }
                     }

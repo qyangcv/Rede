@@ -31,12 +31,12 @@ final class AIModelCatalog {
     private var refreshedOnLaunch = false
 
     private init() {
-        loadCache()
+        reloadCache()
         reloadConfiguredKeys()
     }
 
     func activeEndpoint(for provider: any AIProvider) -> AIProviderEndpoint {
-        let savedID = Settings.shared.aiProviderEndpoints[provider.id]
+        let savedID = AIConfig.shared.providerEndpoints[provider.id]
         return provider.endpoint(id: savedID)
     }
 
@@ -50,23 +50,17 @@ final class AIModelCatalog {
 
     func isProviderConfigured(_ provider: any AIProvider, endpoint: AIProviderEndpoint? = nil) -> Bool {
         if provider.isCustom {
-            return Settings.shared.aiCustomProviders.first { $0.id == provider.id }?.parsedBaseURL != nil
+            return AIConfig.shared.customProviders.first { $0.id == provider.id }?.parsedBaseURL != nil
         }
         return hasAPIKey(for: provider, endpoint: endpoint)
     }
 
     func isProviderEnabled(_ provider: any AIProvider) -> Bool {
-        !Settings.shared.aiDisabledProviderIDs.contains(provider.id)
+        !AIConfig.shared.disabledProviderIDs.contains(provider.id)
     }
 
     func setProviderEnabled(_ enabled: Bool, for provider: any AIProvider) {
-        var list = Settings.shared.aiDisabledProviderIDs
-        if enabled {
-            list.removeAll { $0 == provider.id }
-        } else if !list.contains(provider.id) {
-            list.append(provider.id)
-        }
-        Settings.shared.aiDisabledProviderIDs = list
+        AIConfig.shared.setProviderEnabled(enabled, id: provider.id)
     }
 
     func isProviderActive(_ provider: any AIProvider, endpoint: AIProviderEndpoint? = nil) -> Bool {
@@ -96,7 +90,7 @@ final class AIModelCatalog {
     func allModels(for provider: any AIProvider, endpoint: AIProviderEndpoint? = nil) -> [AIModelOption] {
         let fetched = fetchedModels(for: provider, endpoint: endpoint)
         guard provider.isCustom,
-              let config = Settings.shared.aiCustomProviders.first(where: { $0.id == provider.id }) else {
+              let config = AIConfig.shared.customProviders.first(where: { $0.id == provider.id }) else {
             return fetched
         }
         guard !config.models.isEmpty else { return fetched }
@@ -128,12 +122,7 @@ final class AIModelCatalog {
         KeychainStore.ai.delete(for: id)
         configuredKeys.remove(id)
         clearLocalCache(for: id)
-        Settings.shared.performCloudSyncUpdate {
-            AIModelPreferences.shared.deleteProvider(id: id)
-            Settings.shared.aiDisabledProviderIDs.removeAll { $0 == id }
-            Settings.shared.aiCustomProviders.removeAll { $0.id == id }
-        }
-        AIConfigSync.shared.pushDeletedCustomProvider(id: id)
+        AIConfig.shared.removeCustomProvider(id: id)
     }
 
     func clearLocalCache(for id: String) {
@@ -177,9 +166,9 @@ final class AIModelCatalog {
     }
 
     func activeSelection(in groups: [AIModelGroup]) -> Selection? {
-        let settings = Settings.shared
-        if let group = groups.first(where: { $0.provider.id == settings.aiProviderID }) {
-            let model = group.models.first(where: { $0.id == settings.aiModelID }) ?? group.models[0]
+        let aiConfig = AIConfig.shared
+        if let group = groups.first(where: { $0.provider.id == aiConfig.providerID }) {
+            let model = group.models.first(where: { $0.id == aiConfig.modelID }) ?? group.models[0]
             return (group.provider, group.endpoint, model)
         }
         if let first = groups.first, let model = first.models.first {
@@ -192,9 +181,9 @@ final class AIModelCatalog {
         guard let group = configuredModelGroups().first(where: { $0.provider.id == providerID }),
               let model = group.models.first(where: { $0.id == modelID }) else { return }
         AIModelPreferences.shared.setDefault(providerID: providerID, modelID: modelID)
-        let settings = Settings.shared
-        if let effort = model.resolvedEffort(settings.aiReasoningEffort) {
-            settings.aiReasoningEffort = effort
+        let aiConfig = AIConfig.shared
+        if let effort = model.resolvedEffort(aiConfig.reasoningEffort) {
+            aiConfig.reasoningEffort = effort
         }
     }
 
@@ -227,13 +216,13 @@ final class AIModelCatalog {
 
     func refreshOnLaunchIfNeeded() async {
         guard !refreshedOnLaunch else { return }
-        guard Settings.shared.aiEnabled else { return }
+        guard AIConfig.shared.isEnabled else { return }
         refreshedOnLaunch = true
         await refreshActiveProviders(onlyMissing: false)
     }
 
     func refreshMissingModelsForActiveProviders() async {
-        guard Settings.shared.aiEnabled else { return }
+        guard AIConfig.shared.isEnabled else { return }
         await refreshActiveProviders(onlyMissing: true)
     }
 
@@ -255,7 +244,7 @@ final class AIModelCatalog {
     }
 
     func refresh(provider: any AIProvider, endpoint: AIProviderEndpoint? = nil, apiKey: String? = nil) async {
-        guard Settings.shared.legacyModelSelection == nil else { return }
+        guard !AIConfig.shared.hasPendingLegacyModelMigration else { return }
         let resolvedEndpoint = endpoint ?? activeEndpoint(for: provider)
         let key = provider.storageKey(for: resolvedEndpoint)
         let resolvedKey = apiKey ?? KeychainStore.ai.string(for: key) ?? ""
@@ -263,7 +252,7 @@ final class AIModelCatalog {
             return
         }
         if provider.isCustom,
-           Settings.shared.aiCustomProviders.first(where: { $0.id == provider.id })?.parsedBaseURL != resolvedEndpoint.baseURL {
+           AIConfig.shared.customProviders.first(where: { $0.id == provider.id })?.parsedBaseURL != resolvedEndpoint.baseURL {
             return
         }
         let requestID = UUID()
@@ -291,13 +280,13 @@ final class AIModelCatalog {
         }
     }
 
-    private func loadCache() {
+    func reloadCache() {
         guard let data = try? Data(contentsOf: Self.cacheURL),
               let entries = try? JSONDecoder().decode([String: CacheEntry].self, from: data) else {
             return
         }
         cache = entries.filter { key, entry in
-            if let custom = Settings.shared.aiCustomProviders.first(where: { $0.id == key }) {
+            if let custom = AIConfig.shared.customProviders.first(where: { $0.id == key }) {
                 return entry.baseURL != nil && entry.baseURL == custom.parsedBaseURL
             }
             return entry.baseURL == nil

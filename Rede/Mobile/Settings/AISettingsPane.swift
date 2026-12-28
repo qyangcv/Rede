@@ -1,20 +1,20 @@
 import SwiftUI
 
 struct AISettingsPane: View {
-    @Bindable private var settings = Settings.shared
+    @Bindable private var aiConfig = AIConfig.shared
 
     private var catalog: AIModelCatalog { AIModelCatalog.shared }
 
     var body: some View {
         Form {
             Section {
-                Toggle(isOn: $settings.aiEnabled) {
+                Toggle(isOn: $aiConfig.isEnabled) {
                     Text("AI 功能")
                     Text("在阅读时向 AI 提问")
                 }
             }
 
-            if settings.aiEnabled {
+            if aiConfig.isEnabled {
                 Section("提供商") {
                     ForEach(AIProviderRegistry.presets, id: \.id) { provider in
                         NavigationLink {
@@ -28,7 +28,7 @@ struct AISettingsPane: View {
                 }
 
                 Section("自定义") {
-                    ForEach(settings.aiCustomProviders) { config in
+                    ForEach(aiConfig.customProviders) { config in
                         let custom = CustomAIProvider(config: config)
                         NavigationLink {
                             AICustomProviderDetailView(initialProviderID: config.id)

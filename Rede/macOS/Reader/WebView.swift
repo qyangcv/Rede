@@ -228,7 +228,7 @@ extension Reader {
         for (index, item) in (items + trailing).enumerated() {
             menu.insertItem(item, at: index)
         }
-        if Settings.shared.aiEnabled {
+        if AIConfig.shared.isEnabled {
             if let hit = contextHighlight, let onAskAIHighlight {
                 menu.addItem(.separator())
                 menu.addItem(ActionMenuItem(title: "问 AI") { onAskAIHighlight(hit.id) })

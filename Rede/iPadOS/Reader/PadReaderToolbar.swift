@@ -11,7 +11,7 @@ struct PadReaderToolbar: View {
     let onAI: () -> Void
     let onSettings: () -> Void
 
-    private var aiEnabled: Bool { Settings.shared.aiEnabled }
+    private var aiEnabled: Bool { AIConfig.shared.isEnabled }
     private let target = PadReaderChrome.target
     private let gap = PadReaderChrome.spacing
 

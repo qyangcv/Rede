@@ -129,7 +129,7 @@ func checkAISending(provider: CustomAIProvider) async -> String {
         spine: [], tocAnchors: [], conversion: nil, annotations: []
     )
     let catalog = AIModelCatalog.shared
-    let settings = Settings.shared
+    let aiConfig = AIConfig.shared
     for (hidden, expected) in [(true, "B/-"), (false, "A/max")] {
         catalog.setModelHidden(hidden, modelID: "A", for: provider)
         session.send("提问", snapshot: snapshot)
@@ -138,8 +138,8 @@ func checkAISending(provider: CustomAIProvider) async -> String {
         guard !session.draft.isStreaming, session.messages.last?.content == expected else {
             return "请求模型或思考强度不符合预期 \(expected)"
         }
-        guard settings.aiProviderID == provider.id, settings.aiModelID == "A",
-              settings.aiReasoningEffort == .max else { return "发送时覆盖默认偏好" }
+        guard aiConfig.providerID == provider.id, aiConfig.modelID == "A",
+              aiConfig.reasoningEffort == .max else { return "发送时覆盖默认偏好" }
     }
     catalog.setModelsHidden(true, modelIDs: ["A", "B"], for: provider)
     session.startNewConversation()

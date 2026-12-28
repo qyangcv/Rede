@@ -30,7 +30,7 @@ struct RedeApp: App {
         Settings.shared.appearance.apply()
         #if !REDE_TESTING
         SyncMonitor.shared.start()
-        AIConfigSync.shared.start()
+        AIConfig.shared.start()
         #endif
         NSWindow.allowsAutomaticWindowTabbing = false
         UserDefaults.standard.set(true, forKey: "NSDisabledDictationMenuItem")

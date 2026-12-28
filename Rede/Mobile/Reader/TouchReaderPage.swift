@@ -23,6 +23,7 @@ struct TouchReaderPage: View {
     @State private var pendingSelectionRect: CGRect?
 
     private var settings: Settings { .shared }
+    private var aiConfig: AIConfig { .shared }
 
     private var spreadCurl: PageCurl? {
         guard ReaderLayout.supportsPageLayout, session.pageViewport?.columns == 2,
@@ -162,7 +163,7 @@ struct TouchReaderPage: View {
                     highlightMenu = nil
                     UIPasteboard.general.string = session.displayText(annotation.text)
                 },
-                onAskAI: settings.aiEnabled ? {
+                onAskAI: aiConfig.isEnabled ? {
                     highlightMenu = nil
                     guard let quote = session.quoteFromHighlight(id: hit.id) else { return }
                     onAskAI(quote)
@@ -190,7 +191,7 @@ struct TouchReaderPage: View {
                     clearSelectionMenu()
                     copySelection()
                 },
-                onAskAI: settings.aiEnabled ? {
+                onAskAI: aiConfig.isEnabled ? {
                     clearSelectionMenu()
                     Task {
                         guard let quote = await session.quoteFromSelection() else { return }

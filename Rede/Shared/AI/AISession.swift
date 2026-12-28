@@ -266,7 +266,7 @@ final class AISession {
         let draft = self.draft
         guard !text.isEmpty, !draft.isStreaming, let store else { return }
 
-        let settings = Settings.shared
+        let aiConfig = AIConfig.shared
         let catalog = AIModelCatalog.shared
         let resolvedProvider: any AIProvider
         let resolvedEndpoint: AIProviderEndpoint
@@ -278,7 +278,7 @@ final class AISession {
             modelOption = active.model
         } else {
             if !catalog.hasAnyConfiguredProvider() {
-                let fallbackProvider = AIProviderRegistry.provider(id: settings.aiProviderID)
+                let fallbackProvider = AIProviderRegistry.provider(id: aiConfig.providerID)
                 draft.errorMessage = fallbackProvider.isCustom
                     ? "请先在设置中配置自定义提供商的 Base URL"
                     : "请先在设置中配置 \(fallbackProvider.name) API Key"
@@ -327,7 +327,7 @@ final class AISession {
         let historySnapshot: [(AIMessage.Role, String, String?)] = messages.dropLast().map {
             ($0.role, $0.content, $0.quotedText)
         }
-        let effort = modelOption.resolvedEffort(settings.aiReasoningEffort)
+        let effort = modelOption.resolvedEffort(aiConfig.reasoningEffort)
 
         draft.begin()
         let conversationID = conversation.id

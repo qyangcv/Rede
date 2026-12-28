@@ -6,7 +6,7 @@ import AppKit
 struct AIPresetProviderDetailView: View {
     let provider: any AIProvider
 
-    @Bindable private var settings = Settings.shared
+    private var aiConfig: AIConfig { .shared }
     @State private var editor = AIKeyEditor()
     #if os(macOS)
     @State private var clipboardKey: String?
@@ -46,7 +46,7 @@ struct AIPresetProviderDetailView: View {
         Binding(
             get: { endpoint.id },
             set: { newID in
-                settings.aiProviderEndpoints[provider.id] = newID
+                aiConfig.setEndpoint(newID, for: provider.id)
                 syncEndpointStateIfNeeded()
             }
         )
@@ -119,6 +119,7 @@ struct AIPresetProviderDetailView: View {
         .onDisappear {
             editor.testTask?.cancel()
             editor.revealKey = false
+            aiConfig.flushPendingSaves()
         }
         .onChange(of: storageKey) {
             syncEndpointStateIfNeeded()
@@ -252,7 +253,7 @@ struct AICustomProviderDetailView: View {
     var onDeleted: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
-    @Bindable private var settings = Settings.shared
+    private var aiConfig: AIConfig { .shared }
     @State private var activeProviderID: String?
     @State private var draft = AICustomProviderConfig()
     @State private var editor = AIKeyEditor()
@@ -276,7 +277,7 @@ struct AICustomProviderDetailView: View {
 
     private var config: AICustomProviderConfig {
         if let id = activeProviderID,
-           let saved = settings.aiCustomProviders.first(where: { $0.id == id }) {
+           let saved = aiConfig.customProviders.first(where: { $0.id == id }) {
             return saved
         }
         return draft
@@ -436,6 +437,7 @@ struct AICustomProviderDetailView: View {
         .onDisappear {
             editor.testTask?.cancel()
             editor.revealKey = false
+            aiConfig.flushPendingSaves()
         }
         .onChange(of: config.baseURL) {
             editor.resetTest()
@@ -584,7 +586,7 @@ struct AICustomProviderDetailView: View {
         guard isCreating, hasValidBaseURL else { return }
         let created = draft
         let trimmedKey = editor.trimmedInput
-        settings.aiCustomProviders.append(created)
+        aiConfig.addCustomProvider(created)
         activeProviderID = created.id
         onCreated?(created.id)
         if !trimmedKey.isEmpty, editor.store(trimmedKey, for: storageKey) {
@@ -596,8 +598,8 @@ struct AICustomProviderDetailView: View {
 
     private func mutateConfig(_ mutate: (inout AICustomProviderConfig) -> Void) {
         if let id = activeProviderID,
-           let index = settings.aiCustomProviders.firstIndex(where: { $0.id == id }) {
-            mutate(&settings.aiCustomProviders[index])
+           aiConfig.customProviders.contains(where: { $0.id == id }) {
+            aiConfig.updateCustomProvider(id: id, deferred: true, mutate)
         } else {
             mutate(&draft)
         }

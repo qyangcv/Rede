@@ -376,7 +376,7 @@ enum AIProviderRegistry {
 
     @MainActor
     static func customProviders() -> [CustomAIProvider] {
-        Settings.shared.aiCustomProviders.map { CustomAIProvider(config: $0) }
+        AIConfig.shared.customProviders.map { CustomAIProvider(config: $0) }
     }
 
     @MainActor
@@ -389,7 +389,7 @@ enum AIProviderRegistry {
         if let preset = presets.first(where: { $0.id == id }) {
             return preset
         }
-        if let custom = Settings.shared.aiCustomProviders.first(where: { $0.id == id }) {
+        if let custom = AIConfig.shared.customProviders.first(where: { $0.id == id }) {
             return CustomAIProvider(config: custom)
         }
         return deepseek

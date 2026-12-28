@@ -2,8 +2,8 @@ import SwiftUI
 
 struct AISettingsPane: View {
     @Environment(\.colorScheme) private var colorScheme
-    @Bindable private var settings = Settings.shared
-    @State private var selectedProviderID = Settings.shared.aiProviderID
+    @Bindable private var aiConfig = AIConfig.shared
+    @State private var selectedProviderID = AIConfig.shared.providerID
     @State private var editingSessionID = UUID()
 
     private var catalog: AIModelCatalog { AIModelCatalog.shared }
@@ -12,7 +12,7 @@ struct AISettingsPane: View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    Toggle(isOn: $settings.aiEnabled) {
+                    Toggle(isOn: $aiConfig.isEnabled) {
                         Text("AI 功能")
                         Text("在阅读时向 AI 提问")
                     }
@@ -23,7 +23,7 @@ struct AISettingsPane: View {
             .contentMargins(.bottom, 0, for: .scrollContent)
             .frame(height: 74)
 
-            if settings.aiEnabled {
+            if aiConfig.isEnabled {
                 HStack(spacing: 0) {
                     sidebar
                         .frame(width: 164)
@@ -54,7 +54,7 @@ struct AISettingsPane: View {
                         }
                     }
 
-                    if !settings.aiCustomProviders.isEmpty {
+                    if !aiConfig.customProviders.isEmpty {
                         Text("自定义")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.secondary)
@@ -62,7 +62,7 @@ struct AISettingsPane: View {
                             .padding(.top, 10)
                             .padding(.bottom, 2)
 
-                        ForEach(settings.aiCustomProviders) { custom in
+                        ForEach(aiConfig.customProviders) { custom in
                             let provider = CustomAIProvider(config: custom)
                             AISidebarProviderRow(
                                 title: custom.displayName,
@@ -106,7 +106,7 @@ struct AISettingsPane: View {
     @ViewBuilder
     private var detailPane: some View {
         let isCustomSelection = selectedProviderID == CustomAIProvider.newDraftID
-            || settings.aiCustomProviders.contains { $0.id == selectedProviderID }
+            || aiConfig.customProviders.contains { $0.id == selectedProviderID }
         if isCustomSelection {
             AICustomProviderDetailView(
                 initialProviderID: selectedProviderID == CustomAIProvider.newDraftID ? nil : selectedProviderID,
