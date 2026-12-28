@@ -87,6 +87,12 @@ struct RedeApp: App {
             CommandGroup(before: .windowList) {
                 OpenLibraryCommand()
             }
+            CommandGroup(replacing: .appTermination) {
+                Button("退出 Rede") {
+                    NSApp.terminate(nil)
+                }
+                .keyboardShortcut("q")
+            }
             CommandGroup(replacing: .help) {
                 Button("提交反馈") {
                     NSWorkspace.shared.open(URL(string: "https://github.com/qyangcv/Rede/issues")!)
