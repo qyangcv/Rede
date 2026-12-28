@@ -19,10 +19,18 @@ final class AIModelPreferences {
     private static let log = Logger(subsystem: "Rede", category: "AIModelPreferences")
 
     private static func localWriter() -> String {
-        let directory = AppPaths.caches
+        let directory = AppPaths.settingsDirectory
         let url = directory.appending(component: "ai-preference-writer")
+        let legacyURL = AppPaths.caches.appending(component: "ai-preference-writer")
         if let saved = try? String(contentsOf: url, encoding: .utf8), UUID(uuidString: saved) != nil {
+            try? FileManager.default.removeItem(at: legacyURL)
             return saved
+        }
+        if let legacy = try? String(contentsOf: legacyURL, encoding: .utf8), UUID(uuidString: legacy) != nil {
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? legacy.write(to: url, atomically: true, encoding: .utf8)
+            try? FileManager.default.removeItem(at: legacyURL)
+            return legacy
         }
         let id = UUID().uuidString
         do {
@@ -35,7 +43,7 @@ final class AIModelPreferences {
     }
 
     private enum MigrationStage: Int, Codable {
-        case imported, edited, legacyConfirmed
+        case imported, edited
     }
 
     private enum Change: Codable {
