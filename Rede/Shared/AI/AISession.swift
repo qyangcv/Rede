@@ -1,4 +1,3 @@
-import AsyncAlgorithms
 import Foundation
 import Observation
 import SwiftData
@@ -467,14 +466,38 @@ final class AISession {
         }
 
         let stream = client.stream(request)
-        let deltaChannel = AsyncChannel<(String, String)>()
+        var pendingReasoning = ""
+        var pendingContent = ""
+        var flushTask: Task<Void, Never>?
+        var lastFlush: ContinuousClock.Instant?
 
-        let uiPump = Task {
-            for await batch in deltaChannel._throttle(for: .milliseconds(80), reducing: { acc, next in
-                ((acc?.0 ?? "") + next.0, (acc?.1 ?? "") + next.1)
-            }) {
-                if !batch.0.isEmpty { draft.reasoning += batch.0 }
-                if !batch.1.isEmpty { draft.content += batch.1 }
+        func flushDraft() {
+            guard !pendingReasoning.isEmpty || !pendingContent.isEmpty else { return }
+            if !pendingReasoning.isEmpty {
+                draft.reasoning += pendingReasoning
+                pendingReasoning.removeAll(keepingCapacity: true)
+            }
+            if !pendingContent.isEmpty {
+                draft.content += pendingContent
+                pendingContent.removeAll(keepingCapacity: true)
+            }
+            lastFlush = .now
+        }
+
+        func scheduleFlush() {
+            let now = ContinuousClock.now
+            if let lastFlush, now - lastFlush < .milliseconds(80) {
+                guard flushTask == nil else { return }
+                let remaining = .milliseconds(80) - (now - lastFlush)
+                flushTask = Task {
+                    try? await Task.sleep(for: remaining)
+                    flushTask = nil
+                    flushDraft()
+                }
+            } else {
+                flushTask?.cancel()
+                flushTask = nil
+                flushDraft()
             }
         }
 
@@ -487,12 +510,14 @@ final class AISession {
                 switch event {
                 case .reasoningDelta(let delta):
                     result.reasoning += delta
-                    await deltaChannel.send((delta, ""))
+                    pendingReasoning += delta
+                    scheduleFlush()
                 case .replayItem(let item):
                     result.replayItems.append(item)
                 case .textDelta(let delta):
                     result.content += delta
-                    await deltaChannel.send(("", delta))
+                    pendingContent += delta
+                    scheduleFlush()
                 case .toolCall(let call):
                     result.calls.append(call)
                 case .completed:
@@ -509,8 +534,9 @@ final class AISession {
         } catch {
             iterationError = error
         }
-        deltaChannel.finish()
-        await uiPump.value
+        flushTask?.cancel()
+        flushTask = nil
+        flushDraft()
 
         if let iterationError { throw iterationError }
         if let streamError {

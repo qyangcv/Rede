@@ -102,7 +102,6 @@ Rede 在持续开发和完善中，如果您在使用过程中遇到问题，或
 - [uchardet](https://www.freedesktop.org/wiki/Software/uchardet/)
 - [Legado](https://github.com/LegadoTeam/legado)
 - [OpenCC](https://github.com/BYVoid/OpenCC)
-- [Swift Async Algorithms](https://github.com/apple/swift-async-algorithms)
 - [Textual](https://github.com/gonzalezreal/textual)
 
 ## 许可证
