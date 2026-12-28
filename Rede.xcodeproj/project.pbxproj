@@ -90,6 +90,11 @@
 			path = Shared;
 			sourceTree = "<group>";
 		};
+		2FB0A00131100000000A0001 /* Mobile */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Mobile;
+			sourceTree = "<group>";
+		};
 		2FB0A00130700000000A0003 /* macOS */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -221,6 +226,7 @@
 			isa = PBXGroup;
 			children = (
 				2FB0A00130700000000A0002 /* Shared */,
+				2FB0A00131100000000A0001 /* Mobile */,
 				2FB0A00130700000000A0003 /* macOS */,
 				2FB0A00130700000000A0004 /* iOS */,
 				2FB0A00131000000000A0001 /* iPadOS */,
@@ -316,6 +322,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				2FB0A00130700000000A0002 /* Shared */,
+				2FB0A00131100000000A0001 /* Mobile */,
 				2FB0A00130700000000A0004 /* iOS */,
 				2FB0A00131000000000A0001 /* iPadOS */,
 				2FB0A00130700000000A0005 /* Assets */,
