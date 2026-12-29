@@ -42,31 +42,9 @@ struct ReaderMenuCommands: View {
     #endif
 
     var body: some View {
-        Button("上一页") { context?.turn(.prev) }
-            .disabled(context?.canTurnBack != true)
-        Button("下一页") { context?.turn(.next) }
-            .disabled(context?.canTurnForward != true)
-        #if DEBUG
-        Toggle("使用自定义松手动画", isOn: $customRelease)
-            .keyboardShortcut("j", modifiers: [.command, .option])
-            .disabled(context == nil)
-        Menu("松手动画速度") {
-            Picker("松手动画速度", selection: $releaseSpeed) {
-                Text("慢").tag(SwipePageTurner.ReleaseSpeed.slower)
-                Text("标准").tag(SwipePageTurner.ReleaseSpeed.slow)
-                Text("快").tag(SwipePageTurner.ReleaseSpeed.fast)
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
+        Menu("样式") {
+            ReaderStyleCommands()
         }
-        .disabled(context == nil || !customRelease)
-        #endif
-        Button("后退") { context?.goBack() }
-            .keyboardShortcut("[", modifiers: .command)
-            .disabled(context?.canGoBack != true)
-        Button("前进") { context?.goForward() }
-            .keyboardShortcut("]", modifiers: .command)
-            .disabled(context?.canGoForward != true)
 
         Divider()
 
@@ -83,6 +61,9 @@ struct ReaderMenuCommands: View {
                 .keyboardShortcut("e", modifiers: [.command, .option])
                 .disabled(context == nil)
         }
+
+        Divider()
+
         Button("搜索") { context?.showSearch() }
             .keyboardShortcut(context == nil ? nil : KeyboardShortcut("f"))
             .disabled(context == nil)
@@ -107,5 +88,33 @@ struct ReaderMenuCommands: View {
             Button("导出为 Markdown") { context?.exportHighlights() }
         }
         .disabled(context?.hasHighlights != true)
+
+        Divider()
+
+        Button("后退") { context?.goBack() }
+            .keyboardShortcut("[", modifiers: .command)
+            .disabled(context?.canGoBack != true)
+        Button("前进") { context?.goForward() }
+            .keyboardShortcut("]", modifiers: .command)
+            .disabled(context?.canGoForward != true)
+        Button("上一页") { context?.turn(.prev) }
+            .disabled(context?.canTurnBack != true)
+        Button("下一页") { context?.turn(.next) }
+            .disabled(context?.canTurnForward != true)
+        #if DEBUG
+        Toggle("使用自定义松手动画", isOn: $customRelease)
+            .keyboardShortcut("j", modifiers: [.command, .option])
+            .disabled(context == nil)
+        Menu("松手动画速度") {
+            Picker("松手动画速度", selection: $releaseSpeed) {
+                Text("慢").tag(SwipePageTurner.ReleaseSpeed.slower)
+                Text("标准").tag(SwipePageTurner.ReleaseSpeed.slow)
+                Text("快").tag(SwipePageTurner.ReleaseSpeed.fast)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        }
+        .disabled(context == nil || !customRelease)
+        #endif
     }
 }

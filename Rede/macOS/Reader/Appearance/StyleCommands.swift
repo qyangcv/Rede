@@ -42,16 +42,50 @@ struct ReaderStyleCommands: View {
 
         Divider()
 
-        Menu("窗口标题") {
-            Picker("窗口标题", selection: $settings.readerTitle) {
-                ForEach(ReaderTitle.allCases) { title in
-                    Text(title.name).tag(title)
-                }
+        Menu("字号") {
+            Button("增大字号", systemImage: "textformat.size.larger") {
+                settings.readerStyle.fontScale = min(settings.readerStyle.fontScale + ReaderStyle.fontScaleStep,
+                                                     ReaderStyle.fontScaleRange.upperBound)
+            }
+            .keyboardShortcut("+")
+            .disabled(settings.readerStyle.fontScale >= ReaderStyle.fontScaleRange.upperBound)
+            Button("减小字号", systemImage: "textformat.size.smaller") {
+                settings.readerStyle.fontScale = max(settings.readerStyle.fontScale - ReaderStyle.fontScaleStep,
+                                                     ReaderStyle.fontScaleRange.lowerBound)
+            }
+            .keyboardShortcut("-")
+            .disabled(settings.readerStyle.fontScale <= ReaderStyle.fontScaleRange.lowerBound)
+            Divider()
+            Button("默认字号") {
+                settings.readerStyle.fontScale = ReaderStyle.default.fontScale
+            }
+            .keyboardShortcut("0")
+            .disabled(settings.readerStyle.fontScale == ReaderStyle.default.fontScale)
+        }
+        .disabled(context == nil)
+
+        Menu("字体") {
+            Picker("字体", selection: $settings.readerStyle.font) {
+                FontOptions()
             }
             .pickerStyle(.inline)
             .labelsHidden()
         }
         .disabled(context == nil)
+
+        let weights = settings.readerStyle.font.weights
+        Menu("字重") {
+            Picker("字重", selection: $settings.readerStyle.fontWeight) {
+                ForEach(weights, id: \.self) { value in
+                    Text(value.formatted()).tag(Optional(value))
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        }
+        .disabled(context == nil || weights.count < 2)
+
+        Divider()
 
         Menu("布局") {
             Picker("布局", selection: $settings.readerPageLayout) {
@@ -84,55 +118,19 @@ struct ReaderStyleCommands: View {
         }
         .disabled(context == nil)
 
-        Divider()
+        spacingMenu("行距", selection: $settings.readerStyle.lineSpacing)
+        spacingMenu("段距", selection: $settings.readerStyle.paraSpacing)
 
-        Menu("字体") {
-            Picker("字体", selection: $settings.readerStyle.font) {
-                FontOptions()
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
-        }
-        .disabled(context == nil)
-
-        let weights = settings.readerStyle.font.weights
-        Menu("字重") {
-            Picker("字重", selection: $settings.readerStyle.fontWeight) {
-                ForEach(weights, id: \.self) { value in
-                    Text(value.formatted()).tag(Optional(value))
+        Menu("窗口标题") {
+            Picker("窗口标题", selection: $settings.readerTitle) {
+                ForEach(ReaderTitle.allCases) { title in
+                    Text(title.name).tag(title)
                 }
             }
             .pickerStyle(.inline)
             .labelsHidden()
         }
-        .disabled(context == nil || weights.count < 2)
-
-        Menu("字号") {
-            Button("增大字号", systemImage: "textformat.size.larger") {
-                settings.readerStyle.fontScale = min(settings.readerStyle.fontScale + ReaderStyle.fontScaleStep,
-                                                     ReaderStyle.fontScaleRange.upperBound)
-            }
-            .keyboardShortcut("+")
-            .disabled(settings.readerStyle.fontScale >= ReaderStyle.fontScaleRange.upperBound)
-            Button("减小字号", systemImage: "textformat.size.smaller") {
-                settings.readerStyle.fontScale = max(settings.readerStyle.fontScale - ReaderStyle.fontScaleStep,
-                                                     ReaderStyle.fontScaleRange.lowerBound)
-            }
-            .keyboardShortcut("-")
-            .disabled(settings.readerStyle.fontScale <= ReaderStyle.fontScaleRange.lowerBound)
-            Divider()
-            Button("默认字号") {
-                settings.readerStyle.fontScale = ReaderStyle.default.fontScale
-            }
-            .keyboardShortcut("0")
-            .disabled(settings.readerStyle.fontScale == ReaderStyle.default.fontScale)
-        }
         .disabled(context == nil)
-
-        Divider()
-
-        spacingMenu("行距", selection: $settings.readerStyle.lineSpacing)
-        spacingMenu("段距", selection: $settings.readerStyle.paraSpacing)
 
         Divider()
 

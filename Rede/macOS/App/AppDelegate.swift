@@ -4,6 +4,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     let readers = ReaderWindowStore()
     private let searchMenu = NSMenu()
     private var helpMenuObservation: NSKeyValueObservation?
+    private var isUpdatingMenus = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task.detached(priority: .background) {
@@ -18,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
         guard let menu = NSApp.mainMenu else { return }
 
-        updateMenuTitles(in: menu)
+        reconcileMainMenu(menu)
         for name in [NSMenu.didAddItemNotification, NSMenu.didChangeItemNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(menuItemDidUpdate(_:)),
                                                    name: name, object: nil)
@@ -26,41 +27,127 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     @objc private func menuItemDidUpdate(_ notification: Notification) {
-        guard let menu = notification.object as? NSMenu,
-              let index = notification.userInfo?["NSMenuItemIndex"] as? Int,
-              let item = menu.item(at: index) else { return }
+        guard !isUpdatingMenus,
+              let menu = notification.object as? NSMenu else { return }
         var rootMenu = menu
         while let parent = rootMenu.supermenu { rootMenu = parent }
         guard rootMenu === NSApp.mainMenu else { return }
-        updateMenuTitle(of: item)
+        reconcileMainMenu(rootMenu)
+    }
+
+    private func reconcileMainMenu(_ mainMenu: NSMenu) {
+        guard !isUpdatingMenus else { return }
+        isUpdatingMenus = true
+        defer { isUpdatingMenus = false }
+
+        updateMenuTitles(in: mainMenu)
+
+        if let windowsMenu = NSApp.windowsMenu {
+            relocateCloseItem(in: mainMenu, to: windowsMenu)
+            relocateFullScreenItem(in: mainMenu, to: windowsMenu)
+        }
+
+        orderTopLevelMenus(in: mainMenu)
     }
 
     private func updateMenuTitles(in menu: NSMenu) {
         for item in menu.items {
-            updateMenuTitle(of: item)
+            if item.title.hasSuffix("…") {
+                item.title = String(item.title.dropLast())
+            } else if item.title.hasSuffix("...") {
+                item.title = String(item.title.dropLast(3))
+            }
+            if let submenu = item.submenu {
+                updateMenuTitles(in: submenu)
+            }
         }
     }
 
-    private func updateMenuTitle(of item: NSMenuItem) {
-        if item.title.hasSuffix("…") {
-            item.title = String(item.title.dropLast())
-        } else if item.title.hasSuffix("...") {
-            item.title = String(item.title.dropLast(3))
+    private func relocateCloseItem(in mainMenu: NSMenu, to windowsMenu: NSMenu) {
+        guard let (topItem, sourceMenu, closeItem) = findMenuItem(in: mainMenu, matching: { item in
+            item.action == #selector(NSWindow.performClose(_:))
+                && item.keyEquivalent == "w"
+                && item.keyEquivalentModifierMask == .command
+        }) else { return }
+
+        if closeItem.title != "关闭窗口" { closeItem.title = "关闭窗口" }
+
+        if sourceMenu !== windowsMenu {
+            let closeIndex = sourceMenu.index(of: closeItem)
+            if closeIndex + 1 < sourceMenu.numberOfItems,
+               let next = sourceMenu.item(at: closeIndex + 1),
+               next.keyEquivalent == "w",
+               next.keyEquivalentModifierMask == [.command, .option] {
+                sourceMenu.removeItem(next)
+            }
+            sourceMenu.removeItem(closeItem)
+            let targetIndex = windowsMenu.items.firstIndex {
+                $0.action == #selector(NSWindow.performMiniaturize(_:))
+            } ?? 0
+            windowsMenu.insertItem(closeItem, at: targetIndex)
+            removeTopMenuIfEmpty(topItem, in: mainMenu)
         }
-        if item.action == #selector(NSWindow.performClose(_:)),
-           item.keyEquivalent == "w",
-           item.keyEquivalentModifierMask == .command {
-            if item.title != "关闭窗口" { item.title = "关闭窗口" }
-            if let menu = item.menu {
-                ensureCloseAllItem(after: item, in: menu)
+
+        ensureCloseAllItem(after: closeItem, in: windowsMenu)
+    }
+
+    private func relocateFullScreenItem(in mainMenu: NSMenu, to windowsMenu: NSMenu) {
+        guard let (topItem, sourceMenu, fullScreenItem) = findMenuItem(in: mainMenu, matching: { item in
+            item.action == #selector(NSWindow.toggleFullScreen(_:))
+        }) else { return }
+
+        if sourceMenu !== windowsMenu {
+            sourceMenu.removeItem(fullScreenItem)
+            let targetIndex = fullScreenInsertionIndex(in: windowsMenu)
+            windowsMenu.insertItem(fullScreenItem, at: targetIndex)
+            removeTopMenuIfEmpty(topItem, in: mainMenu)
+        }
+    }
+
+    private func fullScreenInsertionIndex(in windowsMenu: NSMenu) -> Int {
+        let anchors: [Selector] = [
+            #selector(NSWindow.performZoom(_:)),
+            #selector(NSWindow.performMiniaturize(_:)),
+            #selector(closeAllWindows(_:)),
+            #selector(NSWindow.performClose(_:))
+        ]
+        for selector in anchors {
+            if let index = windowsMenu.items.firstIndex(where: { $0.action == selector }) {
+                return index + 1
             }
         }
-        if let submenu = item.submenu {
-            if item.menu === NSApp.mainMenu, submenu.item(withTitle: LibraryDisplayCommands.layoutMenuTitle) != nil {
-                if submenu.title != "书库" { submenu.title = "书库" }
-                if item.title != "书库" { item.title = "书库" }
+        return 0
+    }
+
+    private func findMenuItem(in mainMenu: NSMenu, matching predicate: (NSMenuItem) -> Bool) -> (NSMenuItem, NSMenu, NSMenuItem)? {
+        for (index, topItem) in mainMenu.items.enumerated() where index > 0 {
+            guard let submenu = topItem.submenu else { continue }
+            if let found = submenu.items.first(where: predicate) {
+                return (topItem, submenu, found)
             }
-            updateMenuTitles(in: submenu)
+        }
+        return nil
+    }
+
+    private func removeTopMenuIfEmpty(_ topItem: NSMenuItem, in mainMenu: NSMenu) {
+        guard let submenu = topItem.submenu, submenu !== NSApp.windowsMenu else { return }
+        if submenu.items.allSatisfy({ $0.isSeparatorItem || $0.isHidden }) {
+            mainMenu.removeItem(topItem)
+        }
+    }
+
+    private func orderTopLevelMenus(in mainMenu: NSMenu) {
+        let preferred = ["书库", "阅读"]
+        var insertionIndex = 1
+        for title in preferred {
+            guard let currentIndex = mainMenu.items.firstIndex(where: { $0.title == title && $0.submenu != nil }),
+                  insertionIndex < mainMenu.numberOfItems else { continue }
+            if currentIndex != insertionIndex {
+                let item = mainMenu.items[currentIndex]
+                mainMenu.removeItem(at: currentIndex)
+                mainMenu.insertItem(item, at: insertionIndex)
+            }
+            insertionIndex += 1
         }
     }
 

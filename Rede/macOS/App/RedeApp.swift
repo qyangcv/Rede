@@ -72,17 +72,14 @@ struct RedeApp: App {
                 SettingsLink { Text("设置") }
                     .keyboardShortcut(",")
             }
-            CommandGroup(after: .newItem) {
-                LibraryFileCommands()
-            }
-            CommandGroup(before: .toolbar) {
-                LibraryDisplayCommands()
+            CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .sidebar) {}
+            CommandGroup(replacing: .toolbar) {}
+            CommandMenu("书库") {
+                LibraryMenuCommands()
             }
             CommandMenu("阅读") {
                 ReaderMenuCommands()
-            }
-            CommandMenu("样式") {
-                ReaderStyleCommands()
             }
             CommandGroup(before: .windowList) {
                 OpenLibraryCommand()

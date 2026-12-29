@@ -83,7 +83,7 @@ struct LibraryBookContextMenu: View {
     }
 }
 
-struct LibraryFileCommands: View {
+struct LibraryMenuCommands: View {
     @FocusedValue(\.libraryMenuContext) private var context
     #if DEBUG
     @AppStorage(PdfConversionSpeed.storageKey) private var pdfSpeed = PdfConversionSpeed.throttled
@@ -91,6 +91,9 @@ struct LibraryFileCommands: View {
 
     var body: some View {
         Button("导入书籍") { context?.beginImport() }
+            .disabled(context == nil)
+        Button("新建分类") { context?.createCategory() }
+            .keyboardShortcut("n", modifiers: [.command, .shift])
             .disabled(context == nil)
         #if DEBUG
         Menu("PDF 解析速度") {
@@ -103,19 +106,20 @@ struct LibraryFileCommands: View {
             .labelsHidden()
         }
         #endif
-        Button("打开") { context?.open?() }
-            .disabled(context?.open == nil)
 
         Divider()
 
-        Button("新建分类") { context?.createCategory() }
-            .keyboardShortcut("n", modifiers: [.command, .shift])
-            .disabled(context == nil)
-        LibraryCategoryMenu(context: context?.category)
+        LibraryDisplayCommands()
+
+        Divider()
+
+        Button("打开书籍") { context?.open?() }
+            .disabled(context?.open == nil)
         Button(context?.favorite?.isFavorite == true ? "取消收藏" : "收藏") {
             context?.favorite?.toggle()
         }
         .disabled(context?.favorite == nil)
+        LibraryCategoryMenu(context: context?.category)
 
         Divider()
 
@@ -123,11 +127,17 @@ struct LibraryFileCommands: View {
             .disabled(context?.showInfo == nil)
         Button("编辑信息") { context?.editInfo?() }
             .disabled(context?.editInfo == nil)
-        Button("导出") { context?.export?() }
-            .disabled(context?.export == nil)
-        Button("导出高亮与笔记") { context?.exportAnnotations?() }
-            .disabled(context?.exportAnnotations == nil)
-        Button("删除", role: .destructive) { context?.delete?() }
+        Menu("导出") {
+            Button("导出书籍") { context?.export?() }
+                .disabled(context?.export == nil)
+            Button("导出高亮与笔记") { context?.exportAnnotations?() }
+                .disabled(context?.exportAnnotations == nil)
+        }
+        .disabled(context?.export == nil && context?.exportAnnotations == nil)
+
+        Divider()
+
+        Button("删除书籍", role: .destructive) { context?.delete?() }
             .disabled(context?.delete == nil)
     }
 }
@@ -197,8 +207,6 @@ struct LibraryDisplayCommands: View {
             .pickerStyle(.inline)
         }
         .disabled(context == nil)
-
-        Divider()
 
         Button(context?.columnVisibility.wrappedValue == .detailOnly ? "显示侧边栏" : "隐藏侧边栏") {
             guard let visibility = context?.columnVisibility else { return }
