@@ -92,7 +92,7 @@ struct EssayTextView: UIViewRepresentable {
             (textView as? EssayUITextView)?.updateTypingAttributes()
         }
 
-        func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorage.EditActions,
+        func textStorage(_ textStorage: NSTextStorage, willProcessEditing editedMask: NSTextStorage.EditActions,
                          range editedRange: NSRange, changeInLength delta: Int) {
             guard editedMask.contains(.editedCharacters), let textView else { return }
             textView.typography.style(textStorage)

@@ -82,7 +82,7 @@ struct EssayTextView: NSViewRepresentable {
             (notification.object as? EssayNSTextView)?.updateTypingAttributes()
         }
 
-        func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions,
+        func textStorage(_ textStorage: NSTextStorage, willProcessEditing editedMask: NSTextStorageEditActions,
                          range editedRange: NSRange, changeInLength delta: Int) {
             guard editedMask.contains(.editedCharacters), let textView else { return }
             textView.typography.style(textStorage)
@@ -159,6 +159,7 @@ struct EssayTypography: Equatable {
 final class EssayNSTextView: NSTextView {
     var typography = EssayTypography(fontSize: 16, ink: .labelColor)
     private(set) weak var draft: EssayDraft?
+    private let placeholderView = EssayPlaceholderView()
     private var defaultObservers: [NSObjectProtocol] = []
     private var workspaceObservers: [NSObjectProtocol] = []
 
@@ -249,14 +250,20 @@ final class EssayNSTextView: NSTextView {
     }
 
     func restyle() {
+        if placeholderView.superview == nil {
+            addSubview(placeholderView)
+        }
         font = typography.titleFont
         textColor = typography.ink
         defaultParagraphStyle = typography.titleParagraphStyle
+        placeholderView.font = typography.titleFont
+        placeholderView.paragraphStyle = typography.titleParagraphStyle
         if let textStorage {
             typography.style(textStorage)
         }
         updateTypingAttributes()
-        needsDisplay = true
+        updatePlaceholder()
+        layoutPlaceholder()
     }
 
     func updateTypingAttributes() {
@@ -273,34 +280,74 @@ final class EssayNSTextView: NSTextView {
         }
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        guard string.isEmpty, !hasMarkedText() else { return }
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: typography.titleFont,
-            .foregroundColor: NSColor.placeholderTextColor,
-            .paragraphStyle: typography.titleParagraphStyle,
-        ]
-        let origin = textContainerOrigin
-        EssayDraft.placeholder.draw(at: NSPoint(x: origin.x, y: origin.y), withAttributes: attributes)
+    override func layout() {
+        super.layout()
+        layoutPlaceholder()
+    }
+
+    private func layoutPlaceholder() {
+        let size = placeholderView.intrinsicContentSize
+        placeholderView.frame = NSRect(origin: textContainerOrigin, size: size)
+    }
+
+    private func updatePlaceholder() {
+        placeholderView.isHidden = !string.isEmpty || hasMarkedText()
     }
 
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
-        needsDisplay = true
+        updatePlaceholder()
     }
 
     override func unmarkText() {
         super.unmarkText()
-        needsDisplay = true
+        updatePlaceholder()
     }
 
     override func didChangeText() {
         super.didChangeText()
-        needsDisplay = true
+        updatePlaceholder()
     }
 
     override func paste(_ sender: Any?) {
         pasteAsPlainText(sender)
+    }
+}
+
+private final class EssayPlaceholderView: NSView {
+    var font: NSFont = .systemFont(ofSize: 20, weight: .semibold) {
+        didSet {
+            invalidateIntrinsicContentSize()
+            needsDisplay = true
+        }
+    }
+
+    var paragraphStyle: NSParagraphStyle = .default {
+        didSet {
+            invalidateIntrinsicContentSize()
+            needsDisplay = true
+        }
+    }
+
+    override var isFlipped: Bool { true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    override var intrinsicContentSize: NSSize {
+        (EssayDraft.placeholder as NSString).size(withAttributes: [
+            .font: font,
+            .paragraphStyle: paragraphStyle,
+        ])
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: NSColor.placeholderTextColor,
+            .paragraphStyle: paragraphStyle,
+        ]
+        (EssayDraft.placeholder as NSString).draw(at: .zero, withAttributes: attributes)
     }
 }
