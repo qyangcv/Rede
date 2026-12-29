@@ -3,6 +3,28 @@
     <channel>
         <title>Rede</title>
         <item>
+            <title>2.8.7</title>
+            <pubDate>Tue, 29 Dec 2026 14:25:39 +0800</pubDate>
+            <sparkle:version>202612291422</sparkle:version>
+            <sparkle:shortVersionString>2.8.7</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description>&lt;h3&gt;新增功能&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;支持导出高亮与笔记&lt;/li&gt;
+&lt;li&gt;新增书籍收藏功能，微调 UI&lt;/li&gt;
+&lt;li&gt;新增「随笔」功能&lt;/li&gt;
+&lt;li&gt;AI 会话的标题现在由同一模型自动生成&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;问题修复&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;修复深色模式使用平移翻页，页面间出现亮缝的问题&lt;/li&gt;
+&lt;li&gt;移除了「Rede」菜单底部多余的空白&lt;/li&gt;
+&lt;li&gt;修复了 macOS 更新下载时，进度条先满再回退的问题&lt;/li&gt;
+&lt;/ul&gt;
+</description>
+            <enclosure url="https://github.com/qyangcv/Rede/releases/download/v2.8.7/Rede-2.8.7.dmg" length="14439253" type="application/octet-stream" sparkle:edSignature="4ubOAOuaUrzlAATBb8dqwiX81QSGhtBnWNKeZ4bScXfrVm4l77rWkQ8toTCW+frsNPMv9xYwAl/iabw9bLilDg==" />
+        </item>
+        <item>
             <title>2.8.7-beta.1</title>
             <pubDate>Mon, 28 Dec 2026 20:12:01 +0800</pubDate>
             <sparkle:channel>beta</sparkle:channel>
@@ -16,28 +38,6 @@
 &lt;/ul&gt;
 </description>
             <enclosure url="https://github.com/qyangcv/Rede/releases/download/v2.8.7-beta.1/Rede-2.8.7-beta.1.dmg" length="15579101" type="application/octet-stream" sparkle:edSignature="W6rvDvXPJqCEPbKqC16f4lecQYnW1o1VGK/NcJCOyKDAoDpGB4+llTOmXS8ugQO/gk9NoywobZR6T4SitGjdAA==" />
-        </item>
-        <item>
-            <title>2.8.6</title>
-            <pubDate>Sat, 26 Dec 2026 18:41:20 +0800</pubDate>
-            <sparkle:version>202612261838</sparkle:version>
-            <sparkle:shortVersionString>2.8.6</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description>&lt;h3&gt;新增功能&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;支持多级目录折叠&lt;/li&gt;
-&lt;li&gt;（实验性）支持导入 PDF，通过 MinerU API 解析，需要手动开启并配置 API Token&lt;/li&gt;
-&lt;li&gt;长期持久化 AI 会话打开等交互状态&lt;/li&gt;
-&lt;li&gt;默认字号从 100% 改为 125%，符合大多数电子书的默认字号偏小的情况&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;问题修复&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;修复模型列表意外变更的问题&lt;/li&gt;
-&lt;li&gt;修复搜索框粘贴长文本后，光标无法滚动到末尾的问题&lt;/li&gt;
-&lt;li&gt;修复潜在的卡顿问题，优化阅读器与书库加载性能&lt;/li&gt;
-&lt;/ul&gt;
-</description>
-            <enclosure url="https://github.com/qyangcv/Rede/releases/download/v2.8.6/Rede-2.8.6.dmg" length="15439355" type="application/octet-stream" sparkle:edSignature="HBrcZtMEKXg85z2ncECDm9+rRJUskDPndLrTvIhInq41Bk2WQdHh5Phj+NeGmD4sLce/Q2gYqp0YsVvh5mvNDg==" />
         </item>
     </channel>
 </rss>
