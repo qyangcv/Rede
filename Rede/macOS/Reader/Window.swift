@@ -90,6 +90,9 @@ private struct ReaderWindowContent: View {
             .onChange(of: aiConfig.isEnabled) { _, enabled in
                 companion.handleAIEnabledChange(enabled, in: session, reduceMotion: reduceMotion)
             }
+            .onChange(of: settings.essayEnabled) { _, enabled in
+                companion.handleEssayEnabledChange(enabled, in: session, reduceMotion: reduceMotion)
+            }
             .onChange(of: companion.isPresented) { _, presented in
                 if !presented {
                     reader.focus()

@@ -34,6 +34,7 @@ extension FocusedValues {
 
 struct ReaderMenuCommands: View {
     @FocusedValue(\.readerMenuContext) private var context
+    private var settings: Settings { .shared }
     private var aiConfig: AIConfig { .shared }
     #if DEBUG
     @AppStorage(SwipePageTurner.customReleaseKey) private var customRelease = true
@@ -77,9 +78,11 @@ struct ReaderMenuCommands: View {
                 .keyboardShortcut("b", modifiers: [.command, .option])
                 .disabled(context == nil)
         }
-        Button(context?.essayPresented == true ? "隐藏随笔" : "显示随笔") { context?.toggleEssay() }
-            .keyboardShortcut("e", modifiers: [.command, .option])
-            .disabled(context == nil)
+        if settings.essayEnabled {
+            Button(context?.essayPresented == true ? "隐藏随笔" : "显示随笔") { context?.toggleEssay() }
+                .keyboardShortcut("e", modifiers: [.command, .option])
+                .disabled(context == nil)
+        }
         Button("搜索") { context?.showSearch() }
             .keyboardShortcut(context == nil ? nil : KeyboardShortcut("f"))
             .disabled(context == nil)

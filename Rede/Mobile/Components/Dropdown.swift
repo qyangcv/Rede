@@ -334,6 +334,7 @@ struct DropdownRow: View {
     var detail: String?
     var selected: Bool?
     var role: ButtonRole?
+    var titleLineLimit: Int?
     let action: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -359,6 +360,8 @@ struct DropdownRow: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
+                        .lineLimit(titleLineLimit)
+                        .truncationMode(.tail)
                     if let detail, typeSize.isAccessibilitySize {
                         Text(detail).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
                     }
@@ -382,10 +385,13 @@ struct DropdownRow: View {
 }
 
 private struct DropdownRowStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(configuration.role == .destructive ? Color.red : Color.primary)
             .background(.primary.opacity(configuration.isPressed ? 0.09 : 0), in: .rect(cornerRadius: 12))
+            .opacity(isEnabled ? 1 : 0.35)
     }
 }
 

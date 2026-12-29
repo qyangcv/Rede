@@ -3,7 +3,7 @@ import SwiftUI
 
 struct ReaderScreen: View {
     private enum Panel: Identifiable, Hashable {
-        case toc, search, annotations, ai, style, settings
+        case toc, search, annotations, ai, essay, style, settings
         case note(String)
         var id: Self { self }
     }
@@ -25,6 +25,8 @@ struct ReaderScreen: View {
     @State private var ai = AISession()
     private static var lastAIDetent: PresentationDetent = .medium
     @State private var aiDetent = Self.lastAIDetent
+    @State private var essay = EssaySession()
+    @State private var essayDetent: PresentationDetent = .large
 
     private var toolbarExposed: Bool {
         toolbarVisible && !toolbarSearch && tool == nil
@@ -90,6 +92,7 @@ struct ReaderScreen: View {
                 .onDisappear {
                     search.cancel()
                     ai.cancelAll()
+                    essay.close()
                 }
                 .onChange(of: session.chineseConversion) { _, conversion in
                     if navigatingSearch { closeSearch() }
@@ -103,6 +106,13 @@ struct ReaderScreen: View {
                         ai.cancelAll()
                         if tool == .ai { tool = nil }
                         if directPanel == .ai { directPanel = nil }
+                    }
+                }
+                .onChange(of: settings.essayEnabled) { _, enabled in
+                    if !enabled {
+                        essay.close()
+                        if tool == .essay { tool = nil }
+                        if directPanel == .essay { directPanel = nil }
                     }
                 }
                 .id(ObjectIdentifier(reader))
@@ -224,6 +234,9 @@ struct ReaderScreen: View {
                 if aiConfig.isEnabled {
                     barItem("AI", systemImage: AIIcon.systemImage) { openAI(quote: nil) }
                 }
+                if settings.essayEnabled {
+                    barItem("随笔", systemImage: "pencil", action: openEssay)
+                }
             }
             .padding(.horizontal, 12)
         }
@@ -330,6 +343,13 @@ struct ReaderScreen: View {
             .onChange(of: aiDetent) { _, height in Self.lastAIDetent = height }
             .presentationContentInteraction(.scrolls)
             .presentationDragIndicator(.visible)
+        case .essay:
+            if let book = session.book {
+                EssaySheet(bookID: book.id, session: essay)
+                    .presentationDetents([.medium, .large], selection: $essayDetent)
+                    .presentationContentInteraction(.scrolls)
+                    .presentationDragIndicator(.visible)
+            }
         case .note(let id):
             if let annotation = session.annotation(id: id) {
                 NoteEditor(annotation: annotation)
@@ -352,6 +372,13 @@ struct ReaderScreen: View {
         }
         if toolbarVisible { tool = .ai }
         else { directPanel = .ai }
+    }
+
+    private func openEssay() {
+        guard let book = session.book else { return }
+        essay.prepare(bookID: book.id, context: book.modelContext ?? modelContext)
+        essayDetent = .large
+        tool = .essay
     }
 
     private func handleTap(_ direction: PageDirection?) {

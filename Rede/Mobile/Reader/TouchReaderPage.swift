@@ -328,7 +328,7 @@ private struct HighlightActionOverlay: View {
     var body: some View {
         HighlightFloatingBar(rect: rect, selection: color, background: background, onSelectColor: onSelectColor) {
             OverlayActionButton(title: hasNote ? "编辑笔记" : "添加笔记",
-                                systemImage: hasNote ? "text.bubble" : "square.and.pencil",
+                                systemImage: hasNote ? "text.bubble" : "highlighter",
                                 action: onNote)
             OverlayActionButton(title: "拷贝", systemImage: "doc.on.doc", action: onCopy)
             if let onAskAI {
@@ -352,7 +352,7 @@ private struct SelectionActionOverlay: View {
 
     var body: some View {
         HighlightFloatingBar(rect: rect, selection: nil, background: background, onSelectColor: onHighlight) {
-            OverlayActionButton(title: "笔记", systemImage: "square.and.pencil", action: onNote)
+            OverlayActionButton(title: "笔记", systemImage: "highlighter", action: onNote)
             OverlayActionButton(title: "拷贝", systemImage: "doc.on.doc", action: onCopy)
             if let onAskAI {
                 OverlayActionButton(title: "问 AI", systemImage: AIIcon.systemImage, action: onAskAI)

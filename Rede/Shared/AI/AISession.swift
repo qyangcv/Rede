@@ -372,11 +372,12 @@ final class AISession {
         orderIndex: Int
     ) async {
         await toolbox.update(snapshot)
-        let instructions = await toolbox.instructions()
+        let includeEssays = Settings.shared.essayEnabled
+        let instructions = await toolbox.instructions(includeEssays: includeEssays)
         let model = modelOption.id
         let search = provider.webSearch(forModelID: model, endpoint: endpoint)
         let toolInstructions = search == nil ? instructions : instructions + "\n" + AIBookToolbox.webSearchInstructions
-        var definitions = AIBookToolbox.toolDefinitions
+        var definitions = AIBookToolbox.toolDefinitions(includeEssays: includeEssays)
         if search?.usesFunction == true { definitions.append(AIWebSearch.function) }
         let composedUserInput = await toolbox.composeUserInput(text: userText, quote: quote)
 

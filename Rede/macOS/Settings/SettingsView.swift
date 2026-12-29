@@ -25,7 +25,7 @@ struct SettingsView: View {
         TabView(selection: $router.selectedTab) {
             Tab("通用", systemImage: "gearshape", value: SettingsTab.general) {
                 PreferencesPane()
-                    .frame(width: 480, height: 380)
+                    .frame(width: 480, height: 432)
             }
             Tab("字体", systemImage: "f.cursive", value: SettingsTab.fonts) {
                 FontsPane()

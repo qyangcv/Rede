@@ -63,6 +63,7 @@ final class Settings {
     static let readerPageMarginMinPx = 24
 
     var showMarginNotes: Bool { didSet { save() } }
+    var essayEnabled: Bool { didSet { save() } }
     #if os(macOS)
     var showProgressBarBookmarks: Bool { didSet { save() } }
     static let defaultAIPanelWidth: Double = 380
@@ -120,6 +121,7 @@ final class Settings {
         var readerPageLayout: ReaderPageLayout?
         var readerPageMargin: Int?
         var showMarginNotes: Bool?
+        var essayEnabled: Bool?
         #if os(macOS)
         var showProgressBarBookmarks: Bool?
         var readerTitle: ReaderTitle?
@@ -152,6 +154,7 @@ final class Settings {
         let savedMargin = snapshot?.readerPageMargin ?? Self.defaultReaderPageMargin
         readerPageMargin = min(max(savedMargin, Self.readerPageMarginRange.lowerBound), Self.readerPageMarginRange.upperBound)
         showMarginNotes = snapshot?.showMarginNotes ?? true
+        essayEnabled = snapshot?.essayEnabled ?? false
         #if os(macOS)
         showProgressBarBookmarks = snapshot?.showProgressBarBookmarks ?? true
         readerTitle = snapshot?.readerTitle ?? .chapter
@@ -187,6 +190,7 @@ final class Settings {
             snapshot.readerPageLayout = readerPageLayout
             snapshot.readerPageMargin = readerPageMargin
             snapshot.showMarginNotes = showMarginNotes
+            snapshot.essayEnabled = essayEnabled
             #if os(macOS)
             snapshot.showProgressBarBookmarks = showProgressBarBookmarks
             snapshot.readerTitle = readerTitle

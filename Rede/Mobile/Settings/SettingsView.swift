@@ -11,6 +11,8 @@ struct SettingsView: View {
 }
 
 struct SettingsList: View {
+    @Bindable private var settings = Settings.shared
+
     private static let version: String = {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? ""
@@ -41,10 +43,17 @@ struct SettingsList: View {
                 } label: {
                     Label("AI", systemImage: AIIcon.systemImage)
                 }
+            }
+
+            Section {
+                Toggle(isOn: $settings.essayEnabled) {
+                    Label("随笔", systemImage: "pencil")
+                }
             } footer: {
-                Text("版本 \(Self.version)")
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 24)
+                VStack(alignment: .leading, spacing: 24) {
+                    Text("版本 \(Self.version)")
+                        .frame(maxWidth: .infinity)
+                }
             }
         }
     }

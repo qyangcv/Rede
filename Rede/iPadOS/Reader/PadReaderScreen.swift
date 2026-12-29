@@ -38,10 +38,12 @@ struct PadReaderScreen: View {
     @State private var showsAI = false
     @State private var aiScrollPositions: [String: ScrollPosition] = [:]
     @State private var pendingQuote: AIQuoteAnchor?
+    @State private var essay = EssaySession()
+    @State private var showsEssay = false
     @State private var chapterLeadingInset: CGFloat = 0
 
     private var visibleBar: Bar? {
-        panel == nil && modal == nil && !showsAI ? bar : nil
+        panel == nil && modal == nil && !showsAI && !showsEssay ? bar : nil
     }
 
     private var aiScrollPosition: Binding<ScrollPosition>? {
@@ -85,6 +87,15 @@ struct PadReaderScreen: View {
                     .presentationBackground(panelBackground)
                     .overlay { dimmer }
                 }
+                .fullScreenCover(isPresented: $showsEssay) {
+                    if let book = session.book {
+                        PadEssayScreen(bookID: book.id, session: essay) {
+                            showsEssay = false
+                        }
+                        .presentationBackground(panelBackground)
+                        .overlay { dimmer }
+                    }
+                }
                 .onChange(of: dismissal.isActive) { _, active in
                     if active { hideControls() }
                 }
@@ -98,10 +109,17 @@ struct PadReaderScreen: View {
                         showsAI = false
                     }
                 }
+                .onChange(of: settings.essayEnabled) { _, enabled in
+                    if !enabled {
+                        essay.close()
+                        showsEssay = false
+                    }
+                }
                 .onDisappear {
-                    if !showsAI {
+                    if !showsAI && !showsEssay {
                         search.cancel()
                         ai.cancelAll()
+                        essay.close()
                     }
                 }
         }
@@ -138,7 +156,7 @@ struct PadReaderScreen: View {
         .animation(.easeInOut(duration: reduceMotion ? 0.1 : 0.22), value: visibleBar)
         .animation(.easeInOut(duration: reduceMotion ? 0.1 : 0.22), value: panel)
         .dropdownHost(background: ChromeStyle(background: settings.readerStyle.background, level: .card)) { (menu: PadToolbarMenu) in
-            PadToolbarOptions(menu: menu, onSettings: openSettings)
+            PadToolbarOptions(menu: menu, onSection: openSection, onSettings: openSettings)
         }
     }
 
@@ -148,7 +166,7 @@ struct PadReaderScreen: View {
             case .toolbar:
                 PadReaderToolbar(availableWidth: geometry.size.width,
                                  onSection: openSection, onStyle: { panel = .style },
-                                 onAI: { openAI(nil) }, onSettings: openSettings)
+                                 onAI: { openAI(nil) }, onEssay: openEssay, onSettings: openSettings)
                     .transition(.opacity)
             case .searchResults:
                 searchNavigation
@@ -166,7 +184,7 @@ struct PadReaderScreen: View {
                     .transition(panelTransition(from: portrait ? .bottom : .trailing))
             case .sidebar(let section):
                 PadReaderSidebar(section: section, reader: reader, search: search,
-                                 annotationKind: $annotationKind, onSection: openSection,
+                                 annotationKind: $annotationKind,
                                  onChoose: chooseHit, onNavigate: navigateFromSidebar, onClose: closePanel)
                     .padding(.top, geometry.containerCornerInsets.topLeading.height)
                     .padReaderSurface()
@@ -269,6 +287,12 @@ struct PadReaderScreen: View {
             ai.attachQuote(quote)
         }
         showsAI = true
+    }
+
+    private func openEssay() {
+        guard let book = session.book else { return }
+        essay.prepare(bookID: book.id, context: book.modelContext ?? modelContext)
+        showsEssay = true
     }
 
     private func returnToBook() {

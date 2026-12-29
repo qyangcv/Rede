@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum PadReaderSection: String, CaseIterable {
     case toc = "目录"
@@ -21,7 +22,6 @@ struct PadReaderSidebar: View {
     let reader: Reader
     let search: ReaderSearch
     @Binding var annotationKind: Annotation.Kind
-    let onSection: (PadReaderSection) -> Void
     let onChoose: (Int) -> Void
     let onNavigate: () -> Void
     let onClose: () -> Void
@@ -29,34 +29,9 @@ struct PadReaderSidebar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                ForEach(PadReaderSection.allCases, id: \.self) { item in
-                    Button { onSection(item) } label: {
-                        ViewThatFits(in: .horizontal) {
-                            Label(item.rawValue, systemImage: item.symbol)
-                                .fixedSize()
-                            Image(systemName: item.symbol)
-                        }
-                        .font(.subheadline.weight(.medium))
-                        .frame(maxWidth: .infinity, minHeight: PadReaderChrome.target)
-                        .contentShape(.rect)
-                        .background(section == item ? Color.primary.opacity(0.08) : .clear,
-                                    in: PadReaderChrome.selection)
-                    }
-                    .accessibilityLabel(item.rawValue)
-                    .accessibilityAddTraits(section == item ? .isSelected : [])
-                }
-            }
-            .buttonStyle(.plain)
-            .padding(.bottom, PadReaderChrome.spacing)
-            .contentShape(.rect)
-            .gesture(DragGesture().onEnded { value in
-                let translation = value.translation
-                if translation.width < -PadReaderChrome.target && -translation.width > abs(translation.height) { onClose() }
-            })
-            Divider()
             switch section {
             case .toc:
+                PanelHeader(title: "目录") {}
                 TOCList(items: session.toc, current: session.chapter?.id,
                         collapsed: Binding(get: { session.collapsedTOC }, set: { session.collapsedTOC = $0 })) { entry in
                     onNavigate()
@@ -100,6 +75,51 @@ struct PadReaderSidebar: View {
         }
         .padding(PadReaderChrome.spacing)
         .frame(maxWidth: columnWidth, maxHeight: .infinity, alignment: .top)
+        .gesture(SidebarDismissGesture(enabled: section != .annotations, onClose: onClose))
         .accessibilityAction(.escape, onClose)
+    }
+}
+
+private struct SidebarDismissGesture: UIGestureRecognizerRepresentable {
+    let enabled: Bool
+    let onClose: () -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
+        Coordinator(enabled: enabled)
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        context.coordinator.enabled = enabled
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        guard pan.state == .ended else { return }
+        let drag = pan.translation(in: pan.view)
+        if drag.x < -PadReaderChrome.target && -drag.x > abs(drag.y) { onClose() }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var enabled: Bool
+
+        init(enabled: Bool) {
+            self.enabled = enabled
+        }
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard enabled, let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            let velocity = pan.velocity(in: pan.view)
+            return velocity.x < -2 * abs(velocity.y)
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            other === (other.view as? UIScrollView)?.panGestureRecognizer
+        }
     }
 }

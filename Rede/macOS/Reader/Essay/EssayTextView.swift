@@ -256,6 +256,7 @@ final class EssayNSTextView: NSTextView {
             typography.style(textStorage)
         }
         updateTypingAttributes()
+        needsDisplay = true
     }
 
     func updateTypingAttributes() {
@@ -270,6 +271,33 @@ final class EssayNSTextView: NSTextView {
         if previousFont != nextFont, let textLayoutManager, location == (string as NSString).length {
             textLayoutManager.invalidateLayout(for: textLayoutManager.documentRange)
         }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard string.isEmpty, !hasMarkedText() else { return }
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: typography.titleFont,
+            .foregroundColor: NSColor.placeholderTextColor,
+            .paragraphStyle: typography.titleParagraphStyle,
+        ]
+        let origin = textContainerOrigin
+        EssayDraft.placeholder.draw(at: NSPoint(x: origin.x, y: origin.y), withAttributes: attributes)
+    }
+
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        needsDisplay = true
+    }
+
+    override func unmarkText() {
+        super.unmarkText()
+        needsDisplay = true
+    }
+
+    override func didChangeText() {
+        super.didChangeText()
+        needsDisplay = true
     }
 
     override func paste(_ sender: Any?) {

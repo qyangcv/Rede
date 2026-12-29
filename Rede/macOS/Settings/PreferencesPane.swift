@@ -23,7 +23,11 @@ struct PreferencesPane: View {
                 Toggle("在进度条上显示书签", isOn: $settings.showProgressBarBookmarks)
                 Toggle(isOn: $settings.showMarginNotes) {
                     Text("在页边显示笔记")
-                    Text("单栏且空间充足时")
+                    Text("单栏布局且页边距充足时，在阅读区域两侧显示笔记")
+                }
+                Toggle(isOn: $settings.essayEnabled) {
+                    Text("随笔")
+                    Text("在独立的侧边栏中记录感想与思考")
                 }
             }
         }

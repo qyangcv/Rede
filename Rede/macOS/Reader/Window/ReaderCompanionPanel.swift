@@ -83,7 +83,7 @@ final class ReaderCompanionState {
     }
 
     func showEssay(in session: ReaderSession, reduceMotion: Bool) {
-        guard let book = session.book else { return }
+        guard Settings.shared.essayEnabled, let book = session.book else { return }
         let context = book.modelContext ?? ModelContainer.library.mainContext
         essay.prepare(bookID: book.id, context: context)
         Settings.shared.aiPanelOpen = false
@@ -117,6 +117,14 @@ final class ReaderCompanionState {
         guard !enabled else { return }
         ai.cancelAll()
         if aiPresented {
+            close(persist: false, in: session, reduceMotion: reduceMotion)
+        }
+    }
+
+    func handleEssayEnabledChange(_ enabled: Bool, in session: ReaderSession, reduceMotion: Bool) {
+        guard !enabled else { return }
+        if essayPresented {
+            essay.close()
             close(persist: false, in: session, reduceMotion: reduceMotion)
         }
     }
@@ -237,6 +245,7 @@ struct ReaderCompanionToggles: View {
 
     @Environment(ReaderSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var settings: Settings { .shared }
     private var aiConfig: AIConfig { .shared }
 
     private var panelAnimation: Animation? {
@@ -247,13 +256,15 @@ struct ReaderCompanionToggles: View {
         let effectiveWidth = companion.effectiveWidth(screenWidth: screenWidth)
         let inset = companion.inset(screenWidth: screenWidth)
         HStack(spacing: 2) {
-            CompanionToggleButton(
-                systemImage: "pencil",
-                label: "随笔",
-                help: ("显示随笔（⌥⌘E）", "隐藏随笔（⌥⌘E）"),
-                isActive: companion.essayPresented
-            ) {
-                companion.toggleEssay(in: session, reduceMotion: reduceMotion)
+            if settings.essayEnabled {
+                CompanionToggleButton(
+                    systemImage: "pencil",
+                    label: "随笔",
+                    help: ("显示随笔（⌥⌘E）", "隐藏随笔（⌥⌘E）"),
+                    isActive: companion.essayPresented
+                ) {
+                    companion.toggleEssay(in: session, reduceMotion: reduceMotion)
+                }
             }
             if aiConfig.isEnabled {
                 CompanionToggleButton(

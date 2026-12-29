@@ -52,7 +52,7 @@ extension ReaderSession {
             )
         }
         let essayItems: [AIBookSnapshot.EssayItem]
-        if let context = book.modelContext {
+        if Settings.shared.essayEnabled, let context = book.modelContext {
             let bookID = book.id
             let descriptor = FetchDescriptor<Essay>(
                 predicate: #Predicate { $0.bookID == bookID },
