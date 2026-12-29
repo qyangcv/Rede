@@ -31,7 +31,7 @@ struct PadEssayScreen: View {
         let sideWidth = 2 * target
         let controls = HStack(spacing: 0) {
             Button("返回阅读", systemImage: "chevron.backward", action: onClose)
-                .keyboardShortcut("e", modifiers: [.command, .option])
+                .keyboardShortcut("e", modifiers: .command)
             Spacer(minLength: 0)
             scope.newButton
                 .keyboardShortcut("n", modifiers: .command)

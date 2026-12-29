@@ -4,47 +4,6 @@ import SwiftData
 import SwiftUI
 import os
 
-enum AIFontSize: String, CaseIterable, Identifiable, Codable {
-    case follow, small, medium, large
-
-    var id: Self { self }
-
-    var name: String {
-        switch self {
-        case .follow: "跟随阅读"
-        case .small: "小"
-        case .medium: "中"
-        case .large: "大"
-        }
-    }
-
-    func resolvedSize(fontScale: Int) -> CGFloat {
-        #if os(macOS)
-        switch self {
-        case .follow:
-            min(max((14 * CGFloat(fontScale) / 100 * 0.85).rounded(), 13), 20)
-        case .small:
-            14
-        case .medium:
-            16
-        case .large:
-            18
-        }
-        #else
-        switch self {
-        case .follow:
-            min(max((16 * CGFloat(fontScale) / 100 * 0.95).rounded(), 16), 19)
-        case .small:
-            16
-        case .medium:
-            18
-        case .large:
-            20
-        }
-        #endif
-    }
-}
-
 @MainActor
 @Observable
 final class AIConfig {
@@ -66,7 +25,7 @@ final class AIConfig {
         var aiProviderID: String?
         var aiModelID: String?
         var aiReasoningEffort: AIReasoningEffort?
-        var aiFontSize: AIFontSize?
+        var aiFontSize: CompanionFontSize?
         var aiProviderEndpoints: [String: String]?
         var aiHiddenModelIDs: [String: [String]]?
         var aiModelsMigrated: Bool?
@@ -111,7 +70,7 @@ final class AIConfig {
         }
     }
 
-    var fontSize: AIFontSize = .follow {
+    var fontSize: CompanionFontSize = .follow {
         didSet {
             guard !isLoadingFromStore, fontSize != oldValue else { return }
             saveGlobalSettings()
@@ -300,7 +259,7 @@ final class AIConfig {
         if let winner = global?.0 {
             isEnabled = winner.aiEnabled
             reasoningEffort = AIReasoningEffort(rawValue: winner.aiReasoningEffortRaw)
-            fontSize = AIFontSize(rawValue: winner.aiFontSizeRaw) ?? .follow
+            fontSize = CompanionFontSize(rawValue: winner.aiFontSizeRaw) ?? .follow
         }
         providerEndpoints = nextEndpoints
         disabledProviderIDs = nextDisabled

@@ -82,7 +82,7 @@ struct EssayTextView: NSViewRepresentable {
             (notification.object as? EssayNSTextView)?.updateTypingAttributes()
         }
 
-        func textStorage(_ textStorage: NSTextStorage, willProcessEditing editedMask: NSTextStorageEditActions,
+        func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions,
                          range editedRange: NSRange, changeInLength delta: Int) {
             guard editedMask.contains(.editedCharacters), let textView else { return }
             textView.typography.style(textStorage)
@@ -107,11 +107,11 @@ struct EssayTypography: Equatable {
     }
 
     var titleParagraphStyle: NSParagraphStyle {
-        paragraphStyle(paragraphSpacing: (fontSize * 0.5).rounded())
+        paragraphStyle(font: titleFont, paragraphSpacing: (fontSize * 0.7).rounded())
     }
 
     var bodyParagraphStyle: NSParagraphStyle {
-        paragraphStyle(paragraphSpacing: (fontSize * 0.4).rounded())
+        paragraphStyle(font: bodyFont, paragraphSpacing: (fontSize * 0.5).rounded())
     }
 
     var titleAttributes: [NSAttributedString.Key: Any] {
@@ -130,10 +130,12 @@ struct EssayTypography: Equatable {
         ]
     }
 
-    private func paragraphStyle(paragraphSpacing: CGFloat) -> NSParagraphStyle {
+    private func paragraphStyle(font: NSFont, paragraphSpacing: CGFloat) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = lineSpacing
         style.paragraphSpacing = paragraphSpacing
+        style.tabStops = []
+        style.defaultTabInterval = ("中中" as NSString).size(withAttributes: [.font: font]).width
         return style
     }
 

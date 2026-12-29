@@ -68,7 +68,7 @@ struct AIPanel: View {
 
             Menu {
                 Picker("字号", selection: $aiConfig.fontSize) {
-                    ForEach(AIFontSize.allCases) { option in
+                    ForEach(CompanionFontSize.allCases) { option in
                         Text(option.name).tag(option)
                     }
                 }

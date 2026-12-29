@@ -182,6 +182,50 @@ function excerpt(doc, start, length) {
   return text.replace(/\s+/g, " ").trim();
 }
 
+// 按块级段落提取 [start, end) 范围内的纯文本，段落间以单个换行分隔，供复制使用
+function plainTextInRange(doc, start, end) {
+  if (start >= end) return "";
+  const excluded = "script,style,template,[hidden],rt,rp";
+  const breaks = doc.querySelectorAll("br,hr");
+  let nextBreak = 0;
+  let owner = null;
+  let current = null;
+  const blocks = [];
+
+  for (const unit of unitsFrom(doc, start)) {
+    if (unit.start >= end) break;
+    while (nextBreak < breaks.length
+           && (breaks[nextBreak].compareDocumentPosition(unit.node) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      current = null;
+      nextBreak++;
+    }
+    if (!unit.text) {
+      if (doc.defaultView?.getComputedStyle(unit.node).display !== "inline") {
+        current = null;
+      }
+      continue;
+    }
+    const parent = unit.node.parentElement;
+    if (!parent || parent.closest(excluded) || parent.getClientRects().length === 0) {
+      continue;
+    }
+    const slice = unit.node.data.slice(Math.max(start - unit.start, 0), end - unit.start);
+    const block = parent.closest(TEXT_BLOCKS);
+    const pre = block?.localName === "pre";
+    if (!current || block !== owner) {
+      current = { text: "", pre };
+      blocks.push(current);
+      owner = block;
+    }
+    current.text += slice;
+  }
+
+  return blocks
+    .map(({ text, pre }) => (pre ? text : text.replace(/\s+/g, " ").trim()))
+    .filter((text) => text.length > 0)
+    .join("\n");
+}
+
 function createOffsetMap(spans = []) {
   const toDisplay = (offset, boundary = "start") => {
     if (spans.length === 0) return offset;

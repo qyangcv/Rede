@@ -58,7 +58,7 @@ struct ReaderMenuCommands: View {
         }
         if settings.essayEnabled {
             Button(context?.essayPresented == true ? "隐藏随笔" : "显示随笔") { context?.toggleEssay() }
-                .keyboardShortcut("e", modifiers: [.command, .option])
+                .keyboardShortcut("e")
                 .disabled(context == nil)
         }
 

@@ -128,7 +128,10 @@ const reader = {
     // 原生侧把笔记编辑框指向选区末行
     const rect = shellRect(lastRect);
     return {
-      chapter: state.chapterId, start, end, text: canonicalExcerpt(start, end - start), rect, anchors: state.anchors,
+      chapter: state.chapterId, start, end,
+      text: canonicalExcerpt(start, end - start),
+      plainText: plainTextInRange(doc, dispStart, dispEnd),
+      rect, anchors: state.anchors,
       merge: marks.crossPageMerge(dispStart, dispEnd, start, end),
     };
   },
@@ -975,6 +978,7 @@ function watchGestures(target) {
     hadSelection = false;
   });
   if (target !== document) {
+    target.addEventListener("copy", onCopy);
     target.addEventListener("mousedown", () => { hadSelection = !target.getSelection().isCollapsed; });
     target.addEventListener("pointermove", marks.updateHover);
     target.addEventListener("pointerleave", marks.clearHover);
@@ -1015,6 +1019,19 @@ function reportSelection(target) {
     active,
     rect,
   });
+}
+
+function onCopy(event) {
+  if (!doc || event.currentTarget !== doc) return;
+  const selection = pageSelection();
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return;
+  const range = selection.getRangeAt(0);
+  const start = offsetAt(doc, range.startContainer, range.startOffset);
+  const end = offsetAt(doc, range.endContainer, range.endOffset);
+  const text = plainTextInRange(doc, start, end);
+  if (!text) return;
+  event.clipboardData?.setData("text/plain", text);
+  event.preventDefault();
 }
 
 // 原生侧在右键菜单打开时同步补充菜单项，所以在 contextmenu 事件里先上报命中的高亮和选区状态。

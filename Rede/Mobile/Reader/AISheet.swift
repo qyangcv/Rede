@@ -36,7 +36,7 @@ struct AISheet: View {
                 switch menu {
                 case .options:
                     DropdownHeading(title: "字号")
-                    ForEach(AIFontSize.allCases) { option in
+                    ForEach(CompanionFontSize.allCases) { option in
                         DropdownRow(title: option.name, selected: aiConfig.fontSize == option) {
                             aiConfig.fontSize = option
                         }

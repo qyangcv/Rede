@@ -295,5 +295,45 @@ extension ReaderStyle: Codable {
         background = try container.decodeIfPresent(BackgroundColor.self, forKey: .background) ?? fallback.background
         paper = try container.decodeIfPresent(Bool.self, forKey: .paper) ?? fallback.paper
     }
+}
 
+enum CompanionFontSize: String, CaseIterable, Identifiable, Codable {
+    case follow, small, medium, large
+
+    var id: Self { self }
+
+    var name: String {
+        switch self {
+        case .follow: "跟随阅读"
+        case .small: "小"
+        case .medium: "中"
+        case .large: "大"
+        }
+    }
+
+    func resolvedSize(fontScale: Int) -> CGFloat {
+        #if os(macOS)
+        switch self {
+        case .follow:
+            min(max((15 * CGFloat(fontScale) / 125).rounded(), 13), 19)
+        case .small:
+            14
+        case .medium:
+            16
+        case .large:
+            18
+        }
+        #else
+        switch self {
+        case .follow:
+            min(max((17 * CGFloat(fontScale) / 125).rounded(), 15), 20)
+        case .small:
+            16
+        case .medium:
+            18
+        case .large:
+            20
+        }
+        #endif
+    }
 }

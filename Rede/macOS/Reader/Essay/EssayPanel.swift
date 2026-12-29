@@ -34,7 +34,7 @@ struct EssayPanel: View {
     }
 
     private var fontSize: CGFloat {
-        min(max((15 * CGFloat(settings.readerStyle.fontScale) / 125).rounded(), 13), 19)
+        settings.essayFontSize.resolvedSize(fontScale: settings.readerStyle.fontScale)
     }
 
     private var ink: NSColor {
@@ -110,6 +110,15 @@ struct EssayPanel: View {
 
     private var moreMenu: some View {
         Menu {
+            Picker("字号", selection: $settings.essayFontSize) {
+                ForEach(CompanionFontSize.allCases) { option in
+                    Text(option.name).tag(option)
+                }
+            }
+            .pickerStyle(.inline)
+
+            Divider()
+
             Button {
                 draft?.flush(commitMarkedText: true)
                 NSPasteboard.general.clearContents()

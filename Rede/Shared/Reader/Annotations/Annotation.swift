@@ -82,6 +82,7 @@ struct TextSelection: Decodable {
     let start: Int
     let end: Int
     let text: String
+    let plainText: String
     let rect: WebRect
     let anchors: [String: Int]
     let merge: Merge?

@@ -159,7 +159,7 @@ struct EssayEditor<Content: View>: View {
     }
 
     private var fontSize: CGFloat {
-        min(max((17 * CGFloat(settings.readerStyle.fontScale) / 125).rounded(), 15), 22)
+        settings.essayFontSize.resolvedSize(fontScale: settings.readerStyle.fontScale)
     }
 
     private var ink: UIColor {
@@ -233,6 +233,15 @@ struct EssayEditor<Content: View>: View {
     @ViewBuilder
     private var moreMenuRows: some View {
         let isBlank = draft?.isBlank ?? true
+        DropdownHeading(title: "字号")
+        ForEach(CompanionFontSize.allCases) { option in
+            DropdownRow(title: option.name, selected: settings.essayFontSize == option) {
+                settings.essayFontSize = option
+            }
+        }
+
+        DropdownDivider()
+
         DropdownRow(title: "复制随笔", systemImage: "doc.on.doc") {
             copyContent()
         }

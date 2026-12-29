@@ -260,7 +260,7 @@ struct ReaderCompanionToggles: View {
                 CompanionToggleButton(
                     systemImage: "pencil",
                     label: "随笔",
-                    help: ("显示随笔（⌥⌘E）", "隐藏随笔（⌥⌘E）"),
+                    help: ("显示随笔（⌘E）", "隐藏随笔（⌘E）"),
                     isActive: companion.essayPresented
                 ) {
                     companion.toggleEssay(in: session, reduceMotion: reduceMotion)

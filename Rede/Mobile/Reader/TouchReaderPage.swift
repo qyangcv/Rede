@@ -241,7 +241,7 @@ struct TouchReaderPage: View {
     private func copySelection() {
         Task {
             guard let selection = await reader.takeSelection() else { return }
-            UIPasteboard.general.string = session.displayText(selection.text)
+            UIPasteboard.general.string = selection.plainText
         }
     }
 }
