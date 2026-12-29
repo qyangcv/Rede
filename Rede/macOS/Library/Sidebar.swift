@@ -1,11 +1,6 @@
 import AppKit
 import SwiftUI
 
-enum LibrarySection: Hashable {
-    case library
-    case category(UUID)
-}
-
 struct LibrarySidebar: View {
     struct Category: Equatable {
         let id: UUID
@@ -139,6 +134,7 @@ private struct SidebarOutline: NSViewRepresentable {
         let outline = SidebarOutlineView()
         private var sidebar: LibrarySidebar
         private let library = SidebarItem(section: .library, name: BookCategories.libraryName)
+        private let favorites = SidebarItem(section: .favorites, name: BookCategories.favoritesName)
         private let heading = SidebarItem(section: nil, name: "分类")
         private var items: [SidebarItem] = []
         private var categoryItems: [UUID: SidebarItem] = [:]
@@ -165,7 +161,7 @@ private struct SidebarOutline: NSViewRepresentable {
                     return item
                 }
                 categoryItems = Dictionary(uniqueKeysWithValues: zip(sidebar.categories.map(\.id), categoryRows))
-                items = [library, heading] + categoryRows
+                items = [library, favorites, heading] + categoryRows
 
                 if displayedCategories?.map(\.id) == sidebar.categories.map(\.id) {
                     for item in updatedItems { outline.reloadItem(item) }
@@ -179,6 +175,8 @@ private struct SidebarOutline: NSViewRepresentable {
                 switch selection {
                 case .library:
                     return outline.row(forItem: library)
+                case .favorites:
+                    return outline.row(forItem: favorites)
                 case .category(let id):
                     return categoryItems[id].map { outline.row(forItem: $0) }
                 }
@@ -234,7 +232,11 @@ private struct SidebarOutline: NSViewRepresentable {
             let cell = outlineView.makeView(withIdentifier: Self.itemCellID, owner: nil) as? NSTableCellView
                 ?? makeItemCell()
             cell.textField?.stringValue = item.name
-            cell.imageView?.image = section == .library ? SidebarSymbols.library : SidebarSymbols.category
+            cell.imageView?.image = switch section {
+            case .library: SidebarSymbols.library
+            case .favorites: SidebarSymbols.favorites
+            case .category: SidebarSymbols.category
+            }
             return cell
         }
 
@@ -282,7 +284,7 @@ private struct SidebarOutline: NSViewRepresentable {
             let point = outlineView.convert(info.draggingLocation, from: nil)
             let row = outlineView.row(at: point)
             guard row >= 0, let target = outlineView.item(atRow: row) as? SidebarItem,
-                  target.section != nil else { return [] }
+                  let section = target.section, section != .favorites else { return [] }
             outlineView.setDropItem(target, dropChildIndex: NSOutlineViewDropOnItemIndex)
             return .copy
         }
@@ -394,6 +396,7 @@ private final class SidebarRowView: NSTableRowView {
 
 private enum SidebarSymbols {
     static let library = symbol(named: "books.vertical")
+    static let favorites = symbol(named: "star.fill")
     static let category = symbol(named: "folder")
 
     private static func symbol(named name: String) -> NSImage? {

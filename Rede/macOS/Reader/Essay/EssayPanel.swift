@@ -244,8 +244,6 @@ struct EssayPanel: View {
         .onDisappear { session.close() }
         .confirmationDialog("删除这篇随笔？", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("删除", role: .destructive, action: deleteCurrent)
-        } message: {
-            Text("删除后无法恢复。")
         }
     }
 
@@ -297,14 +295,14 @@ struct EssayPanel: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
             } label: {
-                Label("复制全文", systemImage: "doc.on.doc")
+                Label("复制随笔内容", systemImage: "doc.on.doc")
             }
             .disabled(draft?.isBlank ?? true)
 
             Button {
                 export()
             } label: {
-                Label("导出为文本…", systemImage: "square.and.arrow.up")
+                Label("导出为文件", systemImage: "square.and.arrow.up")
             }
             .disabled(draft?.isBlank ?? true)
 
@@ -313,7 +311,7 @@ struct EssayPanel: View {
             Button(role: .destructive) {
                 confirmingDelete = true
             } label: {
-                Label("删除这篇随笔", systemImage: "trash")
+                Label("删除", systemImage: "trash")
             }
             .disabled(draft?.essay == nil && (draft?.isBlank ?? true))
         } label: {

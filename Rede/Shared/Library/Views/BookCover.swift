@@ -6,14 +6,28 @@ struct BookCover: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let coverImage = book.cover.flatMap(Image.init(data:))
+        let isDark = colorScheme == .dark
         Color.clear
             .aspectRatio(2 / 3, contentMode: .fit)
-            .overlay { cover }
+            .overlay {
+                if let coverImage {
+                    coverImage
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    placeholder
+                }
+            }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
             .overlay(alignment: .bottomTrailing) {
                 if book.file == nil { downloadBadge }
             }
-            .shadow(color: .black.opacity(colorScheme == .dark ? 0.42 : 0.13), radius: 3, y: 2)
+            .shadow(
+                color: .black.opacity(coverImage != nil ? (isDark ? 0.42 : 0.13) : (isDark ? 0.22 : 0.08)),
+                radius: coverImage != nil ? 3 : 2.5,
+                y: coverImage != nil ? 2 : 1.5
+            )
     }
 
     private var downloadBadge: some View {
@@ -25,62 +39,23 @@ struct BookCover: View {
             .help("正在从 iCloud 下载")
     }
 
-    @ViewBuilder
-    private var cover: some View {
-        if let image = book.cover.flatMap(Image.init(data:)) {
-            image
-                .resizable()
-                .scaledToFill()
-        } else {
-            placeholder
-        }
-    }
-
     private var placeholder: some View {
         let isDark = colorScheme == .dark
         let shape = RoundedRectangle(cornerRadius: cornerRadius)
         return GeometryReader { proxy in
             let scale = proxy.size.width / 150
-            let badgeShape = RoundedRectangle(cornerRadius: 11 * scale, style: .continuous)
-            LinearGradient(
-                colors: [
-                    Color(white: isDark ? 0.175 : 0.955),
-                    Color(white: isDark ? 0.155 : 0.935)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .overlay {
-                badgeShape
-                    .fill(isDark ? Color(white: 0.235) : Color.white.opacity(0.88))
-                    .frame(width: 44 * scale, height: 44 * scale)
-                    .shadow(color: .black.opacity(isDark ? 0.25 : 0.045), radius: 3 * scale, y: 1.5 * scale)
-                    .overlay {
-                        badgeShape
-                            .strokeBorder(
-                                isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.05),
-                                lineWidth: 0.6
-                            )
-                    }
-                    .overlay {
-                        Image(systemName: "book.closed")
-                            .font(.system(size: 18 * scale, weight: .light))
-                            .foregroundStyle(isDark ? Color.white.opacity(0.36) : Color.black.opacity(0.28))
-                    }
-            }
-            .overlay {
-                shape.strokeBorder(
-                    isDark ? Color.white.opacity(0.095) : Color.black.opacity(0.075),
-                    lineWidth: 0.65
-                )
-            }
-            .overlay {
-                shape.inset(by: 0.65)
-                    .strokeBorder(
-                        isDark ? Color.white.opacity(0.035) : Color.white.opacity(0.72),
-                        lineWidth: 0.55
+            Color(white: isDark ? 0.165 : 0.95)
+                .overlay {
+                    Image(systemName: "book")
+                        .font(.system(size: 40 * scale, weight: .regular))
+                        .foregroundStyle(isDark ? Color.white.opacity(0.48) : Color.black.opacity(0.45))
+                }
+                .overlay {
+                    shape.strokeBorder(
+                        isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.06),
+                        lineWidth: 0.5
                     )
-            }
+                }
         }
     }
 }

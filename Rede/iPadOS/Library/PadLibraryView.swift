@@ -1,18 +1,13 @@
 import SwiftData
 import SwiftUI
 
-enum PadLibrarySection: Hashable {
-    case library
-    case category(UUID)
-}
-
 struct PadLibraryView: View {
     @Environment(ReaderSession.self) private var session
     @Environment(\.modelContext) private var modelContext
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Query private var books: [Book]
     @Query(sort: BookCategories.sortDescriptors) private var categories: [BookCategory]
-    @State private var section: PadLibrarySection? = .library
+    @State private var section: LibrarySection? = .library
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     @State private var actions = LibraryActions()
 
@@ -32,7 +27,7 @@ struct PadLibraryView: View {
                     }
                 }
         } detail: {
-            PadShelf(books: books, categories: categories, category: category, actions: actions, open: open)
+            PadShelf(books: books, categories: categories, section: section ?? .library, actions: actions, open: open)
                 .toolbar {
                     if horizontalSizeClass == .regular, columnVisibility == .detailOnly {
                         sidebarToggle(placement: .topBarLeading)

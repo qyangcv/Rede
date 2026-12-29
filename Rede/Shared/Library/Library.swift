@@ -34,6 +34,8 @@ final class Book {
     var lastRead: Date?
     var category: BookCategory?
     var categoryUpdatedAt: Date?
+    var isFavorite: Bool = false
+    var favoriteUpdatedAt: Date?
     var sourceFormat: String?
     var chineseConversionRaw: String?
     @Attribute(.externalStorage) var cover: Data?
@@ -79,6 +81,12 @@ final class Book {
         guard self.category?.id != category?.id else { return }
         self.category = category
         categoryUpdatedAt = .now
+    }
+
+    func setFavorite(_ favorite: Bool) {
+        guard isFavorite != favorite else { return }
+        isFavorite = favorite
+        favoriteUpdatedAt = .now
     }
 
     var chineseConversion: ChineseConversion? {
@@ -207,6 +215,7 @@ enum BookCategories {
     }
 
     static let libraryName = "我的书库"
+    static let favoritesName = "收藏"
     nonisolated static let sortDescriptors = [SortDescriptor(\BookCategory.sortIndex),
                                               SortDescriptor(\BookCategory.createdAt),
                                               SortDescriptor(\BookCategory.id)]
@@ -251,6 +260,7 @@ enum BookCategories {
         guard !name.isEmpty else { throw CategoryError.emptyName }
         let categories = try context.fetch(FetchDescriptor<BookCategory>())
         guard name.localizedCaseInsensitiveCompare(libraryName) != .orderedSame,
+              name.localizedCaseInsensitiveCompare(favoritesName) != .orderedSame,
               !categories.contains(where: {
                   $0.id != id && $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame
               }) else { throw CategoryError.duplicateName }
@@ -568,6 +578,10 @@ enum BookMerger {
             if (book.categoryUpdatedAt ?? .distantPast) > (first.categoryUpdatedAt ?? .distantPast) {
                 first.category = book.category
                 first.categoryUpdatedAt = book.categoryUpdatedAt
+            }
+            if (book.favoriteUpdatedAt ?? .distantPast) > (first.favoriteUpdatedAt ?? .distantPast) {
+                first.isFavorite = book.isFavorite
+                first.favoriteUpdatedAt = book.favoriteUpdatedAt
             }
             context.delete(book)
             merged = true

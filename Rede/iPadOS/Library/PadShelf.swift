@@ -6,15 +6,15 @@ struct PadShelf: View {
     private let sorting: LibrarySorting
     private let books: [Book]
     private let categories: [BookCategory]
-    private let category: BookCategory?
+    private let section: LibrarySection
     private let actions: LibraryActions
     private let open: (Book) -> Void
 
-    init(books: [Book], categories: [BookCategory], category: BookCategory?,
+    init(books: [Book], categories: [BookCategory], section: LibrarySection,
          actions: LibraryActions, open: @escaping (Book) -> Void) {
         self.books = books
         self.categories = categories
-        self.category = category
+        self.section = section
         self.actions = actions
         self.open = open
         let sorting = Settings.shared.librarySorting
@@ -25,17 +25,25 @@ struct PadShelf: View {
     var body: some View {
         let comparator = BookComparator(key: sorting.key, order: sorting.order,
                                         readingTimes: sorting.key == .readingTime ? spans.readingTimes : [:])
-        let filtered = category.map { category in
-            books.filter { $0.category?.id == category.id }
-        } ?? books
+        let category: BookCategory? = if case .category(let id) = section {
+            categories.first { $0.id == id }
+        } else {
+            nil
+        }
+        let filtered = switch section {
+        case .library: books
+        case .favorites: books.filter(\.isFavorite)
+        case .category(let id): books.filter { $0.category?.id == id }
+        }
         PadShelfContent(visible: filtered.sorted(using: comparator), categories: categories,
-                        category: category, actions: actions, open: open)
+                        section: section, category: category, actions: actions, open: open)
     }
 }
 
 private struct PadShelfContent: View {
     let visible: [Book]
     let categories: [BookCategory]
+    let section: LibrarySection
     let category: BookCategory?
     let actions: LibraryActions
     let open: (Book) -> Void
@@ -55,7 +63,7 @@ private struct PadShelfContent: View {
             .overlay {
                 if visible.isEmpty { emptyState }
             }
-            .navigationTitle(isSelecting ? "已选择 \(selection.count) 本" : category?.name ?? BookCategories.libraryName)
+            .navigationTitle(isSelecting ? "已选择 \(selection.count) 本" : shelfTitle)
             .toolbar {
                 if isSelecting {
                     selectionToolbar(selected: selected)
@@ -67,7 +75,7 @@ private struct PadShelfContent: View {
                 SettingsView()
                     .presentationSizing(.form)
             }
-            .onChange(of: category?.id) {
+            .onChange(of: section) {
                 endSelecting()
             }
             .onChange(of: visible.map(\.id)) { _, ids in
@@ -107,7 +115,7 @@ private struct PadShelfContent: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: 24, alignment: .top)], spacing: 24) {
                     ForEach(visible) { book in
                         bookButton(book, selected: selected) {
-                            BookCard(book: book, isSelected: selection.contains(book.id))
+                            BookCard(book: book, isSelected: selection.contains(book.id), showsFavorite: !isSelecting)
                                 .overlay(alignment: .topTrailing) {
                                     if isSelecting { BookSelectionMark(selected: selection.contains(book.id)).padding(6) }
                                 }
@@ -150,13 +158,37 @@ private struct PadShelfContent: View {
         }
     }
 
+    private var shelfTitle: String {
+        switch section {
+        case .library: BookCategories.libraryName
+        case .favorites: BookCategories.favoritesName
+        case .category: category?.name ?? BookCategories.libraryName
+        }
+    }
+
+    @ViewBuilder
     private var emptyState: some View {
-        ContentUnavailableView {
-            Label(category == nil ? "书库是空的" : "这个分类是空的",
-                  systemImage: category == nil ? "books.vertical" : "folder")
-        } actions: {
-            Button("导入书籍") { actions.isImporting = true }
-                .buttonStyle(.borderedProminent)
+        switch section {
+        case .library:
+            ContentUnavailableView {
+                Label("书库是空的", systemImage: "books.vertical")
+            } actions: {
+                Button("导入书籍") { actions.isImporting = true }
+                    .buttonStyle(.borderedProminent)
+            }
+        case .favorites:
+            ContentUnavailableView {
+                Label("暂无收藏", systemImage: "star")
+            } description: {
+                Text("长按书籍可添加收藏")
+            }
+        case .category:
+            ContentUnavailableView {
+                Label("这个分类是空的", systemImage: "folder")
+            } actions: {
+                Button("导入书籍") { actions.isImporting = true }
+                    .buttonStyle(.borderedProminent)
+            }
         }
     }
 
@@ -184,6 +216,13 @@ private struct PadShelfContent: View {
             if targets.count == 1 {
                 Button("显示简介", systemImage: "info.circle") { actions.bookToShowInfo = book }
                 Button("编辑信息", systemImage: "pencil") { actions.bookToEdit = book }
+                Button(book.isFavorite ? "取消收藏" : "收藏",
+                       systemImage: book.isFavorite ? "star.slash" : "star") {
+                    actions.perform {
+                        book.setFavorite(!book.isFavorite)
+                        try modelContext.save()
+                    }
+                }
             }
             bookActions(targets)
         }

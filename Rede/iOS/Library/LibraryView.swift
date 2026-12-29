@@ -28,7 +28,7 @@ private struct PhoneLibraryView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Query private var books: [Book]
     @Query(sort: BookCategories.sortDescriptors) private var categories: [BookCategory]
-    @State private var categoryID: UUID?
+    @State private var section: LibrarySection = .library
     @State private var categoryPanel: LibraryCategoryPanel?
     @Bindable private var settings = Settings.shared
     @State private var actions = LibraryActions()
@@ -46,7 +46,7 @@ private struct PhoneLibraryView: View {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 0, alignment: .top)], spacing: 8) {
                             ForEach(sortedBooks) { book in
                                 bookButton(for: book, size: .atTouch(matchAnchorWidth: true)) { open in
-                                    BookCard(book: book, isSelected: open)
+                                    BookCard(book: book, isSelected: open, showsFavorite: !isSelecting)
                                         .overlay(alignment: .topTrailing) {
                                             if isSelecting { BookSelectionMark(selected: selection.contains(book.id)).padding(4) }
                                         }
@@ -96,27 +96,37 @@ private struct PhoneLibraryView: View {
                 if ids.isEmpty { isSelecting = false }
             }
             .onChange(of: categories.map(\.id)) { _, ids in
-                if let categoryID, !ids.contains(categoryID) {
-                    self.categoryID = nil
+                if case .category(let id) = section, !ids.contains(id) {
+                    section = .library
                     endSelecting()
                 }
             }
             .overlay {
                 if visibleBooks.isEmpty {
-                    ContentUnavailableView {
-                        if categoryID == nil {
+                    switch section {
+                    case .library:
+                        ContentUnavailableView {
                             Label("书库是空的", systemImage: "books.vertical")
-                        } else {
-                            Label("这个分类是空的", systemImage: "folder")
-                        }
-                    } description: {
-                        if categoryID == nil {
+                        } description: {
                             Text("导入电子书开始阅读")
+                        } actions: {
+                            Button("导入书籍") { actions.isImporting = true }
+                                .buttonStyle(.borderedProminent)
                         }
-                    } actions: {
-                        Button("导入书籍") { actions.isImporting = true }
-                            .buttonStyle(.borderedProminent)
-                            .padding(.top, categoryID == nil ? 0 : 12)
+                    case .favorites:
+                        ContentUnavailableView {
+                            Label("暂无收藏", systemImage: "star")
+                        } description: {
+                            Text("长按书籍可添加收藏")
+                        }
+                    case .category:
+                        ContentUnavailableView {
+                            Label("这个分类是空的", systemImage: "folder")
+                        } actions: {
+                            Button("导入书籍") { actions.isImporting = true }
+                                .buttonStyle(.borderedProminent)
+                                .padding(.top, 12)
+                        }
                     }
                 }
             }
@@ -204,7 +214,13 @@ private struct PhoneLibraryView: View {
 
     private var isShowingAlert: Bool { pendingDeletion != nil || !actions.errors.isEmpty }
 
-    private var shelfTitle: String { selectedCategory?.name ?? BookCategories.libraryName }
+    private var shelfTitle: String {
+        switch section {
+        case .library: BookCategories.libraryName
+        case .favorites: BookCategories.favoritesName
+        case .category: selectedCategory?.name ?? BookCategories.libraryName
+        }
+    }
 
     @ViewBuilder
     private var shelfHeading: some View {
@@ -216,35 +232,36 @@ private struct PhoneLibraryView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        if categories.isEmpty {
-            title.accessibilityAddTraits(.isHeader)
-        } else {
-            DropdownButton(item: LibraryDropdown.categories, alignment: .center, size: .standard(228)) { open in
-                HStack(spacing: 5) {
-                    title
-                    Image(systemName: "chevron.down")
-                        .font(.caption2.bold())
-                        .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(open ? 180 : 0))
-                }
-                .frame(minHeight: 44)
-                .contentShape(.rect)
+        DropdownButton(item: LibraryDropdown.categories, alignment: .center, size: .standard(228)) { open in
+            HStack(spacing: 5) {
+                title
+                Image(systemName: "chevron.down")
+                    .font(.caption2.bold())
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(open ? 180 : 0))
             }
-            .accessibilityLabel("分类，\(shelfTitle)")
+            .frame(minHeight: 44)
+            .contentShape(.rect)
         }
+        .accessibilityLabel("书库视图，\(shelfTitle)")
     }
 
     @ViewBuilder
     private var categoryOptions: some View {
-        DropdownRow(title: BookCategories.libraryName, detail: String(books.count), selected: categoryID == nil) {
-            categoryID = nil
+        DropdownRow(title: BookCategories.libraryName, detail: String(books.count), selected: section == .library) {
+            section = .library
+        }
+        DropdownRow(title: BookCategories.favoritesName, detail: String(books.count(where: \.isFavorite)),
+                    selected: section == .favorites) {
+            section = .favorites
         }
         if !categories.isEmpty {
             DropdownDivider()
         }
         ForEach(categories) { category in
-            DropdownRow(title: category.name, detail: String(category.books?.count ?? 0), selected: categoryID == category.id) {
-                categoryID = category.id
+            DropdownRow(title: category.name, detail: String(category.books?.count ?? 0),
+                        selected: section == .category(category.id)) {
+                section = .category(category.id)
             }
         }
         DropdownDivider()
@@ -284,12 +301,16 @@ private struct PhoneLibraryView: View {
     }
 
     private var selectedCategory: BookCategory? {
-        categories.first { $0.id == categoryID }
+        guard case .category(let id) = section else { return nil }
+        return categories.first { $0.id == id }
     }
 
     private var visibleBooks: [Book] {
-        guard let categoryID else { return books }
-        return books.filter { $0.category?.id == categoryID }
+        switch section {
+        case .library: books
+        case .favorites: books.filter(\.isFavorite)
+        case .category(let id): books.filter { $0.category?.id == id }
+        }
     }
 
     private var sortedBooks: [Book] {
@@ -321,6 +342,13 @@ private struct PhoneLibraryView: View {
         if !multiple {
             DropdownRow(title: "显示简介", systemImage: "info.circle") { actions.bookToShowInfo = book }
             DropdownRow(title: "编辑信息", systemImage: "pencil") { actions.bookToEdit = book }
+            DropdownRow(title: book.isFavorite ? "取消收藏" : "收藏",
+                        systemImage: book.isFavorite ? "star.slash" : "star") {
+                actions.perform {
+                    book.setFavorite(!book.isFavorite)
+                    try modelContext.save()
+                }
+            }
         }
         DropdownRow(title: "移至分类", systemImage: "folder") { categoryPanel = .move(targets.map(\.id)) }
         if multiple || book.file != nil {

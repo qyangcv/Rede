@@ -7,9 +7,15 @@ struct LibraryMenuContext {
     let open: (() -> Void)?
     let showInfo: (() -> Void)?
     let editInfo: (() -> Void)?
+    let favorite: Favorite?
     let export: (() -> Void)?
     let delete: (() -> Void)?
     let category: Category?
+
+    struct Favorite {
+        let isFavorite: Bool
+        let toggle: () -> Void
+    }
 
     struct Category {
         let categories: [BookCategory]
@@ -62,6 +68,11 @@ struct LibraryBookContextMenu: View {
             Button("打开", systemImage: "book", action: open)
             Button("显示简介", systemImage: "info.circle") { context.showInfo?() }
             Button("编辑信息", systemImage: "pencil") { context.editInfo?() }
+            if let favorite = context.favorite {
+                Button(favorite.isFavorite ? "取消收藏" : "收藏",
+                       systemImage: favorite.isFavorite ? "star.slash" : "star",
+                       action: favorite.toggle)
+            }
             LibraryCategoryMenu(context: context.category)
             Button("导出", systemImage: "square.and.arrow.up") { context.export?() }
             Button("删除", systemImage: "trash", role: .destructive) { context.delete?() }
@@ -98,6 +109,10 @@ struct LibraryFileCommands: View {
             .keyboardShortcut("n", modifiers: [.command, .shift])
             .disabled(context == nil)
         LibraryCategoryMenu(context: context?.category)
+        Button(context?.favorite?.isFavorite == true ? "取消收藏" : "收藏") {
+            context?.favorite?.toggle()
+        }
+        .disabled(context?.favorite == nil)
 
         Divider()
 

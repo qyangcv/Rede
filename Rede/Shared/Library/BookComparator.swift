@@ -19,6 +19,7 @@ struct BookComparator: SortComparator {
         case .title: lhs.name.localizedStandardCompare(rhs.name)
         case .author: lhs.author.localizedStandardCompare(rhs.author)
         case .category: Self.compareCategory(lhs.category, rhs.category)
+        case .favorite: Self.compare(lhs.isFavorite ? 1 : 0, rhs.isFavorite ? 1 : 0)
         case .wordCount: Self.compare(lhs.wordCount ?? -1, rhs.wordCount ?? -1)
         case .progress: Self.compare(lhs.progress ?? -1, rhs.progress ?? -1)
         case .readingTime: Self.compare(readingTimes[lhs.id] ?? .zero, readingTimes[rhs.id] ?? .zero)

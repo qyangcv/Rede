@@ -94,6 +94,8 @@ struct LibraryView: View {
                 switch section {
                 case .library:
                     return importFiles(urls, category: nil)
+                case .favorites:
+                    return false
                 case .category(let id):
                     guard let category = categories.first(where: { $0.id == id }) else { return false }
                     return importFiles(urls, category: category)
@@ -135,7 +137,7 @@ struct LibraryView: View {
             case .list:
                 BookTable(books: sortedBooks, readingTimes: readingTimes,
                           sorting: $settings.librarySorting,
-                          selection: $selection, open: open) { ids in
+                          selection: $selection, open: open, toggleFavorite: toggleFavorite) { ids in
                     let targets = visibleBooks.filter { ids.contains($0.id) }
                     LibraryBookContextMenu(selectionCount: targets.count, context: menuContext(for: targets))
                 }
@@ -143,12 +145,23 @@ struct LibraryView: View {
             }
         }
         .overlay {
-            if selectedCategory == nil && visibleBooks.isEmpty {
-                ContentUnavailableView(
-                    "书库是空的",
-                    systemImage: "books.vertical",
-                    description: Text("点击右上角“+”或拖入电子书")
-                )
+            if visibleBooks.isEmpty {
+                switch categorySelection {
+                case .library, nil:
+                    ContentUnavailableView(
+                        "书库是空的",
+                        systemImage: "books.vertical",
+                        description: Text("点击右上角“+”或拖入电子书")
+                    )
+                case .favorites:
+                    ContentUnavailableView(
+                        "暂无收藏",
+                        systemImage: "star",
+                        description: Text("右键书籍中可添加收藏")
+                    )
+                case .category:
+                    EmptyView()
+                }
             }
         }
         .onChange(of: books.map(\.id), initial: true) { _, ids in
@@ -157,7 +170,7 @@ struct LibraryView: View {
         .dropDestination(for: URL.self) { urls, _ in
             return importFiles(urls, category: selectedCategory)
         }
-        .navigationTitle(selectedCategory?.name ?? BookCategories.libraryName)
+        .navigationTitle(shelfTitle)
         .toolbar {
             if importQueue.isActive || (importQueue.hasPDFInBatch && importQueue.hasItems) {
                 ToolbarItem {
@@ -270,14 +283,25 @@ struct LibraryView: View {
         }
     }
 
+    private var shelfTitle: String {
+        switch categorySelection {
+        case .library, nil: BookCategories.libraryName
+        case .favorites: BookCategories.favoritesName
+        case .category: selectedCategory?.name ?? BookCategories.libraryName
+        }
+    }
+
     private var selectedCategory: BookCategory? {
         guard case .category(let id) = categorySelection else { return nil }
         return categories.first { $0.id == id }
     }
 
     private var visibleBooks: [Book] {
-        guard let category = selectedCategory else { return books }
-        return books.filter { $0.category?.id == category.id }
+        switch categorySelection {
+        case .library, nil: books
+        case .favorites: books.filter(\.isFavorite)
+        case .category(let id): books.filter { $0.category?.id == id }
+        }
     }
 
     private var selectedBooks: [Book] {
@@ -293,6 +317,9 @@ struct LibraryView: View {
             open: book.map { book in { open(book) } },
             showInfo: book.map { book in { bookToShowInfo = book } },
             editInfo: book.map { book in { bookToEdit = book } },
+            favorite: book.map { book in
+                LibraryMenuContext.Favorite(isFavorite: book.isFavorite) { toggleFavorite(book) }
+            },
             export: targets.isEmpty ? nil : { export(targets.map(\.id)) },
             delete: targets.isEmpty ? nil : { booksToDelete = targets },
             category: targets.isEmpty ? nil : LibraryMenuContext.Category(
@@ -302,6 +329,11 @@ struct LibraryView: View {
                 create: { categoryToEdit = CategoryEdit(books: targets) }
             )
         )
+    }
+
+    private func toggleFavorite(_ book: Book) {
+        book.setFavorite(!book.isFavorite)
+        save()
     }
 
     private func beginImport() {

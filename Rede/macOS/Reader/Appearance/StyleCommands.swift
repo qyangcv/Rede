@@ -107,21 +107,27 @@ struct ReaderStyleCommands: View {
         }
         .disabled(context == nil || weights.count < 2)
 
-        Button("增大字号", systemImage: "textformat.size.larger") {
-            settings.readerStyle.fontScale = min(settings.readerStyle.fontScale + ReaderStyle.fontScaleStep,
-                                                 ReaderStyle.fontScaleRange.upperBound)
-        }
-        .keyboardShortcut("+")
-        .disabled(context == nil || settings.readerStyle.fontScale >= ReaderStyle.fontScaleRange.upperBound)
-        Button("减小字号", systemImage: "textformat.size.smaller") {
-            settings.readerStyle.fontScale = max(settings.readerStyle.fontScale - ReaderStyle.fontScaleStep,
-                                                 ReaderStyle.fontScaleRange.lowerBound)
-        }
-        .keyboardShortcut("-")
-        .disabled(context == nil || settings.readerStyle.fontScale <= ReaderStyle.fontScaleRange.lowerBound)
-        Button("默认字号") { settings.readerStyle.fontScale = ReaderStyle.default.fontScale }
+        Menu("字号") {
+            Button("增大字号", systemImage: "textformat.size.larger") {
+                settings.readerStyle.fontScale = min(settings.readerStyle.fontScale + ReaderStyle.fontScaleStep,
+                                                     ReaderStyle.fontScaleRange.upperBound)
+            }
+            .keyboardShortcut("+")
+            .disabled(settings.readerStyle.fontScale >= ReaderStyle.fontScaleRange.upperBound)
+            Button("减小字号", systemImage: "textformat.size.smaller") {
+                settings.readerStyle.fontScale = max(settings.readerStyle.fontScale - ReaderStyle.fontScaleStep,
+                                                     ReaderStyle.fontScaleRange.lowerBound)
+            }
+            .keyboardShortcut("-")
+            .disabled(settings.readerStyle.fontScale <= ReaderStyle.fontScaleRange.lowerBound)
+            Divider()
+            Button("默认字号") {
+                settings.readerStyle.fontScale = ReaderStyle.default.fontScale
+            }
             .keyboardShortcut("0")
-            .disabled(context == nil || settings.readerStyle.fontScale == ReaderStyle.default.fontScale)
+            .disabled(settings.readerStyle.fontScale == ReaderStyle.default.fontScale)
+        }
+        .disabled(context == nil)
 
         Divider()
 

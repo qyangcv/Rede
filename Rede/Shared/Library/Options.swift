@@ -1,5 +1,11 @@
 import Foundation
 
+enum LibrarySection: Hashable {
+    case library
+    case favorites
+    case category(UUID)
+}
+
 enum LibraryLayout: String, CaseIterable, Identifiable, Codable {
     case grid, list
 
@@ -21,7 +27,7 @@ enum LibraryLayout: String, CaseIterable, Identifiable, Codable {
 }
 
 enum LibrarySort: String, CaseIterable, Identifiable, Codable {
-    case imported, lastRead, title, author, category, wordCount, progress, readingTime
+    case imported, lastRead, title, author, category, favorite, wordCount, progress, readingTime
 
     var id: Self { self }
 
@@ -30,6 +36,7 @@ enum LibrarySort: String, CaseIterable, Identifiable, Codable {
         case .title: "书名"
         case .author: "作者"
         case .category: "分类"
+        case .favorite: "收藏"
         case .imported: "添加日期"
         case .lastRead: "最近阅读"
         case .wordCount: "字数"

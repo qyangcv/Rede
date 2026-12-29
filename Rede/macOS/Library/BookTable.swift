@@ -1,3 +1,4 @@
+import Observation
 import SwiftUI
 
 struct BookTable<Menu: View>: View {
@@ -6,9 +7,11 @@ struct BookTable<Menu: View>: View {
     @Binding var sorting: LibrarySorting
     @Binding var selection: Set<Book.ID>
     let open: (Book) -> Void
+    let toggleFavorite: (Book) -> Void
     @ViewBuilder let menu: (Set<Book.ID>) -> Menu
 
     @AppStorage("BookTableColumns") private var columns = TableColumnCustomization<Book>()
+    @State private var hover = TableHover()
 
     private var sortOrder: Binding<[BookComparator]> {
         Binding {
@@ -84,6 +87,16 @@ struct BookTable<Menu: View>: View {
             .width(min: 140, ideal: 160)
             .customizationID("lastRead")
 
+            TableColumn(columnTitle(.favorite), sortUsing: comparator(.favorite)) { book in
+                FavoriteCell(
+                    book: book,
+                    hover: hover,
+                    toggle: { toggleFavorite(book) }
+                )
+            }
+            .width(min: 46, ideal: 52, max: 64)
+            .customizationID("favorite")
+
             TableColumn(columnTitle(.progress), sortUsing: comparator(.progress)) { book in
                 if let text = book.progressText {
                     Text(text)
@@ -111,5 +124,46 @@ struct BookTable<Menu: View>: View {
             guard ids.count == 1, let book = books.first(where: { ids.contains($0.id) }) else { return }
             open(book)
         }
+    }
+}
+
+@Observable
+private final class TableHover {
+    var hoveredID: Book.ID?
+}
+
+private struct FavoriteCell: View {
+    let book: Book
+    let hover: TableHover
+    let toggle: () -> Void
+
+    private var showsStar: Bool {
+        book.isFavorite || hover.hoveredID == book.id
+    }
+
+    var body: some View {
+        Button(action: toggle) {
+            Image(systemName: book.isFavorite ? "star.fill" : "star")
+                .font(.system(size: 13))
+                .foregroundStyle(.yellow)
+                .opacity(showsStar ? 1 : 0)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            if inside {
+                hover.hoveredID = book.id
+            } else if hover.hoveredID == book.id {
+                hover.hoveredID = nil
+            }
+        }
+        .onDisappear {
+            if hover.hoveredID == book.id {
+                hover.hoveredID = nil
+            }
+        }
+        .help(book.isFavorite ? "取消收藏" : "收藏")
+        .accessibilityLabel(book.isFavorite ? "取消收藏" : "收藏")
     }
 }

@@ -245,7 +245,7 @@ struct ReaderCompanionToggles: View {
         let inset = companion.inset(screenWidth: screenWidth)
         HStack(spacing: 2) {
             CompanionToggleButton(
-                systemImage: "pencil.line",
+                systemImage: "pencil",
                 label: "随笔",
                 help: ("显示随笔（⌥⌘E）", "隐藏随笔（⌥⌘E）"),
                 isActive: companion.essayPresented

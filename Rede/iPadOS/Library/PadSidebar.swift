@@ -3,7 +3,7 @@ import SwiftUI
 
 struct PadSidebar: View {
     let categories: [BookCategory]
-    @Binding var section: PadLibrarySection?
+    @Binding var section: LibrarySection?
     let actions: LibraryActions
 
     @Environment(\.modelContext) private var modelContext
@@ -15,13 +15,16 @@ struct PadSidebar: View {
 
     var body: some View {
         List(selection: $section) {
-            NavigationLink(value: PadLibrarySection.library) {
+            NavigationLink(value: LibrarySection.library) {
                 Label(BookCategories.libraryName, systemImage: "books.vertical")
+            }
+            NavigationLink(value: LibrarySection.favorites) {
+                Label(BookCategories.favoritesName, systemImage: "star.fill")
             }
             if !categories.isEmpty {
                 Section("分类") {
                     ForEach(categories) { category in
-                        NavigationLink(value: PadLibrarySection.category(category.id)) {
+                        NavigationLink(value: LibrarySection.category(category.id)) {
                             Label(category.name, systemImage: "folder")
                         }
                         .swipeActions(allowsFullSwipe: false) {
