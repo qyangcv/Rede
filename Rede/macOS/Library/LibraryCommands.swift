@@ -169,6 +169,17 @@ struct LibraryDisplayCommands: View {
         }
         .disabled(context == nil)
 
+        Menu("卡片尺寸") {
+            Picker("卡片尺寸", selection: $settings.libraryCardSize) {
+                ForEach(LibraryCardSize.allCases) { size in
+                    Text(size.name).tag(size)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        }
+        .disabled(context == nil || settings.libraryLayout != .grid)
+
         Menu("排序") {
             Picker("排序依据", selection: sort) {
                 ForEach(LibrarySort.allCases) { key in

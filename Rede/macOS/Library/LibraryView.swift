@@ -129,7 +129,7 @@ struct LibraryView: View {
             ))
             switch settings.libraryLayout {
             case .grid:
-                BookGrid(books: sortedBooks, selection: $selection, anchor: $anchor, open: open) { book in
+                BookGrid(books: sortedBooks, cardSize: settings.libraryCardSize, selection: $selection, anchor: $anchor, open: open) { book in
                     let targets = selection.contains(book.id) ? selectedBooks : [book]
                     LibraryBookContextMenu(selectionCount: targets.count, context: menuContext(for: targets))
                 }
@@ -203,6 +203,16 @@ struct LibraryView: View {
                         }
                     }
                     .pickerStyle(.inline)
+
+                    Divider()
+
+                    Picker("卡片尺寸", selection: $settings.libraryCardSize) {
+                        ForEach(LibraryCardSize.allCases) { size in
+                            Text(size.name).tag(size)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .disabled(settings.libraryLayout != .grid)
                 } label: {
                     Label(LibraryDisplayCommands.layoutMenuTitle, systemImage: settings.libraryLayout.icon)
                 }

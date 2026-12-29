@@ -1,7 +1,70 @@
 import SwiftUI
 
+enum LibraryCardSize: String, CaseIterable, Identifiable, Codable {
+    case small, medium, large
+
+    var id: Self { self }
+
+    var name: String {
+        switch self {
+        case .small: "小"
+        case .medium: "中"
+        case .large: "大"
+        }
+    }
+
+    var cardWidth: CGFloat {
+        switch self {
+        case .small: 120
+        case .medium: 150
+        case .large: 180
+        }
+    }
+
+    var minSpacing: CGFloat {
+        switch self {
+        case .small: 20
+        case .medium: 24
+        case .large: 28
+        }
+    }
+
+    var rowSpacing: CGFloat {
+        switch self {
+        case .small: 24
+        case .medium: 28
+        case .large: 32
+        }
+    }
+
+    var titleFont: Font {
+        switch self {
+        case .small: .system(size: 12)
+        case .medium: .system(size: 13)
+        case .large: .system(size: 14)
+        }
+    }
+
+    var detailFont: Font {
+        switch self {
+        case .small: .system(size: 11)
+        case .medium: .system(size: 12)
+        case .large: .system(size: 13)
+        }
+    }
+
+    var favoriteFont: Font {
+        switch self {
+        case .small: .system(size: 14)
+        case .medium: .system(size: 16)
+        case .large: .system(size: 18)
+        }
+    }
+}
+
 struct BookGrid<Menu: View>: View {
     let books: [Book]
+    let cardSize: LibraryCardSize
     @Binding var selection: Set<Book.ID>
     @Binding var anchor: Book.ID?
     let open: (Book) -> Void
@@ -10,11 +73,11 @@ struct BookGrid<Menu: View>: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let grid = Self.layout(width: proxy.size.width, cardWidth: 150, minSpacing: 24)
+            let grid = Self.layout(width: proxy.size.width, cardWidth: cardSize.cardWidth, minSpacing: cardSize.minSpacing)
             ScrollView {
-                LazyVGrid(columns: grid.columns, spacing: 28) {
+                LazyVGrid(columns: grid.columns, spacing: cardSize.rowSpacing) {
                     ForEach(books) { book in
-                        BookCard(book: book, isSelected: selection.contains(book.id))
+                        BookCard(book: book, isSelected: selection.contains(book.id), cardSize: cardSize)
                             .accessibilityElement(children: .combine)
                             .accessibilityIdentifier("library.book.\(book.name)")
                             .onTapGesture(count: 2) { open(book) }
@@ -23,7 +86,7 @@ struct BookGrid<Menu: View>: View {
                     }
                 }
                 .padding(.horizontal, grid.spacing)
-                .padding(.vertical, 28)
+                .padding(.vertical, cardSize.rowSpacing)
                 .frame(minHeight: proxy.size.height, alignment: .top)
                 .background {
                     Color.clear

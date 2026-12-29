@@ -6,13 +6,14 @@ struct BookCard: View {
     var showsFavorite = true
 
     #if os(macOS)
-    private static let titleFont = Font.callout
-    private static let detailFont = Font.caption
-    private static let favoriteFont = Font.system(size: 16)
+    var cardSize: LibraryCardSize = .medium
+    private var titleFont: Font { cardSize.titleFont }
+    private var detailFont: Font { cardSize.detailFont }
+    private var favoriteFont: Font { cardSize.favoriteFont }
     #else
-    private static let titleFont = Font.footnote
-    private static let detailFont = Font.caption2
-    private static let favoriteFont = Font.system(size: 14)
+    private var titleFont: Font { .footnote }
+    private var detailFont: Font { .caption2 }
+    private var favoriteFont: Font { .system(size: 14) }
     #endif
 
     var body: some View {
@@ -21,7 +22,7 @@ struct BookCard: View {
                 .overlay(alignment: .topTrailing) {
                     if showsFavorite && book.isFavorite {
                         Image(systemName: "star.fill")
-                            .font(Self.favoriteFont)
+                            .font(favoriteFont)
                             .foregroundStyle(.yellow)
                             .padding(6)
                             .accessibilityLabel("已收藏")
@@ -29,7 +30,7 @@ struct BookCard: View {
                 }
 
             Text(book.name)
-                .font(Self.titleFont)
+                .font(titleFont)
                 .lineLimit(1)
                 .help(book.name)
 
@@ -43,7 +44,7 @@ struct BookCard: View {
                         .fixedSize()
                 }
             }
-            .font(Self.detailFont)
+            .font(detailFont)
             .foregroundStyle(.secondary)
         }
         .contentShape(Rectangle())

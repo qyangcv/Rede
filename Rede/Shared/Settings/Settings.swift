@@ -68,6 +68,7 @@ final class Settings {
     var showProgressBarBookmarks: Bool { didSet { save() } }
     static let defaultAIPanelWidth: Double = 380
 
+    var libraryCardSize: LibraryCardSize { didSet { save() } }
     var readerTitle: ReaderTitle { didSet { save() } }
     var readerWindowMode: ReaderWindowMode { didSet { save() } }
     var restoreReaderWindows: Bool { didSet { save() } }
@@ -123,6 +124,7 @@ final class Settings {
         var showMarginNotes: Bool?
         var essayEnabled: Bool?
         #if os(macOS)
+        var libraryCardSize: LibraryCardSize?
         var showProgressBarBookmarks: Bool?
         var readerTitle: ReaderTitle?
         var readerWindowMode: ReaderWindowMode?
@@ -156,6 +158,7 @@ final class Settings {
         showMarginNotes = snapshot?.showMarginNotes ?? true
         essayEnabled = snapshot?.essayEnabled ?? false
         #if os(macOS)
+        libraryCardSize = snapshot?.libraryCardSize ?? .medium
         showProgressBarBookmarks = snapshot?.showProgressBarBookmarks ?? true
         readerTitle = snapshot?.readerTitle ?? .chapter
         readerWindowMode = snapshot?.readerWindowMode ?? .single
@@ -192,6 +195,7 @@ final class Settings {
             snapshot.showMarginNotes = showMarginNotes
             snapshot.essayEnabled = essayEnabled
             #if os(macOS)
+            snapshot.libraryCardSize = libraryCardSize
             snapshot.showProgressBarBookmarks = showProgressBarBookmarks
             snapshot.readerTitle = readerTitle
             snapshot.readerWindowMode = readerWindowMode
