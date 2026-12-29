@@ -109,7 +109,7 @@ release() {
   record
   if [[ -n $(git status --porcelain -- "$SCHEMA") ]]; then
     git add "$SCHEMA"
-    git commit --quiet -m "chore: 更新 CloudKit schema" -- "$SCHEMA"
+    git commit --quiet -m "clean: 更新 CloudKit schema" -- "$SCHEMA"
     echo "Committed $SCHEMA"
   fi
 
