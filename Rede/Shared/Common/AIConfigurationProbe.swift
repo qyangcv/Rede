@@ -130,7 +130,7 @@ struct AIConfigurationProbe: View {
             aiConfig.reloadFromStore()
             guard aiConfig.customProviders.first?.name == "Remote", visible() == "A",
                   aiConfig.modelID == "A" else { return "legacy metadata changed selection" }
-            record.isDeleted = true
+            record.isRemoved = true
             aiConfig.reloadFromStore()
             return aiConfig.customProviders.isEmpty && aiConfig.modelID.isEmpty ? "ok" : "stale preference"
         case "catalog":

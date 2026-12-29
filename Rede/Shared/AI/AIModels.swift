@@ -138,6 +138,7 @@ final class AIProviderRecord {
     var id: String = ""
     var isCustom: Bool = false
     var isDeleted: Bool = false
+    var isRemoved: Bool = false
     var name: String = ""
     var wireProtocolRaw: String = AIWireProtocol.responses.rawValue
     var baseURL: String = ""
@@ -151,6 +152,7 @@ final class AIProviderRecord {
         id: String = "",
         isCustom: Bool = false,
         isDeleted: Bool = false,
+        isRemoved: Bool = false,
         name: String = "",
         wireProtocolRaw: String = AIWireProtocol.responses.rawValue,
         baseURL: String = "",
@@ -162,7 +164,8 @@ final class AIProviderRecord {
     ) {
         self.id = id
         self.isCustom = isCustom
-        self.isDeleted = isDeleted
+        self.isDeleted = isDeleted || isRemoved
+        self.isRemoved = isRemoved || isDeleted
         self.name = name
         self.wireProtocolRaw = wireProtocolRaw
         self.baseURL = baseURL
@@ -171,6 +174,10 @@ final class AIProviderRecord {
         self.customModelsJSON = customModelsJSON
         self.hiddenModelsJSON = hiddenModelsJSON
         self.updatedAt = updatedAt
+    }
+
+    var isTombstoned: Bool {
+        isRemoved || isDeleted
     }
 }
 

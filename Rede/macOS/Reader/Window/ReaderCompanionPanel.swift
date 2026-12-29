@@ -93,6 +93,9 @@ final class ReaderCompanionState {
 
     func showAI(quote: AIQuoteAnchor?, in session: ReaderSession, reduceMotion: Bool) {
         guard session.book != nil else { return }
+        if essayPresented {
+            essay.close()
+        }
         bindAIIfNeeded(in: session)
         if let quote {
             ai.attachQuote(quote)

@@ -399,6 +399,15 @@ private struct ReaderWindowContent: View {
             stepSearch: moveSearch,
             toggleBookmark: toggleBookmark,
             showAnnotations: showAnnotations,
+            hasHighlights: !session.highlights.isEmpty,
+            copyHighlights: {
+                guard let document = session.exportDocument(), !document.isEmpty else { return }
+                MacAnnotationExport.copy(document)
+            },
+            exportHighlights: {
+                guard let document = session.exportDocument(), !document.isEmpty else { return }
+                MacAnnotationExport.save(document)
+            },
             showStyle: { drawer = .style }
         )
     }

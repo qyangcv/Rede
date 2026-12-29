@@ -22,6 +22,9 @@ struct ReaderMenuContext {
     let stepSearch: (Int) -> Void
     let toggleBookmark: () -> Void
     let showAnnotations: (Annotation.Kind) -> Void
+    let hasHighlights: Bool
+    let copyHighlights: () -> Void
+    let exportHighlights: () -> Void
     let showStyle: () -> Void
 }
 
@@ -96,5 +99,10 @@ struct ReaderMenuCommands: View {
             .disabled(context == nil)
         Button("显示高亮与笔记") { context?.showAnnotations(.highlight) }
             .disabled(context == nil)
+        Menu("导出高亮与笔记") {
+            Button("复制为 Markdown") { context?.copyHighlights() }
+            Button("导出为 Markdown") { context?.exportHighlights() }
+        }
+        .disabled(context?.hasHighlights != true)
     }
 }

@@ -126,7 +126,7 @@ func checkAISending(provider: CustomAIProvider) async -> String {
     let snapshot = AIBookSnapshot(
         bookID: book.id, title: book.name, author: "", toc: [], currentBreadcrumb: nil,
         currentChapter: nil, currentOffset: nil, progressText: nil, epubData: Data(),
-        spine: [], tocAnchors: [], conversion: nil, annotations: []
+        spine: [], tocAnchors: [], conversion: nil, annotations: [], essays: []
     )
     let catalog = AIModelCatalog.shared
     let aiConfig = AIConfig.shared

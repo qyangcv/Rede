@@ -326,6 +326,7 @@ private struct PadShelfContent: View {
         }
         Button("分享", systemImage: "square.and.arrow.up") { actions.share(targets) }
             .disabled(!targets.contains { $0.file != nil })
+        Button("导出高亮与笔记", systemImage: "highlighter") { actions.shareAnnotations(targets, in: modelContext) }
         Button("删除", systemImage: "trash", role: .destructive) { deleting = targets }
     }
 

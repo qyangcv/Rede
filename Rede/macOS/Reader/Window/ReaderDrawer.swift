@@ -98,9 +98,9 @@ struct ReaderDrawerOverlay: View {
                              onChoose: onChooseSearchHit, onClose: onClose)
                 .transaction { $0.animation = nil }
         case .annotations:
-            AnnotationPanel(toc: session.toc, bookmarks: session.bookmarks, highlights: session.highlights,
-                            kind: $annotationKind, progress: session.progress(of:),
-                            displayText: session.displayText) { annotation in
+            AnnotationPanel(book: session.book, toc: session.toc, bookmarks: session.bookmarks,
+                            highlights: session.highlights, kind: $annotationKind,
+                            progress: session.progress(of:), displayText: session.displayText) { annotation in
                 onClose()
                 session.jump(to: annotation)
             } onDelete: { annotation in

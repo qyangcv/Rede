@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 extension ReaderSession {
     func quoteFromSelection() async -> AIQuoteAnchor? {
@@ -50,6 +51,27 @@ extension ReaderSession {
                 note: item.note
             )
         }
+        let essayItems: [AIBookSnapshot.EssayItem]
+        if let context = book.modelContext {
+            let bookID = book.id
+            let descriptor = FetchDescriptor<Essay>(
+                predicate: #Predicate { $0.bookID == bookID },
+                sortBy: [SortDescriptor(\.updatedAt, order: .reverse), SortDescriptor(\.created, order: .reverse)]
+            )
+            let essays = (try? context.fetch(descriptor)) ?? []
+            essayItems = essays.compactMap { item in
+                guard !item.text.allSatisfy(\.isWhitespace) else { return nil }
+                return AIBookSnapshot.EssayItem(
+                    id: item.id,
+                    title: item.title,
+                    text: item.text,
+                    created: item.created,
+                    updated: item.lastUpdated
+                )
+            }
+        } else {
+            essayItems = []
+        }
         return AIBookSnapshot(
             bookID: book.id,
             title: displayText(book.name),
@@ -63,7 +85,8 @@ extension ReaderSession {
             spine: spine,
             tocAnchors: reader.tocAnchors,
             conversion: chineseConversion,
-            annotations: annotationItems
+            annotations: annotationItems,
+            essays: essayItems
         )
     }
 }

@@ -8,10 +8,19 @@ final class Essay {
     var text: String = ""
     var created: Date = Date.now
     var updated: Date = Date.now
+    var updatedAt: Date?
 
     init(bookID: String, text: String) {
+        let now = Date.now
         self.bookID = bookID
         self.text = text
+        self.created = now
+        self.updated = now
+        self.updatedAt = now
+    }
+
+    var lastUpdated: Date {
+        updatedAt ?? created
     }
 
     var title: String {

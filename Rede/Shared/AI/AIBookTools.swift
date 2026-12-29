@@ -23,6 +23,14 @@ struct AIBookSnapshot: Sendable {
         let note: String
     }
 
+    struct EssayItem: Sendable {
+        let id: String
+        let title: String
+        let text: String
+        let created: Date
+        let updated: Date
+    }
+
     let bookID: String
     let title: String
     let author: String
@@ -36,6 +44,7 @@ struct AIBookSnapshot: Sendable {
     let tocAnchors: [[String]]
     let conversion: ChineseConversion?
     let annotations: [AnnotationItem]
+    let essays: [EssayItem]
 }
 
 actor AIBookToolbox {
@@ -87,7 +96,7 @@ actor AIBookToolbox {
         var lines: [String] = [
             "你是 Rede 阅读器内置的中文阅读助手。回答应简洁、准确、贴合原书内容。",
             "严禁剧透用户当前阅读进度之后的情节，除非用户明确要求查看后续内容。",
-            "你可以调用工具查阅目录（get_toc）、按物理章节和偏移读取原文（read_chapter）、全文检索（search_book）以及查看用户的划线与笔记（get_annotations）。",
+            "你可以调用工具查阅目录（get_toc）、按物理章节和偏移读取原文（read_chapter）、全文检索（search_book）、查看用户的划线与笔记（get_annotations）以及阅读随笔（get_essays）。",
             "当上下文不足时请主动调用工具，不要编造书中不存在的情节或引文。",
             "",
             "<book>",
@@ -242,6 +251,20 @@ actor AIBookToolbox {
                 "additionalProperties": .bool(false),
             ])
         ),
+        AIToolDefinition(
+            name: "get_essays",
+            description: "获取用户在本书中的随笔（按最后更新时间倒序排列，返回完整内容）。随笔可能随时被用户修改，涉及随笔内容时请重新调用以获取最新版本。",
+            parameters: .object([
+                "type": .string("object"),
+                "properties": .object([
+                    "query": .object([
+                        "type": .string("string"),
+                        "description": .string("可选，按关键词筛选包含该内容的随笔"),
+                    ]),
+                ]),
+                "additionalProperties": .bool(false),
+            ])
+        ),
     ]
 
     func execute(name: String, arguments: String) async -> String {
@@ -256,6 +279,8 @@ actor AIBookToolbox {
                 return try await runSearchBook(args)
             case "get_annotations":
                 return runGetAnnotations(args)
+            case "get_essays":
+                return runGetEssays(args)
             default:
                 return Self.encodeJSON(["error": "未知工具：\(name)"])
             }
@@ -367,6 +392,27 @@ actor AIBookToolbox {
                 "end": item.end,
                 "text": item.text,
                 "note": item.note,
+            ]
+        }
+        return Self.encodeJSON([
+            "total": items.count,
+            "items": items,
+        ])
+    }
+
+    private func runGetEssays(_ args: [String: Any]) -> String {
+        let query = (args["query"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let filtered = query.isEmpty
+            ? snapshot.essays
+            : snapshot.essays.filter { $0.text.localizedCaseInsensitiveContains(query) }
+        let format = Date.ISO8601FormatStyle(timeZone: .current)
+        let items: [[String: Any]] = filtered.map { item in
+            [
+                "id": item.id,
+                "title": item.title,
+                "text": item.text,
+                "created": item.created.formatted(format),
+                "updated": item.updated.formatted(format),
             ]
         }
         return Self.encodeJSON([

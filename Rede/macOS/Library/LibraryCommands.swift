@@ -9,6 +9,7 @@ struct LibraryMenuContext {
     let editInfo: (() -> Void)?
     let favorite: Favorite?
     let export: (() -> Void)?
+    let exportAnnotations: (() -> Void)?
     let delete: (() -> Void)?
     let category: Category?
 
@@ -61,6 +62,7 @@ struct LibraryBookContextMenu: View {
         if selectionCount > 1 {
             LibraryCategoryMenu(context: context.category)
             Button("导出 \(selectionCount) 本", systemImage: "square.and.arrow.up") { context.export?() }
+            Button("导出 \(selectionCount) 本笔记", systemImage: "highlighter") { context.exportAnnotations?() }
             Button("删除 \(selectionCount) 本", systemImage: "trash", role: .destructive) {
                 context.delete?()
             }
@@ -75,6 +77,7 @@ struct LibraryBookContextMenu: View {
             }
             LibraryCategoryMenu(context: context.category)
             Button("导出", systemImage: "square.and.arrow.up") { context.export?() }
+            Button("导出高亮与笔记", systemImage: "highlighter") { context.exportAnnotations?() }
             Button("删除", systemImage: "trash", role: .destructive) { context.delete?() }
         }
     }
@@ -122,6 +125,8 @@ struct LibraryFileCommands: View {
             .disabled(context?.editInfo == nil)
         Button("导出") { context?.export?() }
             .disabled(context?.export == nil)
+        Button("导出高亮与笔记") { context?.exportAnnotations?() }
+            .disabled(context?.exportAnnotations == nil)
         Button("删除", role: .destructive) { context?.delete?() }
             .disabled(context?.delete == nil)
     }

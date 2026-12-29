@@ -211,6 +211,7 @@ final class AIConfig {
         let target = providerRecord(id: id, in: context)
         target.isCustom = true
         target.isDeleted = true
+        target.isRemoved = true
         target.name = ""
         target.baseURL = ""
         target.customModelsJSON = ""
@@ -237,7 +238,7 @@ final class AIConfig {
         let global = resolveUniqueSettingsRecord(in: context)
         let (providerWinners, prunedProviders) = resolveUniqueProviderRecords(in: context)
 
-        for record in providerWinners where record.isCustom && record.isDeleted {
+        for record in providerWinners where record.isCustom && record.isTombstoned {
             preferences.deleteProvider(id: record.id)
         }
 
@@ -250,7 +251,7 @@ final class AIConfig {
 
         for record in providerWinners {
             guard !record.id.isEmpty else { continue }
-            if preferences.deletedProviderIDs.contains(record.id) || record.isDeleted {
+            if preferences.deletedProviderIDs.contains(record.id) || record.isTombstoned {
                 pendingProviderSaves.removeValue(forKey: record.id)?.cancel()
                 if previousByID[record.id] != nil {
                     catalog.clearLocalCache(for: record.id)
@@ -372,6 +373,7 @@ final class AIConfig {
         if let custom = customProviders.first(where: { $0.id == id }) {
             target.isCustom = true
             target.isDeleted = false
+            target.isRemoved = false
             target.name = custom.name
             target.wireProtocolRaw = custom.wireProtocol.rawValue
             target.baseURL = custom.baseURL
@@ -380,6 +382,7 @@ final class AIConfig {
         } else {
             target.isCustom = false
             target.isDeleted = false
+            target.isRemoved = false
             target.name = ""
             target.wireProtocolRaw = AIWireProtocol.responses.rawValue
             target.baseURL = ""
@@ -442,6 +445,7 @@ final class AIConfig {
             let target = providerRecord(id: custom.id, in: context)
             target.isCustom = true
             target.isDeleted = false
+            target.isRemoved = false
             target.name = custom.name
             target.wireProtocolRaw = custom.wireProtocol.rawValue
             target.baseURL = custom.baseURL
@@ -462,6 +466,7 @@ final class AIConfig {
             let target = providerRecord(id: preset.id, in: context)
             target.isCustom = false
             target.isDeleted = false
+            target.isRemoved = false
             target.name = ""
             target.wireProtocolRaw = AIWireProtocol.responses.rawValue
             target.baseURL = ""

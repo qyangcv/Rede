@@ -110,8 +110,10 @@ final class EssayDraft {
         dirtySince = nil
         guard !isClosed, text != lastSavedText else { return }
         if let essay {
+            let now = Date.now
             essay.text = text
-            essay.updated = .now
+            essay.updated = now
+            essay.updatedAt = now
         } else if !isBlank {
             let created = Essay(bookID: bookID, text: text)
             context.insert(created)
@@ -179,7 +181,7 @@ final class EssaySession {
     private func latestEssay(bookID: String, context: ModelContext) -> Essay? {
         var descriptor = FetchDescriptor<Essay>(
             predicate: #Predicate { $0.bookID == bookID },
-            sortBy: [SortDescriptor(\.updated, order: .reverse)]
+            sortBy: [SortDescriptor(\.updatedAt, order: .reverse), SortDescriptor(\.created, order: .reverse)]
         )
         descriptor.fetchLimit = 1
         return try? context.fetch(descriptor).first
@@ -201,8 +203,10 @@ struct EssayPanel: View {
     init(bookID: String, session: EssaySession) {
         self.bookID = bookID
         self.session = session
-        _essays = Query(filter: #Predicate<Essay> { $0.bookID == bookID },
-                        sort: \Essay.updated, order: .reverse)
+        _essays = Query(
+            filter: #Predicate<Essay> { $0.bookID == bookID },
+            sort: [SortDescriptor(\Essay.updatedAt, order: .reverse), SortDescriptor(\Essay.created, order: .reverse)]
+        )
     }
 
     private var draft: EssayDraft? {
@@ -268,7 +272,7 @@ struct EssayPanel: View {
                             set: { _ in if essay.id != draft?.essay?.id { session.open(essay) } }
                         )) {
                             Text(title.isEmpty ? "无标题" : title)
-                            Text(essay.updated.formatted(.relative(presentation: .named)))
+                            Text(essay.lastUpdated.formatted(.relative(presentation: .named)))
                         }
                     }
                 }

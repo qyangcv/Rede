@@ -40,6 +40,28 @@ struct AnnotationList: View {
                                 onSelect(annotation)
                             }
                             .contextMenu {
+                                if kind == .highlight {
+                                    let quote = AnnotationExport.quoteText(of: annotation, displayText: displayText)
+                                    let hasNote = !AnnotationExport.noteText(of: annotation).isEmpty
+                                    if !quote.isEmpty {
+                                        Button("复制原文", systemImage: "doc.on.doc") {
+                                            MacAnnotationExport.copy(quote)
+                                        }
+                                    }
+                                    if hasNote {
+                                        Button("复制原文和笔记", systemImage: "text.quote") {
+                                            MacAnnotationExport.copy(
+                                                AnnotationExport.singleMarkdown(
+                                                    of: annotation,
+                                                    displayText: displayText
+                                                )
+                                            )
+                                        }
+                                    }
+                                    if !quote.isEmpty || hasNote {
+                                        Divider()
+                                    }
+                                }
                                 Button(kind == .bookmark ? "移除书签" : annotation.note.isEmpty ? "移除高亮" : "移除高亮与笔记",
                                        systemImage: "trash", role: .destructive) {
                                     onDelete(annotation)

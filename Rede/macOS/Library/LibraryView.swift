@@ -321,6 +321,7 @@ struct LibraryView: View {
                 LibraryMenuContext.Favorite(isFavorite: book.isFavorite) { toggleFavorite(book) }
             },
             export: targets.isEmpty ? nil : { export(targets.map(\.id)) },
+            exportAnnotations: targets.isEmpty ? nil : { exportAnnotations(targets.map(\.id)) },
             delete: targets.isEmpty ? nil : { booksToDelete = targets },
             category: targets.isEmpty ? nil : LibraryMenuContext.Category(
                 categories: categories,
@@ -385,6 +386,24 @@ struct LibraryView: View {
                 }
             }
             if ids.count == 1 { exportFile = files.first } else { write(files) }
+        } catch {
+            errors.append(error.localizedDescription)
+        }
+    }
+
+    private func exportAnnotations(_ ids: [Book.ID]) {
+        do {
+            let fetched = try modelContext.books(ids)
+            let byID = Dictionary(fetched.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let documents = ids.compactMap { id -> AnnotationExport.Document? in
+                guard let book = byID[id] else { return nil }
+                return AnnotationExport.Document(book: book, in: modelContext)
+            }
+            guard !documents.isEmpty else {
+                errors.append(AnnotationExportError.empty(multiple: ids.count > 1).localizedDescription)
+                return
+            }
+            MacAnnotationExport.export(documents) { errors.append($0) }
         } catch {
             errors.append(error.localizedDescription)
         }
