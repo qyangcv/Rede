@@ -91,9 +91,29 @@ private struct SplitResizeHandle: NSViewRepresentable {
         var onDragChange: ((Bool) -> Void)?
 
         private var trackingArea: NSTrackingArea?
+        private var isHovering = false
         private var isDragging = false
         private var dragStartX: CGFloat = 0
         private var dragStartWidth: CGFloat = 0
+
+        private var isMouseInside: Bool {
+            guard let window else { return false }
+            let location = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            return bounds.contains(location)
+        }
+
+        private func setHovering(_ inside: Bool, deferNotify: Bool = false) {
+            guard isHovering != inside else { return }
+            isHovering = inside
+            if deferNotify {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.onHoverChange?(self.isHovering)
+                }
+            } else {
+                onHoverChange?(inside)
+            }
+        }
 
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
             true
@@ -105,17 +125,19 @@ private struct SplitResizeHandle: NSViewRepresentable {
 
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
-            if let trackingArea {
-                removeTrackingArea(trackingArea)
+            if trackingArea == nil {
+                let area = NSTrackingArea(
+                    rect: .zero,
+                    options: [.mouseEnteredAndExited, .mouseMoved, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+                    owner: self,
+                    userInfo: nil
+                )
+                addTrackingArea(area)
+                trackingArea = area
             }
-            let area = NSTrackingArea(
-                rect: .zero,
-                options: [.mouseEnteredAndExited, .mouseMoved, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
-                owner: self,
-                userInfo: nil
-            )
-            addTrackingArea(area)
-            trackingArea = area
+            if isHovering, !isDragging, !isMouseInside {
+                setHovering(false, deferNotify: true)
+            }
         }
 
         override func cursorUpdate(with event: NSEvent) {
@@ -123,8 +145,9 @@ private struct SplitResizeHandle: NSViewRepresentable {
         }
 
         override func mouseEntered(with event: NSEvent) {
+            guard isMouseInside else { return }
             NSCursor.resizeLeftRight.set()
-            onHoverChange?(true)
+            setHovering(true)
         }
 
         override func mouseMoved(with event: NSEvent) {
@@ -133,7 +156,7 @@ private struct SplitResizeHandle: NSViewRepresentable {
 
         override func mouseExited(with event: NSEvent) {
             if !isDragging {
-                onHoverChange?(false)
+                setHovering(false)
             }
         }
 
@@ -158,7 +181,7 @@ private struct SplitResizeHandle: NSViewRepresentable {
             onDragChange?(false)
             let location = convert(event.locationInWindow, from: nil)
             let inside = bounds.contains(location)
-            onHoverChange?(inside)
+            setHovering(inside)
             if inside {
                 NSCursor.resizeLeftRight.set()
             } else {
