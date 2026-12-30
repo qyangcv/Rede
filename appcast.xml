@@ -3,26 +3,33 @@
     <channel>
         <title>Rede</title>
         <item>
-            <title>2.8.7</title>
-            <pubDate>Tue, 29 Dec 2026 14:25:39 +0800</pubDate>
-            <sparkle:version>202612291422</sparkle:version>
-            <sparkle:shortVersionString>2.8.7</sparkle:shortVersionString>
+            <title>2.8.8</title>
+            <pubDate>Wed, 30 Dec 2026 17:57:53 +0800</pubDate>
+            <sparkle:version>202612301754</sparkle:version>
+            <sparkle:shortVersionString>2.8.8</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <description>&lt;h3&gt;新增功能&lt;/h3&gt;
 &lt;ul&gt;
-&lt;li&gt;支持导出高亮与笔记&lt;/li&gt;
-&lt;li&gt;新增书籍收藏功能，微调 UI&lt;/li&gt;
-&lt;li&gt;新增「随笔」功能&lt;/li&gt;
-&lt;li&gt;AI 会话的标题现在由同一模型自动生成&lt;/li&gt;
+&lt;li&gt;新增 epub editor 功能，支持对书籍原始内容进行编辑&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;体验优化&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;「随笔」排版提高可读性，监听 copy 事件写入规范化后的纯文本&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3&gt;问题修复&lt;/h3&gt;
 &lt;ul&gt;
-&lt;li&gt;修复深色模式使用平移翻页，页面间出现亮缝的问题&lt;/li&gt;
-&lt;li&gt;移除了「Rede」菜单底部多余的空白&lt;/li&gt;
-&lt;li&gt;修复了 macOS 更新下载时，进度条先满再回退的问题&lt;/li&gt;
+&lt;li&gt;修复随笔区域无法正常编辑的问题&lt;/li&gt;
+&lt;li&gt;修复首次打开AI侧边栏时分隔线异常高亮的问题&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;其他变更&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;移除无障碍属性提示 &amp;quot;chapter&amp;quot;&lt;/li&gt;
+&lt;li&gt;清理简化菜单栏，将菜单栏主要功能分为「书库」和「阅读」两组&lt;/li&gt;
+&lt;li&gt;更新 commit 约定&lt;/li&gt;
+&lt;li&gt;卡片布局支持三种卡片尺寸&lt;/li&gt;
 &lt;/ul&gt;
 </description>
-            <enclosure url="https://github.com/qyangcv/Rede/releases/download/v2.8.7/Rede-2.8.7.dmg" length="14439253" type="application/octet-stream" sparkle:edSignature="4ubOAOuaUrzlAATBb8dqwiX81QSGhtBnWNKeZ4bScXfrVm4l77rWkQ8toTCW+frsNPMv9xYwAl/iabw9bLilDg==" />
+            <enclosure url="https://github.com/qyangcv/Rede/releases/download/v2.8.8/Rede-2.8.8.dmg" length="16480630" type="application/octet-stream" sparkle:edSignature="egCP9byV1QEvlKkI04DhOmFzQv30BWqXKvCJK72VjXHyhb26fLLnTG7jbOLeKpmqR50T6e1hUg30GjE9duFMDg==" />
         </item>
         <item>
             <title>2.8.7-beta.1</title>
