@@ -109,6 +109,7 @@ struct PageRendererHost: View {
             ForEach(PageDirection.allCases, id: \.self) { direction in
                 if let reader = pages.readers[direction] {
                     ReaderWebViewContainer(reader: reader)
+                        .id(ObjectIdentifier(reader))
                 }
             }
         }

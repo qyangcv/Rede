@@ -20,9 +20,10 @@ final class Annotation {
     var created: Date = Date.now
     var tocID: String?
     var colorRaw: String = HighlightColor.yellow.rawValue
+    var coordinateVersion: String?
 
     init(bookID: String, kind: Kind, chapter: Int, start: Int, end: Int, text: String, tocID: String?,
-         color: HighlightColor = .yellow) {
+         color: HighlightColor = .yellow, coordinateVersion: String? = nil) {
         self.bookID = bookID
         self.kindRaw = kind.rawValue
         self.chapter = chapter
@@ -31,6 +32,7 @@ final class Annotation {
         self.text = text
         self.tocID = tocID
         self.colorRaw = color.rawValue
+        self.coordinateVersion = coordinateVersion
     }
 
     var kind: Kind? { Kind(rawValue: kindRaw) }
@@ -92,10 +94,12 @@ final class AnnotationStore {
     private static let log = Logger(subsystem: "Rede", category: "Annotation")
 
     private let bookID: String
+    private let coordinateVersion: String?
     private let context: ModelContext
 
-    init(bookID: String, context: ModelContext) {
+    init(bookID: String, coordinateVersion: String? = nil, context: ModelContext) {
         self.bookID = bookID
+        self.coordinateVersion = coordinateVersion
         self.context = context
     }
 
@@ -114,7 +118,8 @@ final class AnnotationStore {
 
     func addBookmark(chapter: Int, offset: Int, text: String, tocID: String?) {
         context.insert(Annotation(bookID: bookID, kind: .bookmark, chapter: chapter,
-                                  start: offset, end: offset, text: text, tocID: tocID))
+                                  start: offset, end: offset, text: text, tocID: tocID,
+                                  coordinateVersion: coordinateVersion))
         save()
     }
 
@@ -122,7 +127,8 @@ final class AnnotationStore {
         if let merge = selection.merge,
            let existing = annotations().first(where: {
                $0.id == merge.id && $0.kind == .highlight && $0.chapter == selection.chapter &&
-               $0.start == merge.start && $0.end == merge.end && $0.highlightColor == color
+               $0.start == merge.start && $0.end == merge.end && $0.highlightColor == color &&
+               $0.coordinateVersion == coordinateVersion
            }) {
             if selection.start < existing.start {
                 existing.start = selection.start
@@ -136,7 +142,7 @@ final class AnnotationStore {
 
         let annotation = Annotation(bookID: bookID, kind: .highlight, chapter: selection.chapter,
                                     start: selection.start, end: selection.end, text: selection.text,
-                                    tocID: tocID, color: color)
+                                    tocID: tocID, color: color, coordinateVersion: coordinateVersion)
         context.insert(annotation)
         save()
         return annotation

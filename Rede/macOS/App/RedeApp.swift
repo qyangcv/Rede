@@ -11,6 +11,7 @@ struct RedeApp: App {
 
     @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
     private var readers: ReaderWindowStore { appDelegate.readers }
+    private var editors: EpubEditorWindowStore { appDelegate.editors }
     private let appUpdater = AppUpdater()
 
     init () {
@@ -64,6 +65,7 @@ struct RedeApp: App {
         .modelContainer(.library)
         #endif
         .environment(readers)
+        .environment(editors)
         .commands {
             CommandGroup(after: .appInfo) {
                 CheckForUpdatesView(updater: appUpdater.updater)
@@ -80,6 +82,9 @@ struct RedeApp: App {
             }
             CommandMenu("阅读") {
                 ReaderMenuCommands()
+            }
+            CommandMenu("编辑器") {
+                EditorMenuCommands(state: editors.commandState)
             }
             CommandGroup(before: .windowList) {
                 OpenLibraryCommand()
@@ -120,6 +125,10 @@ struct RedeApp: App {
             }
         }
         .environment(readers)
+        .environment(editors)
+        #if !REDE_TESTING
+        .modelContainer(.library)
+        #endif
         .windowManagerRole(.principal)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
@@ -129,6 +138,7 @@ struct RedeApp: App {
             SettingsView()
                 .environment(appUpdater)
                 .environment(readers)
+                .environment(editors)
                 #if !REDE_TESTING
                 .modelContainer(.library)
                 #endif

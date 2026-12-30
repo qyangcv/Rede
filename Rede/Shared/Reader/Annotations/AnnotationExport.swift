@@ -30,6 +30,7 @@ enum AnnotationExport {
         let toc: [TOCItem]
         let annotations: [Annotation]
         let colorFilter: HighlightColor?
+        let currentCoordinateVersion: String?
         let displayText: (String) -> String
 
         var count: Int {
@@ -58,6 +59,7 @@ enum AnnotationExport {
             toc: [TOCItem],
             annotations: [Annotation],
             colorFilter: HighlightColor?,
+            currentCoordinateVersion: String? = nil,
             displayText: @escaping (String) -> String
         ) {
             self.title = title
@@ -65,6 +67,7 @@ enum AnnotationExport {
             self.toc = toc
             self.annotations = annotations
             self.colorFilter = colorFilter
+            self.currentCoordinateVersion = currentCoordinateVersion
             self.displayText = displayText
         }
 
@@ -81,6 +84,7 @@ enum AnnotationExport {
                 toc: toc,
                 annotations: annotations,
                 colorFilter: colorFilter,
+                currentCoordinateVersion: book.file?.coordinateVersion,
                 displayText: displayText
             )
         }
@@ -123,8 +127,15 @@ enum AnnotationExport {
                 return (item.id, Array(headings.prefix(Self.maxHeadingDepth)))
             })
 
+            let matched = currentCoordinateVersion == nil
+                ? annotations
+                : annotations.filter { $0.coordinateVersion == currentCoordinateVersion }
+            let mismatched = currentCoordinateVersion == nil
+                ? []
+                : annotations.filter { $0.coordinateVersion != currentCoordinateVersion }
+
             var currentPath: [Heading] = []
-            for annotation in annotations {
+            for annotation in matched {
                 let targetPath = annotation.tocID.flatMap { pathsByID[$0] } ?? []
                 if !targetPath.isEmpty {
                     var common = 0
@@ -147,6 +158,20 @@ enum AnnotationExport {
                 let note = AnnotationExport.noteText(of: annotation)
                 if !note.isEmpty {
                     blocks.append(note)
+                }
+            }
+
+            if !mismatched.isEmpty {
+                blocks.append("## 待重新定位")
+                for annotation in mismatched {
+                    let quote = AnnotationExport.quoteText(of: annotation, displayText: displayText)
+                    let renderedQuote = quote.isEmpty ? "（插图）" : quote
+                    blocks.append(AnnotationExport.blockquote(renderedQuote))
+
+                    let note = AnnotationExport.noteText(of: annotation)
+                    if !note.isEmpty {
+                        blocks.append(note)
+                    }
                 }
             }
             return blocks.joined(separator: "\n\n")
@@ -206,9 +231,10 @@ extension ReaderSession {
         colorFilter: HighlightColor? = nil
     ) -> AnnotationExport.Document? {
         guard let book else { return nil }
+        let allHighlights = highlights + mismatchedAnnotations.filter { $0.kind == .highlight }
         let resolved = annotations ?? (colorFilter.map { filter in
-            highlights.filter { $0.highlightColor == filter }
-        } ?? highlights)
+            allHighlights.filter { $0.highlightColor == filter }
+        } ?? allHighlights)
         return AnnotationExport.Document(
             book: book,
             toc: toc,

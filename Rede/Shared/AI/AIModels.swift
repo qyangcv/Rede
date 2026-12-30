@@ -21,11 +21,13 @@ final class AIConversation {
     var anchorOffset: Int?
     var titleMessageCount: Int = 0
     var titleAnchorChapter: Int?
+    var coordinateVersion: String?
 
     init(id: String = UUID().uuidString, bookID: String, title: String = "",
          createdAt: Date = .now, updatedAt: Date = .now,
          anchorChapter: Int? = nil, anchorOffset: Int? = nil,
-         titleMessageCount: Int = 0, titleAnchorChapter: Int? = nil) {
+         titleMessageCount: Int = 0, titleAnchorChapter: Int? = nil,
+         coordinateVersion: String? = nil) {
         self.id = id
         self.bookID = bookID
         self.title = title
@@ -35,6 +37,7 @@ final class AIConversation {
         self.anchorOffset = anchorOffset
         self.titleMessageCount = titleMessageCount
         self.titleAnchorChapter = titleAnchorChapter
+        self.coordinateVersion = coordinateVersion
     }
 }
 
@@ -65,13 +68,15 @@ final class AIMessage {
     var statusRaw: String = Status.completed.rawValue
     var createdAt: Date = Date.now
     var orderIndex: Int = 0
+    var coordinateVersion: String?
 
     init(id: String = UUID().uuidString, bookID: String, conversationID: String,
          role: Role, content: String, reasoning: String? = nil,
          quotedText: String? = nil, anchorChapter: Int? = nil,
          anchorStart: Int? = nil, anchorEnd: Int? = nil,
          model: String? = nil, status: Status = .completed,
-         createdAt: Date = .now, orderIndex: Int = 0) {
+         createdAt: Date = .now, orderIndex: Int = 0,
+         coordinateVersion: String? = nil) {
         self.id = id
         self.bookID = bookID
         self.conversationID = conversationID
@@ -86,6 +91,7 @@ final class AIMessage {
         self.statusRaw = status.rawValue
         self.createdAt = createdAt
         self.orderIndex = orderIndex
+        self.coordinateVersion = coordinateVersion
     }
 
     var role: Role { Role(rawValue: roleRaw) ?? .user }
@@ -101,6 +107,12 @@ final class AIMessage {
             end: anchorEnd,
             chapterTitle: chapterTitle(anchorChapter, anchorStart)
         )
+    }
+
+    func quoteAnchor(matching coordinateVersion: String?,
+                     chapterTitle: (Int, Int) -> String? = { _, _ in nil }) -> AIQuoteAnchor? {
+        guard self.coordinateVersion == coordinateVersion else { return nil }
+        return quoteAnchor(chapterTitle: chapterTitle)
     }
 }
 
@@ -223,7 +235,8 @@ final class AIStore {
     @discardableResult
     func createConversation(title: String = "", anchorChapter: Int? = nil, anchorOffset: Int? = nil) -> AIConversation {
         let conversation = AIConversation(bookID: bookID, title: title,
-                                          anchorChapter: anchorChapter, anchorOffset: anchorOffset)
+                                          anchorChapter: anchorChapter, anchorOffset: anchorOffset,
+                                          coordinateVersion: currentCoordinateVersion())
         context.insert(conversation)
         save()
         return conversation
@@ -247,7 +260,8 @@ final class AIStore {
             anchorEnd: quote?.end,
             model: model,
             status: status,
-            orderIndex: orderIndex
+            orderIndex: orderIndex,
+            coordinateVersion: currentCoordinateVersion()
         )
         context.insert(message)
         conversation.updatedAt = .now
@@ -257,6 +271,13 @@ final class AIStore {
         }
         save()
         return message
+    }
+
+    private func currentCoordinateVersion() -> String? {
+        let id = bookID
+        var descriptor = FetchDescriptor<Book>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return (try? context.fetch(descriptor).first)?.file?.coordinateVersion
     }
 
     func updateTitle(_ title: String, messageCount: Int, anchorChapter: Int?, for conversation: AIConversation) {

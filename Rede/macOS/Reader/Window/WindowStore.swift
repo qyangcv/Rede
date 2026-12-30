@@ -1,10 +1,12 @@
 import Foundation
 import Observation
 import SwiftData
+import os
 
 @Observable
 @MainActor
 final class ReaderWindowStore {
+    private static let log = Logger(subsystem: "Rede", category: "ReaderWindowStore")
     struct OpenResult {
         let open: UUID
         let dismiss: [UUID]
@@ -81,6 +83,27 @@ final class ReaderWindowStore {
     func flushAll() {
         for session in sessions.values {
             session.flush()
+        }
+    }
+
+    func flush(bookID: Book.ID) {
+        for session in sessions.values where session.book?.id == bookID {
+            session.flush()
+        }
+    }
+
+    func replaceContentRevision(for bookID: Book.ID, context: ModelContext, preparsedEpub: EpubBook? = nil) {
+        let targets = sessions.values.filter { $0.book?.id == bookID }
+        guard !targets.isEmpty else { return }
+        let descriptor = FetchDescriptor<Book>(predicate: #Predicate { $0.id == bookID })
+        let fetchedBook = (try? context.fetch(descriptor))?.first(where: { $0.file != nil })
+        for session in targets {
+            guard let book = fetchedBook ?? session.book else { continue }
+            do {
+                try session.replaceContentRevision(for: book, context: context, preparsedEpub: preparsedEpub)
+            } catch {
+                Self.log.error("Failed to replace content revision for \(bookID, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            }
         }
     }
 

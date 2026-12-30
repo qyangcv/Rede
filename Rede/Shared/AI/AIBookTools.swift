@@ -49,18 +49,25 @@ struct AIBookSnapshot: Sendable {
 
 actor AIBookToolbox {
     private var snapshot: AIBookSnapshot
+    private var cacheKey: String
     private var indexTask: Task<BookSearch, Error>?
 
     init(snapshot: AIBookSnapshot) {
         self.snapshot = snapshot
+        self.cacheKey = BookSearch.resolvedCacheKey(for: snapshot.bookID)
     }
 
     func update(_ snapshot: AIBookSnapshot) {
-        if self.snapshot.bookID != snapshot.bookID || self.snapshot.conversion != snapshot.conversion {
+        let nextCacheKey = BookSearch.resolvedCacheKey(for: snapshot.bookID)
+        if self.snapshot.bookID != snapshot.bookID
+            || self.cacheKey != nextCacheKey
+            || self.snapshot.epubData != snapshot.epubData
+            || self.snapshot.conversion != snapshot.conversion {
             indexTask?.cancel()
             indexTask = nil
         }
         self.snapshot = snapshot
+        self.cacheKey = nextCacheKey
     }
 
     func ensureIndex() async throws -> BookSearch {
@@ -69,14 +76,17 @@ actor AIBookToolbox {
         if let indexTask {
             task = indexTask
         } else {
-            task = Task { [snapshot] in
+            let currentSnapshot = snapshot
+            let key = cacheKey
+            task = Task {
                 let prepared = try await BookSearch.prepare(
-                    id: snapshot.bookID,
-                    data: snapshot.epubData,
-                    spine: snapshot.spine,
-                    tocAnchors: snapshot.tocAnchors
+                    id: currentSnapshot.bookID,
+                    cacheKey: key,
+                    data: currentSnapshot.epubData,
+                    spine: currentSnapshot.spine,
+                    tocAnchors: currentSnapshot.tocAnchors
                 )
-                return try await prepared.applying(snapshot.conversion)
+                return try await prepared.applying(currentSnapshot.conversion)
             }
             indexTask = task
         }

@@ -1,4 +1,5 @@
 import AppKit
+import SwiftData
 import SwiftUI
 
 struct ReaderWindow: View {
@@ -35,6 +36,9 @@ private struct ReaderWindowContent: View {
     let turner: any PageTurner
     let screenWidth: CGFloat
     @Environment(ReaderSession.self) private var session
+    @Environment(ReaderWindowStore.self) private var readers
+    @Environment(EpubEditorWindowStore.self) private var editors
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var settings: Settings { .shared }
@@ -48,6 +52,7 @@ private struct ReaderWindowContent: View {
     @State private var search = ReaderSearch()
     @State private var activeSearchRow: Int?
     @State private var searchBarOffset: CGSize = .zero
+    @State private var editorOpenError: String?
     @AppStorage(ReaderToolState.annotationKindKey) private var annotationKind = Annotation.Kind.bookmark
 
     private var isSwiping: Bool {
@@ -102,6 +107,17 @@ private struct ReaderWindowContent: View {
             .toolbar(removing: settings.readerTitle == .hidden ? .title : nil)
             .onDisappear(perform: detachReaderCallbacks)
             .focusedSceneValue(\.readerMenuContext, menuContext)
+            .alert(
+                "无法打开编辑器",
+                isPresented: Binding(
+                    get: { editorOpenError != nil },
+                    set: { if !$0 { editorOpenError = nil } }
+                )
+            ) {
+                Button("好") {}
+            } message: {
+                Text(editorOpenError ?? "")
+            }
     }
 
     private var readerPane: some View {
@@ -411,8 +427,23 @@ private struct ReaderWindowContent: View {
                 guard let document = session.exportDocument(), !document.isEmpty else { return }
                 MacAnnotationExport.save(document)
             },
-            showStyle: { drawer = .style }
+            showStyle: { drawer = .style },
+            editEpub: session.book.map { book in
+                { openEditor(for: book) }
+            }
         )
+    }
+
+    private func openEditor(for book: Book) {
+        let currentPosition = reader.position ?? session.position
+        let target: EditorOpenTarget? = currentPosition.map {
+            .chapter(index: $0.chapter, offset: $0.offset)
+        }
+        do {
+            try editors.open(book: book, initialTarget: target, context: modelContext, readers: readers)
+        } catch {
+            editorOpenError = error.localizedDescription
+        }
     }
 
     private func showAnnotations(_ kind: Annotation.Kind) {

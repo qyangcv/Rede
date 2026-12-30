@@ -26,6 +26,7 @@ struct ReaderMenuContext {
     let copyHighlights: () -> Void
     let exportHighlights: () -> Void
     let showStyle: () -> Void
+    let editEpub: (() -> Void)?
 }
 
 extension FocusedValues {
@@ -101,7 +102,15 @@ struct ReaderMenuCommands: View {
             .disabled(context?.canTurnBack != true)
         Button("下一页") { context?.turn(.next) }
             .disabled(context?.canTurnForward != true)
+        if settings.epubEditorEnabled {
+            Divider()
+            Button("在 Editor 中打开") { context?.editEpub?() }
+                .disabled(context?.editEpub == nil)
+        }
         #if DEBUG
+        if settings.epubEditorEnabled {
+            Divider()
+        }
         Toggle("使用自定义松手动画", isOn: $customRelease)
             .keyboardShortcut("j", modifiers: [.command, .option])
             .disabled(context == nil)

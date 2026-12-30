@@ -8,7 +8,7 @@ enum SettingsTab: Hashable {
     case ai
     case pdf
     case storage
-    case update
+    case developer
 }
 
 @MainActor
@@ -47,8 +47,8 @@ struct SettingsView: View {
                 StoragePane()
                     .frame(width: 510, height: 252)
             }
-            Tab("更新", systemImage: "arrow.trianglehead.2.clockwise", value: SettingsTab.update) {
-                UpdatePane()
+            Tab("开发者", systemImage: "hammer", value: SettingsTab.developer) {
+                DeveloperPane()
                     .frame(width: 480, height: 300)
             }
         }

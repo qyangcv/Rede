@@ -1,3 +1,4 @@
+import AppKit
 import SwiftData
 import SwiftUI
 
@@ -45,7 +46,9 @@ struct BookStorageView: View {
         }
         .alert("删除选中的 \(targets.count) 本书？", isPresented: $confirming) {
             Button("取消", role: .cancel) {}
-            Button("删除书籍", role: .destructive) { deleteBooks() }
+            Button("删除书籍", role: .destructive) {
+                Task { await deleteBooks() }
+            }
         } message: {
             let sync = CloudSync.isActive ? "删除将通过 iCloud 同步到其他设备。" : ""
             Text("书籍及其书签、笔记、高亮、阅读记录、进度和 AI 对话都会被删除。\(sync)此操作无法撤销。")
@@ -91,8 +94,14 @@ struct BookStorageView: View {
         confirming = true
     }
 
-    private func deleteBooks() {
+    private func deleteBooks() async {
         let chosen = books.filter { targets.contains($0.id) }
+        let chosenIDs = chosen.map(\.id)
+        let editors = (NSApp.delegate as? AppDelegate)?.editors
+        if let editors {
+            let confirmed = await editors.confirmAndCloseEditors(for: chosenIDs)
+            guard confirmed else { return }
+        }
         for book in chosen {
             if let window = readers.close(bookID: book.id) {
                 dismissWindow(id: RedeApp.readerWindowID, value: window)
@@ -106,6 +115,7 @@ struct BookStorageView: View {
                 context.rollback()
                 throw error
             }
+            editors?.cleanupPersistedStateIfNoBookRemains(for: chosenIDs, in: context)
         } catch {
             errorMessage = error.localizedDescription
         }

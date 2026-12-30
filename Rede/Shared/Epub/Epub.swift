@@ -1,8 +1,9 @@
 import Foundation
 import Kanna
 import ZIPFoundation
+import os
 
-nonisolated struct EpubModel {
+nonisolated struct EpubModel: Sendable {
     let metadata: EpubMetadata
     let manifest: [String: EpubManifestItem]
     let spine: [EpubManifestItem]
@@ -10,7 +11,7 @@ nonisolated struct EpubModel {
     let cover: EpubManifestItem?
 }
 
-nonisolated struct EpubMetadata {
+nonisolated struct EpubMetadata: Sendable {
     static func decodedAuthor(_ value: String) -> String {
         guard value.contains("&") else { return value }
         return value.replacing(/&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);/) { match in
@@ -29,7 +30,7 @@ nonisolated struct EpubMetadata {
     let isbn: String?
 }
 
-nonisolated struct EpubManifestItem {
+nonisolated struct EpubManifestItem: Sendable {
     let path: String
     let mediaType: String
     let properties: Set<String>
@@ -39,7 +40,7 @@ nonisolated struct EpubManifestItem {
     }
 }
 
-nonisolated struct EpubTocEntry: Identifiable {
+nonisolated struct EpubTocEntry: Identifiable, Sendable {
     let id: String
     let title: String
     let path: String
@@ -47,7 +48,7 @@ nonisolated struct EpubTocEntry: Identifiable {
     let children: [EpubTocEntry]
 }
 
-nonisolated struct EpubBook {
+nonisolated struct EpubBook: Sendable {
     let model: EpubModel
     let fetcher: EpubFetcher
 }
@@ -251,20 +252,43 @@ nonisolated private func normalizePath(_ path: String) -> String {
     return components.joined(separator: "/")
 }
 
-nonisolated struct EpubFetcher {
-    let archive: Archive
+nonisolated struct EpubFetcher: Sendable {
+    private final class Storage: @unchecked Sendable {
+        let archive: Archive
+        let entries: [String: Entry]
+        let lock = OSAllocatedUnfairLock<Void>()
+
+        init(archive: Archive) {
+            self.archive = archive
+            var map: [String: Entry] = [:]
+            for entry in archive where map[entry.path] == nil {
+                map[entry.path] = entry
+            }
+            self.entries = map
+        }
+    }
+
+    private let storage: Storage
+    var archive: Archive { storage.archive }
+
+    init(archive: Archive) {
+        self.storage = Storage(archive: archive)
+    }
 
     func contains(_ path: String) -> Bool {
-        archive[path] != nil
+        storage.entries[path] != nil
     }
 
     func data(at path: String) throws -> Data {
-        guard let entry = archive[path] else {
-            throw EpubParsingError.entryNotFound(path)
+        try storage.lock.withLock {
+            guard let entry = storage.entries[path] else {
+                throw EpubParsingError.entryNotFound(path)
+            }
+            var result = Data()
+            result.reserveCapacity(Int(min(entry.uncompressedSize, 4 * 1024 * 1024)))
+            _ = try storage.archive.extract(entry) { result.append($0) }
+            return result
         }
-        var result = Data()
-        _ = try archive.extract(entry) { result.append($0) }
-        return result
     }
 }
 

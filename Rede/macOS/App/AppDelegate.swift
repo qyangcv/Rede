@@ -2,10 +2,13 @@ import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     let readers = ReaderWindowStore()
+    let editors = EpubEditorWindowStore()
     private let searchMenu = NSMenu()
     private var helpMenuObservation: NSKeyValueObservation?
     private var isUpdatingMenus = false
     private var needsMenuReconcile = false
+    private var isClosingAll = false
+    private var isTerminating = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task.detached(priority: .background) {
@@ -222,15 +225,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     @objc private func closeAllWindows(_ sender: Any?) {
-        for window in NSApp.windows where window.isVisible || window.isMiniaturized {
-            if window.styleMask.contains(.closable) { window.performClose(nil) }
+        guard !isClosingAll else { return }
+        isClosingAll = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.isClosingAll = false }
+            let closedEditors = await self.editors.confirmAndCloseAllEditors()
+            guard closedEditors else { return }
+            for window in NSApp.windows where (window.isVisible || window.isMiniaturized) && !self.editors.isEditorWindow(window) {
+                if window.styleMask.contains(.closable) {
+                    window.performClose(nil)
+                }
+            }
         }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if isTerminating {
+            return .terminateLater
+        }
+        if editors.hasOpenEditors {
+            isTerminating = true
+            Task { @MainActor [weak self] in
+                guard let self else {
+                    sender.reply(toApplicationShouldTerminate: true)
+                    return
+                }
+                let confirmed = await self.editors.confirmAndCloseAllEditors(forTermination: true)
+                guard confirmed else {
+                    self.isTerminating = false
+                    sender.reply(toApplicationShouldTerminate: false)
+                    return
+                }
+                self.completeTermination(sender, asyncReply: true)
+            }
+            return .terminateLater
+        }
+        isTerminating = true
+        editors.beginTermination()
+        return completeTermination(sender, asyncReply: false)
+    }
+
+    @discardableResult
+    private func completeTermination(_ sender: NSApplication, asyncReply: Bool) -> NSApplication.TerminateReply {
         readers.saveOpenBooks()
         readers.flushAll()
-        guard SyncMonitor.shared.needsExport else { return .terminateNow }
+        guard SyncMonitor.shared.needsExport else {
+            if asyncReply {
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateNow
+        }
         for window in sender.windows { window.orderOut(nil) }
         SyncMonitor.shared.waitForExport(timeout: 10) {
             sender.reply(toApplicationShouldTerminate: true)

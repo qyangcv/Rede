@@ -104,21 +104,28 @@ struct ProgressReport: Decodable {
 }
 
 nonisolated extension EpubBook {
-    func textStats() -> (chapterLengths: [Int], wordCount: Int) {
+    func chapterTextStats(for item: EpubManifestItem) -> (length: Int, wordCount: Int) {
         let media = "local-name()='img' or local-name()='svg' or local-name()='video'"
         let excludedWord = "\(media) or local-name()='script' or local-name()='style' or local-name()='template' or local-name()='rt'"
         let body = "//*[local-name()='body']"
+        guard item.isTextDocument,
+              let data = try? fetcher.data(at: item.path),
+              let doc = parseEpubDocument(data)
+        else { return (0, 0) }
+        let texts = doc.xpath("\(body)//text()[not(ancestor::*[\(media)])]").compactMap { $0.text }
+        let visibleTexts = doc.xpath("\(body)//text()[not(ancestor::*[\(excludedWord)])]").compactMap { $0.text }
+        let mediaCount = doc.xpath("\(body)//*[(\(media)) and not(ancestor::*[\(media)])]").count
+        let words = countWords(visibleTexts.joined(separator: " "))
+        let length = texts.reduce(0) { $0 + $1.utf16.count } + mediaCount
+        return (length, words)
+    }
+
+    func textStats() -> (chapterLengths: [Int], wordCount: Int) {
         var wordCount = 0
         let lengths = model.spine.map { item -> Int in
-            guard item.isTextDocument,
-                  let data = try? fetcher.data(at: item.path),
-                  let doc = parseEpubDocument(data)
-            else { return 0 }
-            let texts = doc.xpath("\(body)//text()[not(ancestor::*[\(media)])]").compactMap { $0.text }
-            let visibleTexts = doc.xpath("\(body)//text()[not(ancestor::*[\(excludedWord)])]").compactMap { $0.text }
-            let mediaCount = doc.xpath("\(body)//*[(\(media)) and not(ancestor::*[\(media)])]").count
-            wordCount += countWords(visibleTexts.joined(separator: " "))
-            return texts.reduce(0) { $0 + $1.utf16.count } + mediaCount
+            let stats = chapterTextStats(for: item)
+            wordCount += stats.wordCount
+            return stats.length
         }
         return (lengths, wordCount)
     }
@@ -143,30 +150,89 @@ nonisolated private func countWords(_ text: String) -> Int {
 
 @MainActor
 final class ChapterLengthIndexer {
-    static let shared = ChapterLengthIndexer()
-    private var running: Set<String> = []
+    private struct Job {
+        let token: UUID
+        let bookID: String
+        let digest: String?
+        let task: Task<Void, Never>
+    }
 
-    func ensure(_ book: Book, in context: ModelContext) {
-        guard book.chapterLengths.isEmpty || book.wordCount == nil,
-              let data = try? book.epubData(),
-              running.insert(book.id).inserted else { return }
+    static let shared = ChapterLengthIndexer()
+    private var jobs: [PersistentIdentifier: Job] = [:]
+
+    func ensure(_ book: Book, in context: ModelContext, preparsedEpub: EpubBook? = nil) {
+        let editedDigest: String? = if let file = book.file, file.editedAt != nil,
+                                       let digest = file.contentDigest, !digest.isEmpty {
+            digest
+        } else {
+            nil
+        }
+        let missingStats = book.chapterLengths.isEmpty || book.wordCount == nil
+        let digestStale = editedDigest != nil && book.textStatsDigest != editedDigest
+        guard missingStats || digestStale else { return }
+
+        let modelID = book.persistentModelID
         let id = book.id
-        Task {
-            let stats = try? await Self.compute(data)
-            running.remove(id)
-            guard let stats,
-                  let book = try? context.fetch(FetchDescriptor<Book>(
-                      predicate: #Predicate { $0.id == id })).first
-            else { return }
-            book.chapterLengths = stats.chapterLengths
-            book.wordCount = stats.wordCount
+        if let existing = jobs[modelID] {
+            if existing.digest == editedDigest { return }
+            existing.task.cancel()
+            jobs.removeValue(forKey: modelID)
+        }
+
+        let rawData: Data?
+        if preparsedEpub != nil {
+            rawData = nil
+        } else {
+            guard let data = try? book.epubData() else { return }
+            rawData = data
+        }
+
+        let token = UUID()
+        let task = Task { [weak self] in
+            let stats = try? await Self.compute(data: rawData, preparsedEpub: preparsedEpub)
+            guard !Task.isCancelled else { return }
+            if self?.jobs[modelID]?.token == token {
+                self?.jobs.removeValue(forKey: modelID)
+            }
+            guard let stats else { return }
+            var descriptor = FetchDescriptor<Book>(predicate: #Predicate { $0.persistentModelID == modelID })
+            descriptor.fetchLimit = 1
+            guard let fetched = try? context.fetch(descriptor).first, !fetched.isDeleted else { return }
+            let latestEditedDigest: String? = if let file = fetched.file, file.editedAt != nil,
+                                                 let digest = file.contentDigest, !digest.isEmpty {
+                digest
+            } else {
+                nil
+            }
+            guard latestEditedDigest == editedDigest else { return }
+            fetched.chapterLengths = stats.chapterLengths
+            fetched.wordCount = stats.wordCount
+            if let editedDigest {
+                fetched.textStatsDigest = editedDigest
+            }
             try? context.save()
+        }
+        jobs[modelID] = Job(token: token, bookID: id, digest: editedDigest, task: task)
+    }
+
+    func invalidate(bookID: String) {
+        let keys = jobs.compactMap { $0.value.bookID == bookID ? $0.key : nil }
+        for key in keys {
+            jobs.removeValue(forKey: key)?.task.cancel()
         }
     }
 
     @concurrent
-    nonisolated private static func compute(_ data: Data) async throws -> (chapterLengths: [Int], wordCount: Int) {
-        try parseEpub(data).textStats()
+    nonisolated private static func compute(
+        data: Data?,
+        preparsedEpub: EpubBook?
+    ) async throws -> (chapterLengths: [Int], wordCount: Int) {
+        try Task.checkCancellation()
+        if let preparsedEpub {
+            return preparsedEpub.textStats()
+        }
+        guard let data else { throw LibraryError.fileNotSynced }
+        return try parseEpub(data).textStats()
     }
 }
 
@@ -179,14 +245,16 @@ final class ProgressStore {
 
     private let book: Book
     private let context: ModelContext
+    private let coordinateVersion: String?
     private(set) var pending: ReadingPosition?
     private var nextSave: ContinuousClock.Instant?
     private var deadline: ContinuousClock.Instant?
     private var task: Task<Void, Never>?
 
-    init(book: Book, context: ModelContext) {
+    init(book: Book, context: ModelContext, coordinateVersion: String? = nil) {
         self.book = book
         self.context = context
+        self.coordinateVersion = coordinateVersion
     }
 
     func record(_ position: ReadingPosition, immediately: Bool) {
@@ -208,12 +276,29 @@ final class ProgressStore {
         }
     }
 
+    func discardPending() {
+        task?.cancel()
+        task = nil
+        deadline = nil
+        pending = nil
+    }
+
     func flush() {
         task?.cancel()
         task = nil
         deadline = nil
-        guard let position = pending, book.modelContext != nil else { return }
-        if book.position != position { book.position = position }
+        guard let position = pending, book.modelContext != nil, !book.isDeleted else {
+            pending = nil
+            return
+        }
+        guard coordinateVersion == book.file?.coordinateVersion else {
+            pending = nil
+            return
+        }
+        if book.position != position || book.positionCoordinateVersion != coordinateVersion {
+            book.position = position
+            book.positionCoordinateVersion = coordinateVersion
+        }
         do {
             if context.hasChanges {
                 try context.save()

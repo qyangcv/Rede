@@ -10,6 +10,8 @@ nonisolated struct BookContentSize: Sendable {
     let cover: Int64
     var bytes: Int64 { (text ?? 0) + cover }
     private let bookID: PersistentIdentifier
+    private let contentKey: String
+    private let editedAt: Date?
 
     static func measure(in container: ModelContainer, reusing previous: [String: Self]) throws -> [String: Self] {
         let context = ModelContext(container)
@@ -18,12 +20,20 @@ nonisolated struct BookContentSize: Sendable {
         descriptor.propertiesToFetch = [\Book.id]
         try context.enumerate(descriptor, batchSize: 12) { book in
             try Task.checkCancellation()
-            if let size = previous[book.id], size.bookID == book.persistentModelID, let bytes = size.text, bytes > 0 {
+            let currentKey = book.contentKey
+            let currentEditedAt = book.file?.editedAt
+            if let size = previous[book.id],
+               size.bookID == book.persistentModelID,
+               size.contentKey == currentKey,
+               size.editedAt == currentEditedAt,
+               let bytes = size.text, bytes > 0 {
                 result[book.id] = size
             } else {
                 result[book.id] = Self(text: book.file.map { Int64($0.data.count) },
                                        cover: Int64(book.cover?.count ?? 0),
-                                       bookID: book.persistentModelID)
+                                       bookID: book.persistentModelID,
+                                       contentKey: currentKey,
+                                       editedAt: currentEditedAt)
             }
         }
         return result
@@ -260,7 +270,8 @@ private nonisolated struct DiskUsage: Sendable {
             switch url.lastPathComponent {
             case search.lastPathComponent:
                 for index in files.children(url) {
-                    result.indexSizes[index.lastPathComponent] = files.size(index)
+                    let bookID = BookSearch.bookID(forCacheItemName: index.lastPathComponent)
+                    result.indexSizes[bookID, default: 0] += files.size(index)
                 }
                 result.cacheSizes[.indexes] = result.indexSizes.values.reduce(0, +)
             case BookSearch.expiredDirectory.lastPathComponent: result.cacheSizes[.expired] = files.size(url)

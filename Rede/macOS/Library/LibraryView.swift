@@ -22,6 +22,7 @@ struct LibraryView: View {
     @State private var exportFile: EpubFile?
     @State private var bookToShowInfo: Book?
     @Environment(ReaderWindowStore.self) private var readers
+    @Environment(EpubEditorWindowStore.self) private var editors
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @Environment(\.dismissWindow) private var dismissWindow
@@ -259,7 +260,9 @@ struct LibraryView: View {
                                  set: { if !$0 { booksToDelete = [] } }),
             presenting: booksToDelete
         ) { books in
-            Button("删除书籍", role: .destructive) { books.forEach(delete) }
+            Button("删除书籍", role: .destructive) {
+                Task { await deleteBooks(books) }
+            }
         } message: { books in
             Text(BookRemover.deleteMessage(for: books, in: modelContext))
         }
@@ -327,6 +330,7 @@ struct LibraryView: View {
             open: book.map { book in { open(book) } },
             showInfo: book.map { book in { bookToShowInfo = book } },
             editInfo: book.map { book in { bookToEdit = book } },
+            editEpub: book.map { book in { editEpub(book) } },
             favorite: book.map { book in
                 LibraryMenuContext.Favorite(isFavorite: book.isFavorite) { toggleFavorite(book) }
             },
@@ -437,15 +441,33 @@ struct LibraryView: View {
         }
     }
 
+    private func deleteBooks(_ books: [Book]) async {
+        let confirmed = await editors.confirmAndCloseEditors(for: books.map(\.id))
+        guard confirmed else { return }
+        for book in books {
+            delete(book)
+        }
+    }
+
     private func delete(_ book: Book) {
-        selection.remove(book.id)
-        if let windowID = readers.close(bookID: book.id) {
+        let bookID = book.id
+        selection.remove(bookID)
+        if let windowID = readers.close(bookID: bookID) {
             dismissWindow(id: RedeApp.readerWindowID, value: windowID)
         }
         do {
             try withAnimation {
                 try BookRemover.remove(book, from: modelContext)
             }
+            editors.cleanupPersistedStateIfNoBookRemains(for: [bookID], in: modelContext)
+        } catch {
+            errors.append(error.localizedDescription)
+        }
+    }
+
+    private func editEpub(_ book: Book) {
+        do {
+            try editors.open(book: book, context: modelContext, readers: readers)
         } catch {
             errors.append(error.localizedDescription)
         }
@@ -548,4 +570,5 @@ private struct CategoryEditor: View {
     LibraryView()
         .modelContainer(.library)
         .environment(ReaderWindowStore())
+        .environment(EpubEditorWindowStore())
 }

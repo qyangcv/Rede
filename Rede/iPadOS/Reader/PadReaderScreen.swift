@@ -63,6 +63,7 @@ struct PadReaderScreen: View {
                             allowsPullDown: panel == nil && modal == nil,
                             onTap: handleTap, onHighlightTap: consumeHighlightTap, onTurn: hideControls,
                             onNote: editNote, onAskAI: openAI, onSelection: hideControls)
+                .id(ObjectIdentifier(reader))
                 .accessibilityHidden(panel != nil)
                 .onGeometryChange(for: CGFloat.self) { $0.containerCornerInsets.topLeading.width } action: {
                     chapterLeadingInset = $0

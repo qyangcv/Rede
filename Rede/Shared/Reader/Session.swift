@@ -18,6 +18,9 @@ final class ReaderSession {
     private(set) var chineseConversion: ChineseConversion?
     var publicationNote: PublicationNote?
     let history = JumpHistory()
+    private var loadedContentKey: String?
+    private var activeCoordinateVersion: String?
+    private var modelContext: ModelContext?
     private var store: ProgressStore?
     private var shownPosition: ReadingPosition?
     private var annotationStore: AnnotationStore?
@@ -26,6 +29,7 @@ final class ReaderSession {
     private var quoteHighlightTask: Task<Void, Never>?
     private var foreground = false
     private(set) var annotations: [Annotation] = []
+    private(set) var mismatchedAnnotations: [Annotation] = []
     private var importObserver: NSObjectProtocol?
 
     var bookmarks: [Annotation] { annotations.filter { $0.kind == .bookmark } }
@@ -44,9 +48,7 @@ final class ReaderSession {
             forName: SyncMonitor.didImport, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.followRemoteProgress()
-                self?.followRemoteChineseConversion()
-                self?.pushAnnotations()
+                self?.handleRemoteImport()
             }
         }
     }
@@ -63,12 +65,65 @@ final class ReaderSession {
         flush()
 
         let epub = try book.epub()
+        let contentKey = book.contentKey
+        let coordinateVersion = book.file?.coordinateVersion
         book.lastRead = .now
-        ChapterLengthIndexer.shared.ensure(book, in: context)
-        let store = ProgressStore(book: book, context: context)
-        let annotationStore = AnnotationStore(bookID: book.id, context: context)
+        let startPosition = validatedStartPosition(
+            book.position,
+            positionVersion: book.positionCoordinateVersion,
+            coordinateVersion: coordinateVersion,
+            spineCount: epub.model.spine.count
+        )
+        installRuntime(for: book, epub: epub, contentKey: contentKey,
+                       coordinateVersion: coordinateVersion, startPosition: startPosition,
+                       context: context)
+    }
+
+    func replaceContentRevision(
+        for book: Book,
+        context: ModelContext,
+        position overridePosition: ReadingPosition? = nil,
+        preparsedEpub: EpubBook? = nil
+    ) throws {
+        let epub = try preparsedEpub ?? book.epub()
+        let contentKey = book.contentKey
+        let coordinateVersion = book.file?.coordinateVersion
+
+        reader?.onProgress = nil
+        reader?.onPageLayout = nil
+        reader?.onPublicationNote = nil
+        reader?.onLink = nil
+        turner?.detach()
+
+        if activeCoordinateVersion == coordinateVersion {
+            store?.flush()
+        } else {
+            store?.discardPending()
+        }
+        clock?.stop()
+
+        let candidate = overridePosition ?? book.position ?? position
+        let candidateVersion = overridePosition != nil ? coordinateVersion : book.positionCoordinateVersion
+        let startPosition = validatedStartPosition(
+            candidate,
+            positionVersion: candidateVersion,
+            coordinateVersion: coordinateVersion,
+            spineCount: epub.model.spine.count
+        )
+        installRuntime(for: book, epub: epub, contentKey: contentKey,
+                       coordinateVersion: coordinateVersion, startPosition: startPosition,
+                       context: context)
+    }
+
+    private func installRuntime(for book: Book, epub: EpubBook, contentKey: String,
+                                coordinateVersion: String?, startPosition: ReadingPosition?,
+                                context: ModelContext) {
+        BookSearch.registerCacheKey(contentKey, for: book.id)
+        ChapterLengthIndexer.shared.ensure(book, in: context, preparsedEpub: epub)
+        let store = ProgressStore(book: book, context: context, coordinateVersion: coordinateVersion)
+        let annotationStore = AnnotationStore(bookID: book.id, coordinateVersion: coordinateVersion, context: context)
         let clock = ReadingClock(bookID: book.id, context: context)
-        let reader = Reader(book: epub, start: book.position, conversion: book.chineseConversion)
+        let reader = Reader(book: epub, start: startPosition, conversion: book.chineseConversion)
         let turner = Settings.shared.pageTransition.makeTurner(reader: reader)
         reader.onProgress = { [weak self, weak reader] report, chapter in
             MainActor.assumeIsolated {
@@ -86,22 +141,25 @@ final class ReaderSession {
                 self.chapter = chapter
                 self.progressRevision += 1
                 if self.progressRevision == 1 {
-                    BookSearch.prewarm(id: book.id, data: try? book.epubData(),
+                    BookSearch.prewarm(id: book.id, cacheKey: contentKey, data: try? book.epubData(),
                                        spine: reader.book.model.spine, tocAnchors: reader.tocAnchors)
                 }
             }
         }
-        reader.onPageLayout = { [weak self] viewport, highlights in
+        reader.onPageLayout = { [weak self, weak reader] viewport, highlights in
             MainActor.assumeIsolated {
-                self?.pageViewport = viewport
-                self?.pageHighlights = highlights
+                guard let self, let reader, reader === self.reader else { return }
+                self.pageViewport = viewport
+                self.pageHighlights = highlights
             }
         }
-        reader.onPublicationNote = { [weak self] note in
-            self?.publicationNote = note
+        reader.onPublicationNote = { [weak self, weak reader] note in
+            guard let self, let reader, reader === self.reader else { return }
+            self.publicationNote = note
         }
-        reader.onLink = { [weak self] chapter, anchor in
-            self?.jump(chapter: chapter, anchor: anchor)
+        reader.onLink = { [weak self, weak reader] chapter, anchor in
+            guard let self, let reader, reader === self.reader else { return }
+            self.jump(chapter: chapter, anchor: anchor)
         }
 
         self.store = store
@@ -110,28 +168,35 @@ final class ReaderSession {
         self.reader = reader
         self.turner = turner
         self.book = book
-        self.position = book.position
+        self.modelContext = context
+        self.loadedContentKey = contentKey
+        self.activeCoordinateVersion = coordinateVersion
+        self.position = startPosition
         self.page = nil
         self.pageViewport = nil
         self.pageHighlights = []
         self.chapter = nil
         self.collapsedTOC = []
         self.progressRevision = 0
-        self.shownPosition = book.position
+        self.shownPosition = startPosition
         self.chineseConversion = book.chineseConversion
+        self.publicationNote = nil
         cancelQuoteHighlight()
         self.detectionTask?.cancel()
-        if let cached = TraditionalBookDetector.cachedResult(bookID: book.id) {
+        if let cached = TraditionalBookDetector.cachedResult(bookID: contentKey) {
             self.isTraditionalBook = cached
             self.detectionTask = nil
         } else {
             self.isTraditionalBook = false
             let id = book.id
+            let expectedKey = contentKey
             let data = try? book.epubData()
             self.detectionTask = data.map { epubData in
                 Task { [weak self] in
-                    let detected = await TraditionalBookDetector.detect(bookID: id, epubData: epubData)
-                    guard !Task.isCancelled, let self, self.book?.id == id else { return }
+                    let detected = await TraditionalBookDetector.detect(bookID: expectedKey, epubData: epubData)
+                    guard !Task.isCancelled, let self,
+                          self.book?.id == id,
+                          self.loadedContentKey == expectedKey else { return }
                     self.isTraditionalBook = detected
                 }
             }
@@ -139,6 +204,16 @@ final class ReaderSession {
         history.clear()
         pushAnnotations()
         clock.setForeground(foreground)
+    }
+
+    private func validatedStartPosition(_ position: ReadingPosition?, positionVersion: String?,
+                                        coordinateVersion: String?, spineCount: Int) -> ReadingPosition? {
+        guard spineCount > 0, let position else { return nil }
+        let clampedChapter = min(max(0, position.chapter), spineCount - 1)
+        if positionVersion == coordinateVersion, position.chapter == clampedChapter {
+            return position
+        }
+        return ReadingPosition(chapter: clampedChapter, offset: 0, total: 0, ratio: 0)
     }
 
     func flush() {
@@ -156,6 +231,10 @@ final class ReaderSession {
         store = nil
         annotationStore = nil
         annotations = []
+        mismatchedAnnotations = []
+        modelContext = nil
+        loadedContentKey = nil
+        activeCoordinateVersion = nil
         publicationNote = nil
         reader = nil
         turner = nil
@@ -186,15 +265,44 @@ final class ReaderSession {
     func setForeground(_ foreground: Bool) {
         self.foreground = foreground
         if foreground {
-            followRemoteProgress()
+            if !rebindDeletedBookIfNeeded() {
+                followRemoteProgress()
+            }
         } else {
             store?.flush()
         }
         clock?.setForeground(foreground)
     }
 
+    @discardableResult
+    private func rebindDeletedBookIfNeeded() -> Bool {
+        guard let book, book.isDeleted || book.modelContext == nil else { return false }
+        guard let context = book.modelContext ?? modelContext else { return true }
+        let id = book.id
+        if let matches = try? context.fetch(FetchDescriptor<Book>(predicate: #Predicate { $0.id == id })) {
+            let survivors = matches.filter { !$0.isDeleted && $0.file != nil }
+            if survivors.count == 1, let survivor = survivors.first {
+                try? replaceContentRevision(for: survivor, context: context)
+            }
+        }
+        return true
+    }
+
+    private func handleRemoteImport() {
+        if rebindDeletedBookIfNeeded() { return }
+        guard let book, let context = book.modelContext else { return }
+        if book.contentKey != loadedContentKey || book.file?.coordinateVersion != activeCoordinateVersion {
+            try? replaceContentRevision(for: book, context: context)
+            return
+        }
+        followRemoteProgress()
+        followRemoteChineseConversion()
+        pushAnnotations()
+    }
+
     private func followRemoteProgress() {
         guard let reader, store?.pending == nil, let book, book.modelContext != nil,
+              book.positionCoordinateVersion == activeCoordinateVersion,
               let position = book.position, position != shownPosition else { return }
         shownPosition = position
         reader.restore(position)
@@ -266,7 +374,7 @@ final class ReaderSession {
     }
 
     func annotation(id: String) -> Annotation? {
-        annotations.first { $0.id == id }
+        annotations.first { $0.id == id } ?? mismatchedAnnotations.first { $0.id == id }
     }
 
     func setColor(_ color: HighlightColor, of annotation: Annotation) {
@@ -327,7 +435,7 @@ final class ReaderSession {
     }
 
     func jump(to annotation: Annotation) {
-        guard reader != nil else { return }
+        guard reader != nil, annotation.coordinateVersion == activeCoordinateVersion else { return }
         jump(to: ReadingPosition(chapter: annotation.chapter, offset: annotation.start, total: 0, ratio: 0))
     }
 
@@ -397,8 +505,12 @@ final class ReaderSession {
     private func pushAnnotations() {
         guard let reader, let annotationStore else { return }
         let all = annotationStore.annotations().filter { $0.kind != nil }
-        annotations = all
-        let marks = all.compactMap { AnnotationMark($0) }
+        let version = activeCoordinateVersion
+        let matched = all.filter { $0.coordinateVersion == version }
+        let mismatched = all.filter { $0.coordinateVersion != version }
+        annotations = matched
+        mismatchedAnnotations = mismatched
+        let marks = matched.compactMap { AnnotationMark($0) }
         guard marks != reader.annotations else { return }
         reader.setAnnotations(marks)
         turner?.pages?.setAnnotations(marks)

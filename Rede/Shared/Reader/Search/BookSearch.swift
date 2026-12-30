@@ -1,5 +1,6 @@
 import Foundation
 import OpenCC
+import Synchronization
 import WebKit
 import ZIPFoundation
 
@@ -200,6 +201,7 @@ nonisolated struct BookSearch {
     }
 
     @MainActor private static var pending: [URL: Task<BookSearch, Error>] = [:]
+    private static let activeCacheKeys = Mutex<[String: String]>([:])
     private static let cacheLock = NSLock()
 
     static let expiredDirectory = AppPaths.caches.appending(path: "Rede/BookSearch-v1", directoryHint: .isDirectory)
@@ -208,37 +210,64 @@ nonisolated struct BookSearch {
         root.appending(path: "Rede/BookSearch-v2", directoryHint: .isDirectory)
     }
 
-    private static func cacheURL(id: String, root: URL) -> URL {
-        cacheDirectory(root: root).appendingPathComponent(id)
+    static func bookID(forCacheItemName name: String) -> String {
+        if let dash = name.firstIndex(of: "-") {
+            return String(name[..<dash])
+        }
+        return name
+    }
+
+    static func registerCacheKey(_ key: String, for id: String) {
+        activeCacheKeys.withLock { map in
+            map[id] = key == id ? nil : key
+        }
+    }
+
+    static func resolvedCacheKey(for id: String) -> String {
+        activeCacheKeys.withLock { $0[id] ?? id }
+    }
+
+    private static func cacheURL(cacheKey: String, root: URL) -> URL {
+        cacheDirectory(root: root).appendingPathComponent(cacheKey)
     }
 
     @MainActor
-    static func prewarm(id: String, data: @autoclosure () -> Data?, spine: [EpubManifestItem],
-                        tocAnchors: [[String]], cacheRoot: URL = AppPaths.caches) {
-        let cache = cacheURL(id: id, root: cacheRoot)
+    static func prewarm(id: String, cacheKey: String? = nil, data: @autoclosure () -> Data?,
+                        spine: [EpubManifestItem], tocAnchors: [[String]],
+                        cacheRoot: URL = AppPaths.caches) {
+        let key = cacheKey ?? resolvedCacheKey(for: id)
+        let cache = cacheURL(cacheKey: key, root: cacheRoot)
         guard pending[cache] == nil, !FileManager.default.fileExists(atPath: cache.path),
               let data = data() else { return }
-        _ = start(cache: cache, data: data, spine: spine, tocAnchors: tocAnchors, priority: .background)
+        _ = start(id: id, cache: cache, data: data, spine: spine, tocAnchors: tocAnchors, priority: .background)
     }
 
     @MainActor
-    static func prepare(id: String, data: Data, spine: [EpubManifestItem],
+    static func prepare(id: String, cacheKey: String? = nil, data: Data, spine: [EpubManifestItem],
                         tocAnchors: [[String]], cacheRoot: URL = AppPaths.caches) async throws -> BookSearch {
         try Task.checkCancellation()
-        let cache = cacheURL(id: id, root: cacheRoot)
-        let task = pending[cache] ?? start(cache: cache, data: data, spine: spine,
-                                           tocAnchors: tocAnchors, priority: Task.currentPriority)
+        let key = cacheKey ?? resolvedCacheKey(for: id)
+        let cache = cacheURL(cacheKey: key, root: cacheRoot)
+        let task = pending[cache] ?? start(id: id, cache: cache, data: data,
+                                           spine: spine, tocAnchors: tocAnchors, priority: Task.currentPriority)
         let index = try await task.value
         try Task.checkCancellation()
         return index
     }
 
     @MainActor
-    private static func start(cache: URL, data: Data, spine: [EpubManifestItem],
-                              tocAnchors: [[String]], priority: TaskPriority) -> Task<BookSearch, Error> {
+    private static func start(id: String, cache: URL, data: Data,
+                              spine: [EpubManifestItem], tocAnchors: [[String]],
+                              priority: TaskPriority) -> Task<BookSearch, Error> {
+        let directory = cache.deletingLastPathComponent().standardizedFileURL
+        for url in Array(pending.keys) where url != cache
+            && url.deletingLastPathComponent().standardizedFileURL == directory
+            && bookID(forCacheItemName: url.lastPathComponent) == id {
+            pending.removeValue(forKey: url)?.cancel()
+        }
         let task = Task(priority: priority) {
             defer { if !Task.isCancelled { pending[cache] = nil } }
-            return try await load(cache: cache, data: data, spine: spine, tocAnchors: tocAnchors)
+            return try await load(id: id, cache: cache, data: data, spine: spine, tocAnchors: tocAnchors)
         }
         pending[cache] = task
         return task
@@ -246,23 +275,28 @@ nonisolated struct BookSearch {
 
     @MainActor
     static func removeCache(id: String, cacheRoot: URL = AppPaths.caches) {
+        _ = activeCacheKeys.withLock { $0.removeValue(forKey: id) }
         try? clearCache(id: id, cacheRoot: cacheRoot)
     }
 
     @MainActor
     static func clearCache(id: String, cacheRoot: URL = AppPaths.caches) throws {
         guard !id.isEmpty, id != ".", id != "..", !id.contains("/") else { throw CocoaError(.fileReadInvalidFileName) }
-        let cache = cacheURL(id: id, root: cacheRoot)
-        pending.removeValue(forKey: cache)?.cancel()
+        let directory = cacheDirectory(root: cacheRoot)
+        let standardized = directory.standardizedFileURL
+        for url in Array(pending.keys) where url.deletingLastPathComponent().standardizedFileURL == standardized
+            && bookID(forCacheItemName: url.lastPathComponent) == id {
+            pending.removeValue(forKey: url)?.cancel()
+        }
         try cacheLock.withLock {
-            try removeIfPresent(cache)
+            try removeBookCaches(id: id, in: directory, keeping: nil)
         }
     }
 
     @MainActor
     static func clearAllCaches() throws {
         let directory = cacheDirectory()
-        for url in pending.keys where url.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL {
+        for url in Array(pending.keys) where url.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL {
             pending.removeValue(forKey: url)?.cancel()
         }
         try cacheLock.withLock {
@@ -274,6 +308,21 @@ nonisolated struct BookSearch {
         try removeIfPresent(expiredDirectory)
     }
 
+    private static func removeBookCaches(id: String, in directory: URL, keeping keptName: String?) throws {
+        let items: [URL]
+        do {
+            items = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        } catch CocoaError.fileReadNoSuchFile {
+            return
+        }
+        for item in items {
+            let name = item.lastPathComponent
+            if name != keptName, bookID(forCacheItemName: name) == id {
+                try removeIfPresent(item)
+            }
+        }
+    }
+
     private static func removeIfPresent(_ url: URL) throws {
         do {
             try FileManager.default.removeItem(at: url)
@@ -281,8 +330,8 @@ nonisolated struct BookSearch {
     }
 
     @concurrent
-    private static func load(cache: URL, data: Data, spine: [EpubManifestItem],
-                             tocAnchors: [[String]]) async throws -> BookSearch {
+    private static func load(id: String, cache: URL, data: Data,
+                             spine: [EpubManifestItem], tocAnchors: [[String]]) async throws -> BookSearch {
         try Task.checkCancellation()
         let decoder = JSONDecoder()
         var requested = spine.indices.map { $0 < tocAnchors.count ? Set(tocAnchors[$0]) : [] }
@@ -330,7 +379,11 @@ nonisolated struct BookSearch {
         let encoded = try JSONEncoder().encode(CachedIndex(chapters: chapters, anchors: anchors, attemptedAnchors: requested))
         try cacheLock.withLock {
             try Task.checkCancellation()
-            try FileManager.default.createDirectory(at: cache.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let directory = cache.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            if cache.lastPathComponent != id {
+                try removeBookCaches(id: id, in: directory, keeping: cache.lastPathComponent)
+            }
             try encoded.write(to: cache, options: .atomic)
         }
         return BookSearch(chapters: chapters, anchors: anchors)

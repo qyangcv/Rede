@@ -7,6 +7,7 @@ struct LibraryMenuContext {
     let open: (() -> Void)?
     let showInfo: (() -> Void)?
     let editInfo: (() -> Void)?
+    let editEpub: (() -> Void)?
     let favorite: Favorite?
     let export: (() -> Void)?
     let exportAnnotations: (() -> Void)?
@@ -68,6 +69,9 @@ struct LibraryBookContextMenu: View {
             }
         } else if let open = context.open {
             Button("打开", systemImage: "book", action: open)
+            if Settings.shared.epubEditorEnabled {
+                Button("在 Editor 中打开", systemImage: "chevron.left.forwardslash.chevron.right") { context.editEpub?() }
+            }
             Button("显示简介", systemImage: "info.circle") { context.showInfo?() }
             Button("编辑信息", systemImage: "pencil") { context.editInfo?() }
             if let favorite = context.favorite {
@@ -115,6 +119,10 @@ struct LibraryMenuCommands: View {
 
         Button("打开书籍") { context?.open?() }
             .disabled(context?.open == nil)
+        if Settings.shared.epubEditorEnabled {
+            Button("在 Editor 中打开") { context?.editEpub?() }
+                .disabled(context?.editEpub == nil)
+        }
         Button(context?.favorite?.isFavorite == true ? "取消收藏" : "收藏") {
             context?.favorite?.toggle()
         }

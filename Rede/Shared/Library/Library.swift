@@ -29,8 +29,10 @@ final class Book {
     var displayAuthor: String { EpubMetadata.decodedAuthor(author) }
     var date: Date = Date.now
     var position: ReadingPosition?
+    var positionCoordinateVersion: String?
     var chapterLengths: [Int] = []
     var wordCount: Int?
+    var textStatsDigest: String?
     var lastRead: Date?
     var category: BookCategory?
     var categoryUpdatedAt: Date?
@@ -49,7 +51,8 @@ final class Book {
     }
 
     var progress: Double? {
-        position.flatMap { progress(chapter: $0.chapter, offset: $0.offset) }
+        guard positionCoordinateVersion == file?.coordinateVersion else { return nil }
+        return position.flatMap { progress(chapter: $0.chapter, offset: $0.offset) }
     }
 
     var progressText: String? {
@@ -75,6 +78,13 @@ final class Book {
 
     func epub() throws -> EpubBook {
         try parseEpub(epubData())
+    }
+
+    var contentKey: String {
+        guard let file, file.editedAt != nil, let digest = file.contentDigest, !digest.isEmpty else {
+            return id
+        }
+        return "\(id)-\(digest.prefix(12))"
     }
 
     func assign(to category: BookCategory?) {
@@ -283,6 +293,9 @@ enum CategoryError: LocalizedError {
 @Model
 final class BookFile {
     @Attribute(.externalStorage) var data = Data()
+    var contentDigest: String?
+    var editedAt: Date?
+    var coordinateVersion: String?
     var book: Book?
 
     init(data: Data) {
@@ -478,14 +491,14 @@ enum BookImporter {
         }
     }
 
-    nonisolated private static func fileID(of data: Data) -> String {
+    nonisolated static func fileID(of data: Data) -> String {
         SHA256.hash(data: data)
             .prefix(4)
             .map { String(format: "%02x", $0) }
             .joined()
     }
 
-    nonisolated private static func thumbnail(of epub: EpubBook) -> Data? {
+    nonisolated static func thumbnail(of epub: EpubBook) -> Data? {
         guard let cover = epub.model.cover,
               let data = try? epub.fetcher.data(at: cover.path),
               let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -506,8 +519,15 @@ enum BookImporter {
 
 enum BookRemover {
     static func hasRelatedData(for books: [Book], in context: ModelContext) -> Bool {
+        let deletingModelIDs = Set(books.map(\.persistentModelID))
+        var checkedIDs: Set<String> = []
         for book in books {
             let id = book.id
+            guard checkedIDs.insert(id).inserted else { continue }
+            if let siblings = try? context.fetch(FetchDescriptor<Book>(predicate: #Predicate { $0.id == id })),
+               siblings.contains(where: { !deletingModelIDs.contains($0.persistentModelID) && !$0.isDeleted }) {
+                continue
+            }
             var annotationFetch = FetchDescriptor<Annotation>(predicate: #Predicate { $0.bookID == id })
             annotationFetch.fetchLimit = 1
             if (try? context.fetchCount(annotationFetch)) ?? 0 > 0 { return true }
@@ -538,55 +558,192 @@ enum BookRemover {
 
     static func remove(_ book: Book, from context: ModelContext) throws {
         let id = book.id
-        let annotations = try context.fetch(FetchDescriptor<Annotation>(
-            predicate: #Predicate { $0.bookID == id }))
-        for annotation in annotations { context.delete(annotation) }
-        let spans = try context.fetch(FetchDescriptor<ReadingSpan>(
-            predicate: #Predicate { $0.bookID == id }))
-        for span in spans { context.delete(span) }
-        let essays = try context.fetch(FetchDescriptor<Essay>(
-            predicate: #Predicate { $0.bookID == id }))
-        for essay in essays { context.delete(essay) }
-        try AIStore.removeAll(bookID: id, from: context)
+        let targetModelID = book.persistentModelID
+        let siblings = try context.fetch(FetchDescriptor<Book>(predicate: #Predicate { $0.id == id }))
+        let hasSurvivingSibling = siblings.contains { $0.persistentModelID != targetModelID && !$0.isDeleted }
+        if !hasSurvivingSibling {
+            let annotations = try context.fetch(FetchDescriptor<Annotation>(
+                predicate: #Predicate { $0.bookID == id }))
+            for annotation in annotations { context.delete(annotation) }
+            let spans = try context.fetch(FetchDescriptor<ReadingSpan>(
+                predicate: #Predicate { $0.bookID == id }))
+            for span in spans { context.delete(span) }
+            let essays = try context.fetch(FetchDescriptor<Essay>(
+                predicate: #Predicate { $0.bookID == id }))
+            for essay in essays { context.delete(essay) }
+            try AIStore.removeAll(bookID: id, from: context)
+        }
         context.delete(book)
         try context.save()
-        ReaderToolState.remove(id)
-        BookSearch.removeCache(id: id)
+        if !hasSurvivingSibling {
+            ReaderToolState.remove(id)
+            BookSearch.removeCache(id: id)
+        }
     }
 }
 
 enum BookMerger {
+    private(set) static var conflictingBookIDs: Set<Book.ID> = []
+    private static var merging = false
+    private static var needsPass = false
+    private static var syncObserver: NSObjectProtocol?
+    private static var deferredContext: ModelContext?
+
     static func scheduleIfNeeded(_ ids: [Book.ID], in context: ModelContext) {
-        guard Set(ids).count < ids.count else { return }
-        Task { merge(in: context) }
+        guard Set(ids).count < ids.count else {
+            conflictingBookIDs.removeAll()
+            stopWatchingSyncImport()
+            return
+        }
+        scheduleMerge(in: context)
+    }
+
+    private static func watchSyncImport(for context: ModelContext) {
+        deferredContext = context
+        guard syncObserver == nil else { return }
+        syncObserver = NotificationCenter.default.addObserver(
+            forName: SyncMonitor.didImport, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                guard let context = deferredContext else { return }
+                scheduleMerge(in: context)
+            }
+        }
+    }
+
+    private static func stopWatchingSyncImport() {
+        deferredContext = nil
+        if let syncObserver {
+            NotificationCenter.default.removeObserver(syncObserver)
+            self.syncObserver = nil
+        }
+    }
+
+    private static func scheduleMerge(in context: ModelContext) {
+        if merging {
+            needsPass = true
+            return
+        }
+        merging = true
+        Task {
+            while true {
+                needsPass = false
+                merge(in: context)
+                guard needsPass else { break }
+            }
+            merging = false
+        }
     }
 
     private static func merge(in context: ModelContext) {
-        guard let books = try? context.fetch(FetchDescriptor<Book>(sortBy: [SortDescriptor(\.date)]))
-        else { return }
-        var kept: [String: Book] = [:]
+        var idDescriptor = FetchDescriptor<Book>()
+        idDescriptor.propertiesToFetch = [\Book.id]
+        guard let lightweight = try? context.fetch(idDescriptor) else { return }
+        var counts: [String: Int] = [:]
+        for book in lightweight {
+            counts[book.id, default: 0] += 1
+        }
+        let duplicateIDs = counts.compactMap { $0.value > 1 ? $0.key : nil }
+        guard !duplicateIDs.isEmpty else {
+            conflictingBookIDs.removeAll()
+            stopWatchingSyncImport()
+            return
+        }
+
+        guard let books = try? context.fetch(FetchDescriptor<Book>(
+            predicate: #Predicate { duplicateIDs.contains($0.id) },
+            sortBy: [SortDescriptor(\.date)]
+        )) else { return }
+
+        let groups = Dictionary(grouping: books, by: \.id)
         var merged = false
-        for book in books {
-            guard let first = kept[book.id] else {
-                kept[book.id] = book
+        var deferred = false
+        var conflicts: Set<Book.ID> = []
+
+        for (bookID, group) in groups where group.count > 1 {
+            let edited = group.filter { $0.file?.editedAt != nil }
+            let hasMissingFile = group.contains { $0.file == nil }
+            if edited.isEmpty && !hasMissingFile {
+                guard let keeper = group.first else { continue }
+                for duplicate in group.dropFirst() {
+                    mergeMetadata(from: duplicate, into: keeper)
+                    context.delete(duplicate)
+                    merged = true
+                }
                 continue
             }
-            if (book.lastRead ?? .distantPast) > (first.lastRead ?? .distantPast) {
-                first.position = book.position
-                first.lastRead = book.lastRead
+            if hasMissingFile {
+                deferred = true
+                continue
             }
-            if (book.categoryUpdatedAt ?? .distantPast) > (first.categoryUpdatedAt ?? .distantPast) {
-                first.category = book.category
-                first.categoryUpdatedAt = book.categoryUpdatedAt
+
+            var byDigest: [String: [Book]] = [:]
+            var unresolvedDigest = false
+            for book in edited {
+                guard let digest = book.file?.contentDigest, !digest.isEmpty else {
+                    unresolvedDigest = true
+                    break
+                }
+                byDigest[digest, default: []].append(book)
             }
-            if (book.favoriteUpdatedAt ?? .distantPast) > (first.favoriteUpdatedAt ?? .distantPast) {
-                first.isFavorite = book.isFavorite
-                first.favoriteUpdatedAt = book.favoriteUpdatedAt
+            if unresolvedDigest {
+                deferred = true
+                continue
             }
-            context.delete(book)
-            merged = true
+
+            var survivors: [Book] = []
+            for (_, sameDigestBooks) in byDigest {
+                let ordered = sameDigestBooks.sorted {
+                    let lhs = $0.file?.editedAt ?? .distantPast
+                    let rhs = $1.file?.editedAt ?? .distantPast
+                    if lhs != rhs { return lhs > rhs }
+                    return $0.date < $1.date
+                }
+                guard let keeper = ordered.first else { continue }
+                for duplicate in ordered.dropFirst() {
+                    mergeMetadata(from: duplicate, into: keeper)
+                    context.delete(duplicate)
+                    merged = true
+                }
+                survivors.append(keeper)
+            }
+
+            if survivors.count == 1, let keeper = survivors.first {
+                for duplicate in group where duplicate.file?.editedAt == nil {
+                    mergeMetadata(from: duplicate, into: keeper)
+                    context.delete(duplicate)
+                    merged = true
+                }
+            } else if survivors.count > 1 {
+                conflicts.insert(bookID)
+            }
+        }
+
+        conflictingBookIDs = conflicts
+        if deferred || !conflicts.isEmpty {
+            watchSyncImport(for: context)
+        } else {
+            stopWatchingSyncImport()
         }
         if merged { try? context.save() }
+    }
+
+    private static func mergeMetadata(from duplicate: Book, into keeper: Book) {
+        if (duplicate.lastRead ?? .distantPast) > (keeper.lastRead ?? .distantPast) {
+            if duplicate.positionCoordinateVersion == keeper.file?.coordinateVersion {
+                keeper.position = duplicate.position
+                keeper.positionCoordinateVersion = duplicate.positionCoordinateVersion
+            }
+            keeper.lastRead = duplicate.lastRead
+        }
+        if (duplicate.categoryUpdatedAt ?? .distantPast) > (keeper.categoryUpdatedAt ?? .distantPast) {
+            keeper.category = duplicate.category
+            keeper.categoryUpdatedAt = duplicate.categoryUpdatedAt
+        }
+        if (duplicate.favoriteUpdatedAt ?? .distantPast) > (keeper.favoriteUpdatedAt ?? .distantPast) {
+            keeper.isFavorite = duplicate.isFavorite
+            keeper.favoriteUpdatedAt = duplicate.favoriteUpdatedAt
+        }
     }
 }
 

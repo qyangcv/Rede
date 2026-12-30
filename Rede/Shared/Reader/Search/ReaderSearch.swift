@@ -16,6 +16,11 @@ final class ReaderSearch {
     var focusRequest = 0
     #endif
     @ObservationIgnored private var queryKey: String?
+    @ObservationIgnored private weak var preparedReader: Reader?
+    @ObservationIgnored private var loadedContentKey: String?
+    @ObservationIgnored private var loadedReaderID: ObjectIdentifier?
+    @ObservationIgnored private var resultsContentKey: String?
+    @ObservationIgnored private var resultsReaderID: ObjectIdentifier?
     @ObservationIgnored private var baseIndex: BookSearch?
     @ObservationIgnored private var conversion: ChineseConversion?
     @ObservationIgnored private var preparation: Task<Void, Never>?
@@ -23,10 +28,18 @@ final class ReaderSearch {
     @ObservationIgnored private var task: Task<Void, Never>?
 
     func prepare(book: Book, reader: Reader, conversion: ChineseConversion?) {
-        if queryKey == nil {
-            let key = ReaderToolState.searchKey(book.id)
+        let contentKey = book.contentKey
+        let readerID = ObjectIdentifier(reader)
+        let key = ReaderToolState.searchKey(book.id)
+        if queryKey != key {
             queryKey = key
             query = UserDefaults.standard.string(forKey: key) ?? ""
+        }
+        if loadedContentKey != contentKey || loadedReaderID != readerID || preparedReader !== reader {
+            invalidateIndex()
+            loadedContentKey = contentKey
+            loadedReaderID = readerID
+            preparedReader = reader
         }
         if baseIndex != nil {
             setConversion(conversion, reader: reader)
@@ -37,19 +50,49 @@ final class ReaderSearch {
         guard preparation == nil else { return }
         failure = nil
         updateTitles(reader: reader, conversion: conversion)
+        let expectedKey = contentKey
+        let expectedReaderID = readerID
         preparation = Task {
-            defer { preparation = nil }
+            defer {
+                if loadedContentKey == expectedKey, loadedReaderID == expectedReaderID {
+                    preparation = nil
+                }
+            }
             do {
-                let prepared = try await BookSearch.prepare(id: book.id, data: book.epubData(),
+                let data = try book.epubData()
+                let prepared = try await BookSearch.prepare(id: book.id, cacheKey: expectedKey, data: data,
                                                             spine: reader.book.model.spine,
                                                             tocAnchors: reader.tocAnchors)
                 try Task.checkCancellation()
+                guard loadedContentKey == expectedKey, loadedReaderID == expectedReaderID else { return }
                 baseIndex = prepared
                 applyConversion()
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                guard !Task.isCancelled,
+                      loadedContentKey == expectedKey,
+                      loadedReaderID == expectedReaderID else { return }
+                failure = error.localizedDescription
             }
         }
+    }
+
+    private func invalidateIndex() {
+        preparation?.cancel()
+        preparation = nil
+        conversionTask?.cancel()
+        conversionTask = nil
+        task?.cancel()
+        task = nil
+        baseIndex = nil
+        index = nil
+        hits = []
+        preparedReader = nil
+        resultsContentKey = nil
+        resultsReaderID = nil
+        selected = nil
+        scrollID = nil
+        searching = false
+        failure = nil
     }
 
     func setConversion(_ conversion: ChineseConversion?, reader: Reader) {
@@ -105,20 +148,28 @@ final class ReaderSearch {
         selected = nil
         scrollID = nil
         hits = []
+        resultsContentKey = nil
+        resultsReaderID = nil
         length = query.utf16.count
         searching = false
         guard let index else { return }
         failure = nil
         guard !query.isEmpty else { return }
         searching = true
+        let expectedKey = loadedContentKey
+        let expectedReaderID = loadedReaderID
         task = Task { [query] in
             do {
                 let result = try await index.search(query)
                 try Task.checkCancellation()
+                guard loadedContentKey == expectedKey, loadedReaderID == expectedReaderID else { return }
                 hits = result
+                resultsContentKey = expectedKey
+                resultsReaderID = expectedReaderID
                 searching = false
             } catch is CancellationError {
             } catch {
+                guard loadedContentKey == expectedKey, loadedReaderID == expectedReaderID else { return }
                 failure = error.localizedDescription
                 searching = false
             }
@@ -138,7 +189,12 @@ final class ReaderSearch {
     }
 
     func chooseHit(_ row: Int) -> (chapter: Int, range: Range<Int>)? {
-        guard let index, hits.indices.contains(row) else { return nil }
+        guard let index,
+              let preparedReader,
+              ObjectIdentifier(preparedReader) == loadedReaderID,
+              hits.indices.contains(row),
+              resultsContentKey == loadedContentKey,
+              resultsReaderID == loadedReaderID else { return nil }
         select(row)
         let hit = hits[row]
         return (hit.chapter, index.range(of: hit, length: length))
