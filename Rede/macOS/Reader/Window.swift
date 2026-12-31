@@ -43,9 +43,6 @@ private struct ReaderWindowContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var settings: Settings { .shared }
     private var aiConfig: AIConfig { .shared }
-    #if DEBUG
-    @State private var showPaletteTuner = false
-    #endif
     @State private var notes = ReaderNoteState()
     @State private var drawer: ReaderDrawer?
     @State private var companion = ReaderCompanionState()
@@ -78,11 +75,6 @@ private struct ReaderWindowContent: View {
             }
             .toolbar { readerToolbar }
             .onAppear(perform: attachReaderCallbacks)
-            #if DEBUG
-            .onChange(of: showPaletteTuner) { _, shown in
-                if !shown { reader.focus() }
-            }
-            #endif
             .onChange(of: drawer) { previous, _ in
                 if previous == .search, let activeSearchRow, search.selected != activeSearchRow {
                     search.select(activeSearchRow)
@@ -167,17 +159,6 @@ private struct ReaderWindowContent: View {
                     onClose: closeDrawer
                 )
             }
-            #if DEBUG
-            .overlay(alignment: .topTrailing) {
-                if showPaletteTuner {
-                    PaletteTunerPanel { showPaletteTuner = false }
-                        .padding(.top, 12)
-                        .padding(.trailing, 16)
-                        .transition(.opacity)
-                }
-            }
-            .animation(.easeOut(duration: 0.14), value: showPaletteTuner)
-            #endif
     }
 
     private var readerSurface: some View {
@@ -298,7 +279,7 @@ private struct ReaderWindowContent: View {
 
         #if DEBUG
         ToolbarItem(placement: .primaryAction) {
-            PaletteTunerButton(isPresented: $showPaletteTuner)
+            PaletteTunerButton()
         }
         .sharedBackgroundVisibility(.hidden)
         #endif
