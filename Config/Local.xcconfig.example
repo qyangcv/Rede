@@ -1,0 +1,8 @@
+// Copy to Config/Local.xcconfig to enable Apple Developer signing, physical device debugging, and CloudKit.
+// Config/Local.xcconfig is gitignored and never committed.
+
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = Apple Development
+REDE_MAC_ENTITLEMENTS = Rede/macOS/Rede.entitlements
+REDE_IOS_ENTITLEMENTS = Rede/iOS/Rede iOS.entitlements

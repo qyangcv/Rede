@@ -75,3 +75,4 @@ dist
 build
 *.profraw
 .fonts
+Config/Local.xcconfig
