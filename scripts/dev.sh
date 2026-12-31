@@ -268,6 +268,21 @@ for raw in sys.stdin:
 ' "$filter"
 }
 
+stop_macos_app() {
+  local exec_path=$1
+  pkill -f "^$exec_path" 2>/dev/null || return 0
+  local i
+  for (( i = 0; i < 50; i++ )); do
+    pgrep -f "^$exec_path" >/dev/null 2>&1 || return 0
+    sleep 0.1
+  done
+  pkill -9 -f "^$exec_path" 2>/dev/null || true
+  for (( i = 0; i < 20; i++ )); do
+    pgrep -f "^$exec_path" >/dev/null 2>&1 || return 0
+    sleep 0.1
+  done
+}
+
 launch_target() {
   local kind=$1
   local scheme=$2
@@ -301,7 +316,7 @@ launch_target() {
   case $kind in
     macos)
       local exec_path="$app_path/Contents/MacOS/$executable_name"
-      pkill -f "^$exec_path" 2>/dev/null || true
+      stop_macos_app "$exec_path"
       if $logs; then
         local predicate="processImagePath == \"$exec_path\""
         if ! $logs_all; then
@@ -323,12 +338,13 @@ launch_target() {
         cleanup_macos_logs
         trap - INT TERM EXIT
       else
-        open "$app_path"
+        open -n "$app_path"
       fi
       ;;
     simulator)
       xcrun simctl boot "$dest_id" 2>/dev/null || true
       open -a Simulator
+      xcrun simctl terminate "$dest_id" "$bundle_id" 2>/dev/null || true
       xcrun simctl install "$dest_id" "$app_path"
       if $logs; then
         local predicate="process == \"$executable_name\""
