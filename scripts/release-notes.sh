@@ -48,11 +48,21 @@ print("\n\n".join(
 PY
 )
 
-SAVED_STTY=$(stty -g </dev/tty)
-trap 'stty "$SAVED_STTY" </dev/tty' EXIT
-stty oxtabs </dev/tty
+TMPFILE=$(mktemp "${TMPDIR:-/tmp}/rede-release-notes.XXXXXX.md")
+trap 'rm -f "$TMPFILE"' EXIT
 
-NOTES=$(EDITOR="${EDITOR:-code --wait}" gum write --width "$(tput cols)" --height 15 --value="$DRAFT" --header "$HEADER" \
-  --placeholder "没有匹配的提交，请填写本次更新内容")
+{
+  printf '#> %s\n' "$HEADER"
+  printf '#> 以 #> 开头的行会被自动忽略；清空全部内容并保存可取消发布\n\n'
+  if [[ -n $DRAFT ]]; then
+    printf '%s\n' "$DRAFT"
+  fi
+} > "$TMPFILE"
+
+EDITOR_CMD=${VISUAL:-${EDITOR:-micro -softwrap true}}
+# shellcheck disable=SC2086
+$EDITOR_CMD "$TMPFILE" </dev/tty >/dev/tty
+
+NOTES=$(grep -v '^#>' "$TMPFILE" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' | sed '/./,$!d' || true)
 [[ $NOTES =~ [^[:space:]] ]] || { echo "Empty release notes. Cancelled." >&2; exit 1; }
 printf '%s\n' "$NOTES"
