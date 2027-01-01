@@ -77,7 +77,7 @@ brew uninstall --zap --cask rede
 
 ## 已知局限
 
-- 不支持 PDF、 DRM 加密书籍、固定版式书籍、漫画或画册
+- 不支持DRM 加密书籍、固定版式书籍、漫画或画册
 - 有限的繁体中文支持，不支持竖排文字，不支持竖向滚动翻页
 - 不支持自定义书源、WebDAV、OPDS 和 Calibre
 - 导入书籍时，Rede 会将 EPUB、AZW3、MOBI、TXT 统一转化为 EPUB 格式，导出书籍也统一为 EPUB 格式
