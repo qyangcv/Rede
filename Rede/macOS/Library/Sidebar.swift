@@ -15,22 +15,27 @@ struct LibrarySidebar: View {
     let moveCategories: (IndexSet, Int) -> Bool
     let importFiles: ([URL], LibrarySection) -> Bool
 
+    @Environment(\.openSettings) private var openSettings
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             SidebarOutline(sidebar: self)
-            HStack {
-                Button(action: createCategory) {
-                    Label("新建分类", systemImage: "plus.circle")
-                        .labelStyle(.iconOnly)
-                        .frame(width: 28, height: 28)
-                        .contentShape(.rect)
+            HStack(spacing: 2) {
+                MacIconButton(
+                    systemImage: "gearshape",
+                    role: .panelAction,
+                    help: "设置"
+                ) {
+                    openSettings()
                 }
-                .buttonStyle(.borderless)
-                .help("新建分类")
-
                 Spacer()
-
                 SidebarSyncStatus()
+                MacIconButton(
+                    systemImage: "folder.badge.plus",
+                    role: .panelAction,
+                    help: "新建分类",
+                    action: createCategory
+                )
             }
             .padding(.horizontal, 8)
             .padding(.bottom, 6)
@@ -47,14 +52,14 @@ private struct SidebarSyncStatus: View {
     var body: some View {
         ZStack {
             if phase == .problem {
-                Button { isPresented.toggle() } label: {
-                    Label(SyncMonitor.ImportPhase.problem.title, systemImage: SyncMonitor.ImportPhase.problem.symbol)
-                        .labelStyle(.iconOnly)
-                        .frame(width: 28, height: 28)
-                        .contentShape(.rect)
+                MacIconButton(
+                    systemImage: SyncMonitor.ImportPhase.problem.symbol,
+                    role: .panelAction,
+                    help: "iCloud 同步出错",
+                    accessibilityLabel: SyncMonitor.ImportPhase.problem.title
+                ) {
+                    isPresented.toggle()
                 }
-                .buttonStyle(.borderless)
-                .help("iCloud 同步出错")
                 .alert("iCloud 同步出错", isPresented: $isPresented) {
                     Button("好", role: .cancel) {}
                 } message: {
@@ -62,7 +67,7 @@ private struct SidebarSyncStatus: View {
                 }
             } else if let phase {
                 Image(systemName: phase.symbol)
-                    .imageScale(.large)
+                    .macIcon(.panelAction)
                     .symbolEffect(.rotate.byLayer, isActive: phase == .syncing)
                     .id(phase)
                     .transition(.symbolEffect(.drawOn))
@@ -396,11 +401,10 @@ private final class SidebarRowView: NSTableRowView {
 
 private enum SidebarSymbols {
     static let library = symbol(named: "books.vertical")
-    static let favorites = symbol(named: "star.fill")
+    static let favorites = symbol(named: "star")
     static let category = symbol(named: "folder")
 
     private static func symbol(named name: String) -> NSImage? {
-        let configuration = NSImage.SymbolConfiguration(pointSize: NSFont.systemFontSize, weight: .medium, scale: .large)
-        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
+        MacIconRole.navigation.nsImage(systemName: name)
     }
 }

@@ -93,15 +93,13 @@ struct AnnotationPanel: View {
                 exportMenuItems(for: document)
             }
         } label: {
-            Image(systemName: copied ? "checkmark" : "square.and.arrow.up")
-                .font(.system(size: 13.5, weight: .medium))
-                .foregroundStyle(disabled ? Color.primary.opacity(0.25) : (hoveringExport || copied ? .primary : .secondary))
-                .frame(width: 28, height: 28)
-                .background(
-                    !disabled && hoveringExport ? Color.primary.opacity(0.08) : .clear,
-                    in: RoundedRectangle(cornerRadius: 6)
-                )
-                .contentShape(.rect)
+            MacIconMenuLabel(
+                systemImage: copied ? "checkmark" : "square.and.arrow.up",
+                role: .panelAction,
+                hovering: hoveringExport,
+                disabled: disabled,
+                emphasized: copied
+            )
         }
         .menuStyle(.button)
         .buttonStyle(.plain)

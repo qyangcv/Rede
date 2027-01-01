@@ -110,7 +110,7 @@ private struct EmptyState: View {
     var body: some View {
         VStack(spacing: 6) {
             Image(systemName: systemImage)
-                .font(.system(size: 36, weight: .light))
+                .macIcon(.emptyHero)
                 .foregroundStyle(.secondary)
                 .padding(.bottom, 6)
             Text(title)

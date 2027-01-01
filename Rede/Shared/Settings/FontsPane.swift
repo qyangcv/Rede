@@ -47,9 +47,16 @@ private struct FontRow: View {
         if let received = store.received[font] {
             ProgressView(value: Double(received), total: Double(package.size))
                 .frame(width: 100)
+            #if os(macOS)
+            Button("取消", systemImage: "xmark.circle.fill") { store.cancel(font) }
+                .labelStyle(.iconOnly)
+                .macIcon(.inlineMeta)
+                .buttonStyle(.borderless)
+            #else
             Button("取消", systemImage: "xmark.circle.fill") { store.cancel(font) }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
+            #endif
         } else {
             if store.failed.contains(font) {
                 Text(store.downloaded.contains(font) ? "更新失败" : "下载失败").font(.caption).foregroundStyle(.red)

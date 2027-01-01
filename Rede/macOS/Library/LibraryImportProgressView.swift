@@ -16,12 +16,12 @@ struct LibraryImportProgressMenu: View {
                     ImportProgressRing(fraction: queue.overallFraction)
                 } else if queue.failedCount == 0 {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .semibold))
+                        .macIcon(.inlineMeta, weight: .medium)
                         .foregroundStyle(.secondary)
                         .frame(width: 15, height: 15)
                 } else {
                     Image(systemName: "exclamationmark.circle.fill")
-                        .font(.system(size: 13))
+                        .macIcon(.inlineMeta)
                         .foregroundStyle(.red)
                         .frame(width: 15, height: 15)
                 }
@@ -353,11 +353,12 @@ private struct ImportQueueRow: View {
                 ProgressView().controlSize(.mini)
             case .completed:
                 Image(systemName: "checkmark")
-                    .font(.system(size: 11, weight: .semibold))
+                    .macIcon(.inlineMeta, weight: .medium)
                     .foregroundStyle(.secondary)
                     .frame(width: 20, height: 20)
             case .failed:
                 Image(systemName: "exclamationmark.circle.fill")
+                    .macIcon(.inlineMeta)
                     .foregroundStyle(.red)
                     .frame(width: 20, height: 20)
             }
@@ -398,7 +399,7 @@ private struct MenuActionButton: View {
                 switch target {
                 case .item(let title):
                     Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .semibold))
+                        .macIcon(.microControl)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(.primary.opacity(hovering ? 0.1 : 0), in: Circle())
                         .help("取消导入")

@@ -62,8 +62,10 @@ struct ReaderSearchView: View {
                 if hits.count > search.pageSize {
                     Text("\(first + 1)–\(limit)")
                     Button("上一组", systemImage: "chevron.left") { changePage(-1) }
+                        .macIcon(.microControl)
                         .disabled(first == 0)
                     Button("下一组", systemImage: "chevron.right") { changePage(1) }
+                        .macIcon(.microControl)
                         .disabled(limit == hits.count)
                 }
             }
@@ -147,6 +149,7 @@ struct SearchNavigationBar: View {
         HStack(spacing: 2) {
             Button(action: onOpen) {
                 Label("查看搜索结果", systemImage: "magnifyingglass")
+                    .macIcon(.compactAction)
             }
             .help("查看搜索结果（⌘F）")
             HStack(spacing: 2) {
@@ -177,14 +180,14 @@ struct SearchNavigationBar: View {
             ForEach([-1, 1], id: \.self) { step in
                 Button { onMove(step) } label: {
                     Label(step < 0 ? "上一处" : "下一处", systemImage: step < 0 ? "chevron.left" : "chevron.right")
-                        .font(.system(size: 11, weight: .medium))
+                        .macIcon(.compactAction)
                 }
                 .disabled(count < 2)
                 .help(step < 0 ? "上一处（⇧⌘G）" : "下一处（⌘G）")
             }
             Button(action: onClose) {
                 Label("退出搜索", systemImage: "xmark")
-                    .font(.system(size: 11, weight: .medium))
+                    .macIcon(.compactAction)
             }
             .help("退出搜索（Esc）")
         }

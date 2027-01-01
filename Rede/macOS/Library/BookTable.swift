@@ -144,7 +144,7 @@ private struct FavoriteCell: View {
     var body: some View {
         Button(action: toggle) {
             Image(systemName: book.isFavorite ? "star.fill" : "star")
-                .font(.system(size: 13))
+                .macIcon(.inlineMeta)
                 .foregroundStyle(.yellow)
                 .opacity(showsStar ? 1 : 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

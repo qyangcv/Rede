@@ -289,11 +289,19 @@ struct AIQuoteCard: View {
 
             if let onClear {
                 Button(action: onClear) {
+                    #if os(macOS)
+                    Image(systemName: "xmark.circle.fill")
+                        .macIcon(.inlineMeta)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20)
+                        .contentShape(.rect)
+                    #else
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 14))
                         .foregroundStyle(.secondary)
                         .frame(width: 22, height: 22)
                         .contentShape(.rect)
+                    #endif
                 }
                 .buttonStyle(.plain)
             }

@@ -46,10 +46,15 @@ struct StoragePane: View {
                         Text("应用程序 \(manager.loaded ? storageSize(manager.application) : "—")")
                         Text("·")
                         Text("其他数据 \(manager.loaded ? storageSize(manager.other) : "—")")
-                        Button("其他数据说明", systemImage: "info.circle") { showingInfo.toggle() }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.plain)
-                            .popover(isPresented: $showingInfo) {
+                        MacIconButton(
+                            systemImage: "info.circle",
+                            role: .compactAction,
+                            help: "其他数据说明",
+                            size: 22
+                        ) {
+                            showingInfo.toggle()
+                        }
+                        .popover(isPresented: $showingInfo) {
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text("其他数据").font(.headline)
                                     Text("同步元数据、数据库日志和临时文件等。")
@@ -98,14 +103,14 @@ struct StoragePane: View {
                     .textSelection(.enabled)
                     .fixedSize()
                 Spacer(minLength: 0)
-                Button(copied ? "已复制" : "复制卸载命令", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                MacIconButton(
+                    systemImage: copied ? "checkmark" : "doc.on.doc",
+                    role: .compactAction,
+                    help: copied ? "已复制" : "复制卸载命令"
+                ) {
                     NSPasteboard.general.clearContents()
                     copied = NSPasteboard.general.setString(uninstallCommand, forType: .string)
                 }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.plain)
-                .frame(width: 20)
-                .help(copied ? "已复制" : "复制卸载命令")
             }
             .padding(10)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -133,7 +138,7 @@ struct StoragePane: View {
             Text(manager.loaded ? storageSize(bytes) : "—")
                 .frame(width: 78, alignment: .trailing)
             Image(systemName: "chevron.right")
-                .font(.caption.weight(.medium))
+                .macIcon(.disclosure)
                 .foregroundStyle(.tertiary)
         }
         .monospacedDigit()
@@ -245,9 +250,13 @@ struct StorageTablePane<Content: View>: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 if let back {
-                    Button("返回", systemImage: "chevron.left", action: back)
-                        .labelStyle(.iconOnly)
-                        .help("返回缓存")
+                    MacIconButton(
+                        systemImage: "chevron.left",
+                        role: .compactAction,
+                        help: "返回缓存",
+                        accessibilityLabel: "返回",
+                        action: back
+                    )
                 }
                 Text("\(count) \(unit) · \(back == nil ? "共 " : "")\(storageSize(bytes))")
                     .monospacedDigit()

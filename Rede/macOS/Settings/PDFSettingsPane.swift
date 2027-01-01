@@ -74,15 +74,13 @@ private struct MinerUAPISection: View {
                         .textSelection(.enabled)
                 }
                 if !editor.apiKeyInput.isEmpty {
-                    Button {
+                    MacIconButton(
+                        systemImage: editor.revealKey ? "eye.slash" : "eye",
+                        role: .compactAction,
+                        help: editor.revealKey ? "隐藏 Token" : "显示 Token"
+                    ) {
                         editor.revealKey.toggle()
-                    } label: {
-                        Image(systemName: editor.revealKey ? "eye.slash" : "eye")
-                            .frame(width: 24, height: 24)
-                            .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
-                    .help(editor.revealKey ? "隐藏 Token" : "显示 Token")
                 }
                 if editor.showKeyEditor {
                     Button("粘贴") {
@@ -182,7 +180,9 @@ private struct MinerUAPISection: View {
 
     private func errorBanner(_ message: String) -> some View {
         HStack(alignment: .top, spacing: 6) {
-            Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+            Image(systemName: "exclamationmark.circle.fill")
+                .macIcon(.inlineMeta)
+                .foregroundStyle(.red)
             Text(message).foregroundStyle(.secondary).textSelection(.enabled)
         }
         .font(AISettingsTypography.meta)

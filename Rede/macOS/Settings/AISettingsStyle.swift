@@ -3,12 +3,12 @@ import SwiftUI
 enum AISettingsTypography {
     static let item: Font = .system(size: 13)
     static let itemMono: Font = .system(size: 12.5, design: .monospaced)
-    static let itemIcon: Font = .system(size: 13.5)
+    static let itemIcon: Font = MacIconRole.inlineMeta.font
     static let meta: Font = .system(size: 12)
     static let metaMedium: Font = .system(size: 11.5, weight: .medium)
     static let metaMono: Font = .system(size: 11, design: .monospaced)
     static let badge: Font = .system(size: 10.5, weight: .medium)
-    static let badgeIcon: Font = .system(size: 10)
+    static let badgeIcon: Font = MacIconRole.inlineBadge.font
     static let modelRowMinHeight: CGFloat = 28
     static let modelRowVerticalPadding: CGFloat = 4
     static let iconButtonSize: CGFloat = 24

@@ -291,34 +291,14 @@ private struct CompanionToggleButton: View {
     let isActive: Bool
     let action: () -> Void
 
-    @State private var hovering = false
-
-    private var foregroundColor: Color {
-        if isActive { return Color.accentColor }
-        return hovering ? .primary : .secondary
-    }
-
-    private var backgroundColor: Color {
-        if isActive {
-            return Color.accentColor.opacity(hovering ? 0.2 : 0.14)
-        }
-        return hovering ? Color.primary.opacity(0.08) : .clear
-    }
-
     var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(foregroundColor)
-                .frame(width: 28, height: 28)
-                .background(backgroundColor, in: RoundedRectangle(cornerRadius: 7))
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .help(isActive ? help.hide : help.show)
-        .accessibilityLabel(label)
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.14), value: hovering)
-        .animation(.easeOut(duration: 0.14), value: isActive)
+        MacIconButton(
+            systemImage: systemImage,
+            role: .panelAction,
+            help: isActive ? help.hide : help.show,
+            accessibilityLabel: label,
+            isActive: isActive,
+            action: action
+        )
     }
 }

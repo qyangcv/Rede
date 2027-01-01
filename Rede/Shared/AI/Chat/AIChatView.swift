@@ -59,11 +59,20 @@ struct AIChatView: View {
     private var messageList: some View {
         Group {
             if ai.messages.isEmpty && !ai.draft.isStreaming {
+                #if os(macOS)
+                Image(systemName: AIIcon.systemImage)
+                    .font(.system(size: 24, weight: .light))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(.rect)
+                #else
                 Image(systemName: AIIcon.systemImage)
                     .font(.system(size: 24, weight: .light))
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(.rect)
+                #endif
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {

@@ -267,8 +267,13 @@ private struct AIRefreshModelsButton: View {
                         .controlSize(.mini)
                         .frame(width: 12, height: 12)
                 } else {
+                    #if os(macOS)
+                    Image(systemName: "arrow.clockwise")
+                        .macIcon(.compactAction)
+                    #else
                     Image(systemName: "arrow.clockwise")
                         .font(AISettingsTypography.metaMedium)
+                    #endif
                 }
                 Text("刷新")
                     .font(AISettingsTypography.metaMedium)

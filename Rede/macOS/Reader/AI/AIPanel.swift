@@ -58,8 +58,9 @@ struct AIPanel: View {
 
             Spacer(minLength: 8)
 
-            AIIconButton(
+            MacIconButton(
                 systemImage: "square.and.pencil",
+                role: .panelAction,
                 help: "新建会话",
                 disabled: ai.isFreshConversation
             ) {
@@ -93,15 +94,11 @@ struct AIPanel: View {
                     Label("AI 设置", systemImage: "slider.horizontal.3")
                 }
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 13.5, weight: .medium))
-                    .foregroundStyle(hoveringMore ? .primary : .secondary)
-                    .frame(width: 28, height: 28)
-                    .background(
-                        hoveringMore ? Color.primary.opacity(0.07) : .clear,
-                        in: RoundedRectangle(cornerRadius: 7)
-                    )
-                    .contentShape(.rect)
+                MacIconMenuLabel(
+                    systemImage: "ellipsis",
+                    role: .panelAction,
+                    hovering: hoveringMore
+                )
             }
             .menuStyle(.button)
             .buttonStyle(.plain)

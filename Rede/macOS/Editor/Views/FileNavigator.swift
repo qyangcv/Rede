@@ -191,7 +191,7 @@ struct FileNavigator: View {
 
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
-                    .font(.caption)
+                    .macIcon(.inlineMeta)
                     .foregroundStyle(.secondary)
                 TextField(tab == .files ? "搜索文件" : "搜索目录", text: $searchText)
                     .textFieldStyle(.plain)
@@ -201,7 +201,7 @@ struct FileNavigator: View {
                         searchText = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.caption)
+                            .macIcon(.inlineMeta)
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
@@ -483,7 +483,7 @@ private struct SidebarTabButton: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.caption)
+                    .macIcon(.inlineMeta)
                 Text(title)
                     .font(.callout.weight(isSelected ? .medium : .regular))
             }
@@ -508,12 +508,12 @@ private struct SidebarCollapseToggleButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: canCollapseAny ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
-                .font(.caption.weight(.medium))
+                .macIcon(.compactAction)
                 .foregroundStyle(isDisabled ? .quaternary : (isHovering ? .primary : .secondary))
                 .frame(width: 22, height: 22)
                 .background(
                     !isDisabled && isHovering ? Color.primary.opacity(0.07) : .clear,
-                    in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: MacIconRole.compactAction.cornerRadius, style: .continuous)
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
         }
@@ -539,7 +539,7 @@ private struct FileGroupHeaderRow: View {
         Button(action: onToggle) {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
+                    .macIcon(.disclosure)
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isExpanded)
@@ -589,7 +589,7 @@ private struct FileNavigatorRow: View {
         Button(action: onSelect) {
             HStack(spacing: 6) {
                 Image(systemName: item.icon)
-                    .font(.caption)
+                    .macIcon(.inlineMeta)
                     .foregroundStyle(item.hasError ? .red : (isSelected ? .primary : .secondary))
                     .frame(width: 14)
 
@@ -601,12 +601,12 @@ private struct FileNavigatorRow: View {
                 Spacer(minLength: 4)
 
                 if item.hasError {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.caption2)
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .macIcon(.inlineBadge)
                         .foregroundStyle(.red)
                 } else if item.hasWarning {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.caption2)
+                        .macIcon(.inlineBadge)
                         .foregroundStyle(.orange)
                 }
                 if item.isDirty {
@@ -654,7 +654,7 @@ private struct NavigatorTOCRow: View {
                     onToggle(NSEvent.modifierFlags.contains(.option))
                 } label: {
                     Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
+                        .macIcon(.disclosure)
                         .rotationEffect(.degrees(isCollapsed ? 0 : 90))
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isCollapsed)
                         .foregroundStyle(isHoveringChevron ? .primary : .secondary)

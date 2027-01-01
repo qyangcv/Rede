@@ -37,6 +37,7 @@ struct DraftRecoveryBanner: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: baseDigestMismatch ? "exclamationmark.triangle.fill" : "clock.arrow.circlepath")
+                .macIcon(.inlineMeta)
                 .foregroundStyle(baseDigestMismatch ? .orange : .accentColor)
             VStack(alignment: .leading, spacing: 2) {
                 Text(baseDigestMismatch
@@ -69,6 +70,7 @@ struct BaseMismatchRecoveryBanner: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
+                .macIcon(.inlineMeta)
                 .foregroundStyle(.orange)
             Text("当前已从旧版本草稿恢复，原书在外部已更新，禁止原地覆盖。请使用“保存副本”导出或另存为新书。")
                 .font(.callout)

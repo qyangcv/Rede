@@ -12,9 +12,16 @@ struct AnnotationRowContent: View {
         let accent = annotation.highlightColor.accent
         let quote = annotation.text.isEmpty ? (isBookmark ? "插图页" : "插图") : displayText(annotation.text)
         HStack(alignment: .firstTextBaseline, spacing: spacing) {
+            #if os(macOS)
+            Image(systemName: isBookmark ? "bookmark.fill" : "highlighter")
+                .macIcon(.inlineMeta)
+                .foregroundStyle(isBookmark ? Color.red : accent)
+                .frame(width: iconWidth)
+            #else
             Image(systemName: isBookmark ? "bookmark.fill" : "highlighter")
                 .foregroundStyle(isBookmark ? Color.red : accent)
                 .frame(width: iconWidth)
+            #endif
             VStack(alignment: .leading, spacing: 4) {
                 Text(quote)
                     .lineLimit(isBookmark ? 2 : 4)

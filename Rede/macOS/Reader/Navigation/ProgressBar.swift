@@ -589,7 +589,7 @@ struct ReaderProgressBar: View {
                     HStack(spacing: 4) {
                         if bookmark != nil {
                             Image(systemName: "bookmark.fill")
-                                .font(.caption2)
+                                .macIcon(.inlineBadge)
                                 .foregroundStyle(.red)
                         }
                         if let title, !title.isEmpty {
@@ -633,6 +633,7 @@ struct ReaderProgressBar: View {
                 case .illustration:
                     HStack(spacing: 5) {
                         Image(systemName: "photo")
+                            .macIcon(.inlineBadge)
                         Text("插图页")
                     }
                     .font(.caption)

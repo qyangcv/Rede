@@ -16,7 +16,7 @@ enum Appearance: String, CaseIterable, Identifiable, Codable {
 
     var icon: String {
         switch self {
-        case .system: "circle.lefthalf.filled"
+        case .system: "circle.lefthalf.striped.horizontal"
         case .light: "sun.max"
         case .dark: "moon"
         }

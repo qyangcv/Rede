@@ -157,7 +157,7 @@ private struct AISidebarProviderRow: View {
             HStack(spacing: 6) {
                 if let systemImage {
                     Image(systemName: systemImage)
-                        .font(.system(size: 11.5))
+                        .macIcon(.inlineMeta)
                         .foregroundStyle(isSelected ? Color.accentColor : .secondary)
                 }
 

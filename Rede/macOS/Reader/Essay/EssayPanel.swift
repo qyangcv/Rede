@@ -96,8 +96,12 @@ struct EssayPanel: View {
 
             Spacer(minLength: 8)
 
-            AIIconButton(systemImage: "square.and.pencil", help: "新建随笔",
-                         disabled: draft?.essay == nil && (draft?.isBlank ?? true)) {
+            MacIconButton(
+                systemImage: "square.and.pencil",
+                role: .panelAction,
+                help: "新建随笔",
+                disabled: draft?.essay == nil && (draft?.isBlank ?? true)
+            ) {
                 session.open(nil)
             }
 
@@ -144,15 +148,11 @@ struct EssayPanel: View {
             }
             .disabled(draft?.essay == nil && (draft?.isBlank ?? true))
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 13.5, weight: .medium))
-                .foregroundStyle(hoveringMore ? .primary : .secondary)
-                .frame(width: 28, height: 28)
-                .background(
-                    hoveringMore ? Color.primary.opacity(0.07) : .clear,
-                    in: RoundedRectangle(cornerRadius: 7)
-                )
-                .contentShape(.rect)
+            MacIconMenuLabel(
+                systemImage: "ellipsis",
+                role: .panelAction,
+                hovering: hoveringMore
+            )
         }
         .menuStyle(.button)
         .buttonStyle(.plain)

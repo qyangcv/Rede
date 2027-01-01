@@ -539,11 +539,11 @@ private struct HistoryButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.callout.weight(.medium))
+                .macIcon(.compactAction)
                 .foregroundStyle(enabled ? (hovering ? .primary : .secondary) : .quaternary)
-                .frame(width: 24, height: 24)
+                .frame(width: MacIconRole.compactAction.hitSize, height: MacIconRole.compactAction.hitSize)
                 .background(enabled && hovering ? Color.primary.opacity(0.08) : .clear,
-                            in: RoundedRectangle(cornerRadius: 6))
+                            in: RoundedRectangle(cornerRadius: MacIconRole.compactAction.cornerRadius))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)

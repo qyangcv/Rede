@@ -2287,7 +2287,7 @@ final class EditorSession {
 
     private func iconName(for section: BookBrowserSection, mediaType: String, path: String) -> String {
         switch section {
-        case .text: return "doc.text"
+        case .text: return "doc.richtext"
         case .styles: return "paintbrush"
         case .images: return "photo"
         case .fonts: return "textformat"

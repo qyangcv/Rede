@@ -101,7 +101,7 @@ private struct EditorTabButton: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: tab.icon)
-                .font(.caption)
+                .macIcon(.inlineMeta)
                 .foregroundStyle(tab.hasError ? .red : (isActive ? .primary : .secondary))
 
             HStack(spacing: 4) {
@@ -125,7 +125,7 @@ private struct EditorTabButton: View {
                             .frame(width: 6, height: 6)
                     } else {
                         Image(systemName: "xmark")
-                            .font(.system(size: 9, weight: .semibold))
+                            .macIcon(.microControl)
                             .foregroundStyle(isCloseHovering ? .primary : .secondary)
                             .opacity(isHovering || isCloseHovering || isActive ? 1 : 0)
                     }

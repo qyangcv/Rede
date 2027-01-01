@@ -189,14 +189,6 @@ struct LibraryView: View {
             }
 
             ToolbarItem {
-                SettingsLink {
-                    Label("设置", systemImage: "gearshape")
-                }
-                .help("设置")
-            }
-            .sharedBackgroundVisibility(.hidden)
-
-            ToolbarItem {
                 Menu {
                     Picker(LibraryDisplayCommands.layoutMenuTitle, selection: $settings.libraryLayout) {
                         ForEach(LibraryLayout.allCases) { item in

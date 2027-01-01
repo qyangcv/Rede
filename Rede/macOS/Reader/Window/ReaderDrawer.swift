@@ -71,7 +71,11 @@ struct ReaderDrawerOverlay: View {
                     Divider()
                     HStack {
                         Spacer()
-                        Button {
+                        MacIconButton(
+                            systemImage: allCollapsed ? "rectangle.expand.vertical" : "rectangle.compress.vertical",
+                            role: .panelAction,
+                            help: allCollapsed ? "全部展开" : "全部折叠"
+                        ) {
                             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
                                 if allCollapsed {
                                     TOCTree.expandAll(collapsed: &session.collapsedTOC)
@@ -79,15 +83,7 @@ struct ReaderDrawerOverlay: View {
                                     TOCTree.collapseAll(in: session.toc, collapsed: &session.collapsedTOC)
                                 }
                             }
-                        } label: {
-                            Label(allCollapsed ? "全部展开" : "全部折叠",
-                                  systemImage: allCollapsed ? "rectangle.expand.vertical" : "rectangle.compress.vertical")
-                                .labelStyle(.iconOnly)
-                                .frame(width: 28, height: 28)
-                                .contentShape(.rect)
                         }
-                        .buttonStyle(.borderless)
-                        .help(allCollapsed ? "全部展开" : "全部折叠")
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)

@@ -48,7 +48,8 @@ struct EditorStatusBar: View {
             Button(action: onToggleDiagnostics) {
                 HStack(spacing: 8) {
                     HStack(spacing: 3) {
-                        Image(systemName: errorCount > 0 ? "xmark.circle.fill" : "checkmark.circle")
+                        Image(systemName: errorCount > 0 ? "exclamationmark.circle.fill" : "checkmark.circle")
+                            .macIcon(.inlineBadge)
                             .foregroundStyle(errorCount > 0 ? .red : .secondary)
                         Text("\(errorCount)")
                             .monospacedDigit()
@@ -56,6 +57,7 @@ struct EditorStatusBar: View {
                     }
                     HStack(spacing: 3) {
                         Image(systemName: "exclamationmark.triangle.fill")
+                            .macIcon(.inlineBadge)
                             .foregroundStyle(warningCount > 0 ? .orange : .secondary)
                         Text("\(warningCount)")
                             .monospacedDigit()
@@ -70,9 +72,13 @@ struct EditorStatusBar: View {
 
             if let restrictionSummary {
                 Divider().frame(height: 12)
-                Label(restrictionSummary, systemImage: "lock.shield")
-                    .foregroundStyle(.orange)
-                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    Image(systemName: "lock.shield")
+                        .macIcon(.inlineBadge)
+                    Text(restrictionSummary)
+                        .lineLimit(1)
+                }
+                .foregroundStyle(.orange)
             }
 
             if isSaving {
@@ -115,17 +121,15 @@ struct EditorStatusBar: View {
     ) -> some View {
         HStack(spacing: 10) {
             if isStalePreview {
-                if showFullStale {
-                    Label(previewStatus.shortLabel, systemImage: "exclamationmark.circle")
-                        .foregroundStyle(.orange)
+                let staleText = showFullStale ? previewStatus.shortLabel : "预览待更新"
+                HStack(spacing: 4) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .macIcon(.inlineBadge)
+                    Text(staleText)
                         .lineLimit(1)
-                        .help(previewStatus.bannerMessage ?? previewStatus.shortLabel)
-                } else {
-                    Label("预览待更新", systemImage: "exclamationmark.circle")
-                        .foregroundStyle(.orange)
-                        .lineLimit(1)
-                        .help(previewStatus.bannerMessage ?? previewStatus.shortLabel)
                 }
+                .foregroundStyle(.orange)
+                .help(previewStatus.bannerMessage ?? previewStatus.shortLabel)
             }
             if let cursorLine, let cursorColumn {
                 Text(showVerboseCursor ? "行 \(cursorLine)，列 \(cursorColumn)" : "\(cursorLine):\(cursorColumn)")

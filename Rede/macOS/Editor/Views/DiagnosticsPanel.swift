@@ -50,19 +50,23 @@ struct DiagnosticsPanel: View {
                     .controlSize(.small)
                     .font(.caption)
 
-                Button("全书校验", systemImage: "arrow.clockwise", action: onRevalidate)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help("全书校验（⇧⌘K）")
+                MacIconButton(
+                    systemImage: "arrow.clockwise",
+                    role: .compactAction,
+                    help: "全书校验（⇧⌘K）",
+                    accessibilityLabel: "全书校验",
+                    size: 22,
+                    action: onRevalidate
+                )
 
-                Button("关闭", systemImage: "xmark", action: onClose)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help("隐藏诊断面板")
+                MacIconButton(
+                    systemImage: "xmark",
+                    role: .compactAction,
+                    help: "隐藏诊断面板",
+                    accessibilityLabel: "关闭",
+                    size: 22,
+                    action: onClose
+                )
             }
             .padding(.horizontal, 12)
             .frame(height: 28)
@@ -73,6 +77,7 @@ struct DiagnosticsPanel: View {
             if visibleItems.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark.circle")
+                        .macIcon(.inlineMeta)
                         .foregroundStyle(.secondary)
                     Text(items.isEmpty ? "未发现语法或结构问题" : "没有符合筛选条件的问题")
                         .font(.callout)
@@ -118,16 +123,16 @@ struct DiagnosticsPanel: View {
     private func severityIcon(_ severity: DiagnosticRowItem.Severity) -> some View {
         switch severity {
         case .error:
-            Image(systemName: "xmark.circle.fill")
-                .font(.caption)
+            Image(systemName: "exclamationmark.circle.fill")
+                .macIcon(.inlineMeta)
                 .foregroundStyle(.red)
         case .warning:
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.caption)
+                .macIcon(.inlineMeta)
                 .foregroundStyle(.orange)
         case .info:
             Image(systemName: "info.circle.fill")
-                .font(.caption)
+                .macIcon(.inlineMeta)
                 .foregroundStyle(.secondary)
         }
     }

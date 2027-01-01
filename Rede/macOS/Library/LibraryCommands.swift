@@ -62,8 +62,10 @@ struct LibraryBookContextMenu: View {
     var body: some View {
         if selectionCount > 1 {
             LibraryCategoryMenu(context: context.category)
+            Divider()
             Button("导出 \(selectionCount) 本", systemImage: "square.and.arrow.up") { context.export?() }
             Button("导出 \(selectionCount) 本笔记", systemImage: "highlighter") { context.exportAnnotations?() }
+            Divider()
             Button("删除 \(selectionCount) 本", systemImage: "trash", role: .destructive) {
                 context.delete?()
             }
@@ -72,6 +74,7 @@ struct LibraryBookContextMenu: View {
             if Settings.shared.epubEditorEnabled {
                 Button("在 Editor 中打开", systemImage: "chevron.left.forwardslash.chevron.right") { context.editEpub?() }
             }
+            Divider()
             Button("显示简介", systemImage: "info.circle") { context.showInfo?() }
             Button("编辑信息", systemImage: "pencil") { context.editInfo?() }
             if let favorite = context.favorite {
@@ -80,8 +83,10 @@ struct LibraryBookContextMenu: View {
                        action: favorite.toggle)
             }
             LibraryCategoryMenu(context: context.category)
+            Divider()
             Button("导出", systemImage: "square.and.arrow.up") { context.export?() }
             Button("导出高亮与笔记", systemImage: "highlighter") { context.exportAnnotations?() }
+            Divider()
             Button("删除", systemImage: "trash", role: .destructive) { context.delete?() }
         }
     }

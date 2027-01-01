@@ -10,7 +10,7 @@ struct EditorPreviewPane: View {
             HStack(spacing: 6) {
                 HStack(spacing: 6) {
                     Image(systemName: "doc.richtext")
-                        .font(.caption)
+                        .macIcon(.inlineMeta)
                         .foregroundStyle(.secondary)
                     Text(previewPath.map { ($0 as NSString).lastPathComponent } ?? "实时预览")
                         .font(.caption.weight(.medium))
@@ -31,6 +31,7 @@ struct EditorPreviewPane: View {
             if let banner = status.bannerMessage {
                 HStack(spacing: 6) {
                     Image(systemName: "exclamationmark.triangle.fill")
+                        .macIcon(.inlineMeta)
                         .foregroundStyle(.orange)
                     Text("语法暂未闭合，保留上次有效预览：\(banner)")
                         .font(.caption)

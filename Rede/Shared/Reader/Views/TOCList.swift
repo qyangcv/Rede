@@ -149,7 +149,7 @@ private struct TOCRow: View {
                         onToggle(NSEvent.modifierFlags.contains(.option))
                     } label: {
                         Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
+                            .macIcon(.disclosure)
                             .rotationEffect(.degrees(isCollapsed ? 0 : 90))
                             .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isCollapsed)
                             .foregroundStyle(isHoveringChevron ? .primary : .secondary)

@@ -166,6 +166,17 @@ struct AIRevealKeyButton: View {
         Button {
             revealKey.toggle()
         } label: {
+            #if os(macOS)
+            Image(systemName: revealKey ? "eye.slash" : "eye")
+                .macIcon(.compactAction)
+                .foregroundStyle(hovering ? .primary : .secondary)
+                .frame(width: AISettingsTypography.iconButtonSize, height: AISettingsTypography.iconButtonSize)
+                .background(
+                    hovering ? Color.primary.opacity(0.07) : .clear,
+                    in: RoundedRectangle(cornerRadius: MacIconRole.compactAction.cornerRadius)
+                )
+                .contentShape(.rect)
+            #else
             Image(systemName: revealKey ? "eye.slash" : "eye")
                 .font(AISettingsTypography.item)
                 .foregroundStyle(hovering ? .primary : .secondary)
@@ -175,6 +186,7 @@ struct AIRevealKeyButton: View {
                     in: RoundedRectangle(cornerRadius: 6)
                 )
                 .contentShape(.rect)
+            #endif
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
@@ -188,9 +200,15 @@ struct AIErrorInlineBanner: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
-            Image(systemName: "xmark.circle.fill")
+            #if os(macOS)
+            Image(systemName: "exclamationmark.circle.fill")
+                .macIcon(.inlineMeta)
+                .foregroundStyle(.red)
+            #else
+            Image(systemName: "exclamationmark.circle.fill")
                 .font(AISettingsTypography.meta)
                 .foregroundStyle(.red)
+            #endif
             Text(message)
                 .font(AISettingsTypography.meta)
                 .foregroundStyle(.secondary)

@@ -103,7 +103,7 @@ struct NoteEditor: View {
 
                 Button(role: .destructive, action: onDelete) {
                     Image(systemName: "trash")
-                        .font(.system(size: metrics.iconSize))
+                        .font(.system(size: metrics.iconSize, weight: .medium))
                 }
                 .buttonStyle(.borderless)
                 .help(deleteLabel)

@@ -235,7 +235,7 @@ private struct MarginControl: View {
                             action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.caption.weight(.semibold))
+                .macIcon(.compactAction)
                 .foregroundStyle(enabled ? .primary : .tertiary)
                 .frame(width: 32, height: 24)
                 .background(enabled && hovering.wrappedValue ? Color.primary.opacity(0.08) : .clear)

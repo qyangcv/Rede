@@ -29,7 +29,7 @@ struct EditorAssetView: View {
                 }
             } else {
                 Image(systemName: iconName)
-                    .font(.system(size: 44))
+                    .macIcon(.emptyHero)
                     .foregroundStyle(.secondary)
                 Text((path as NSString).lastPathComponent)
                     .font(.headline)
