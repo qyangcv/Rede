@@ -347,15 +347,15 @@ struct DropdownRow: View {
             HStack(alignment: .firstTextBaseline, spacing: columns.gap) {
                 if columns.hasCheckmarks {
                     Image(systemName: "checkmark")
-                        .imageScale(.small)
-                        .fontWeight(.semibold)
+                        .mobileIcon(.dropdownChevron)
                         .frame(width: columns.checkWidth)
                         .opacity(selected == true ? 1 : 0)
                         .accessibilityHidden(true)
                 }
                 if let systemImage {
                     Image(systemName: systemImage)
-                        .frame(width: columns.iconWidth, alignment: .leading)
+                        .mobileIcon(.menuIcon)
+                        .frame(width: columns.iconWidth, alignment: .center)
                         .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 2) {

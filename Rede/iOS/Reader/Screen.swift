@@ -128,7 +128,7 @@ struct ReaderScreen: View {
         Button(action: closeReader) {
             Label("关闭", systemImage: "chevron.down")
                 .labelStyle(.iconOnly)
-                .fontWeight(.semibold)
+                .mobileIcon(.panelAction, weight: .semibold)
                 .foregroundStyle(.secondary)
                 .frame(width: 64, height: CGFloat(ReaderLayout.marginTop))
                 .contentShape(.rect)
@@ -150,7 +150,7 @@ struct ReaderScreen: View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
                 .labelStyle(.iconOnly)
-                .font(.system(size: 16, weight: .medium))
+                .mobileIcon(.panelAction)
                 .foregroundStyle(enabled ? .secondary : .quaternary)
                 .frame(width: 44)
                 .frame(maxHeight: .infinity)
@@ -250,7 +250,7 @@ struct ReaderScreen: View {
             VStack(spacing: 4) {
                 Image(systemName: systemImage)
                     .environment(\.locale, Locale(identifier: "en"))
-                    .font(.title3)
+                    .mobileIcon(.toolbarAction)
                     .frame(height: 24)
                 Text(title)
                     .font(.caption.weight(.medium))
@@ -307,9 +307,9 @@ struct ReaderScreen: View {
                             Label(allCollapsed ? "全部展开" : "全部折叠",
                                   systemImage: allCollapsed ? "rectangle.expand.vertical" : "rectangle.compress.vertical")
                                 .labelStyle(.iconOnly)
-                                .font(.subheadline)
+                                .mobileIcon(.panelAction)
                                 .foregroundStyle(.secondary)
-                                .frame(minWidth: 44, minHeight: 32)
+                                .frame(minWidth: 44, minHeight: 44)
                                 .contentShape(.rect)
                         }
                         .buttonStyle(.plain)

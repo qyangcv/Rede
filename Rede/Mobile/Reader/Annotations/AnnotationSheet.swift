@@ -19,8 +19,7 @@ struct PanelHeader<Trailing: View>: View {
                 trailing
             }
             .padding(.horizontal, 16)
-            .frame(minHeight: UIDevice.current.userInterfaceIdiom == .pad ? 48 : 32)
-            .padding(.vertical, UIDevice.current.userInterfaceIdiom == .pad ? 0 : 10)
+            .frame(minHeight: 48)
             Divider()
         }
     }
@@ -51,8 +50,10 @@ struct AnnotationSheet: View {
         Button(action: session.toggleBookmark) {
             Label(session.isBookmarked ? "移除书签" : "添加书签",
                   systemImage: session.isBookmarked ? "bookmark.fill" : "bookmark")
-                .font(.subheadline)
-                .frame(minWidth: 44, minHeight: 32)
+                .font(.subheadline.weight(.medium))
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(session.isBookmarked ? Color.red : Color.primary)
+                .frame(minWidth: 44, minHeight: 44)
                 .contentShape(.rect)
         }
         .disabled(!session.canBookmark)
@@ -174,9 +175,9 @@ struct AnnotationSheet: View {
         DropdownButton(item: AnnotationSheetMenu.export, alignment: .trailing, size: .standard(224)) { _ in
             Label(copied ? "已复制" : "导出", systemImage: copied ? "checkmark" : "square.and.arrow.up")
                 .labelStyle(.iconOnly)
-                .font(.subheadline.weight(.medium))
+                .mobileIcon(.panelAction)
                 .foregroundStyle(copied ? .primary : .secondary)
-                .frame(minWidth: 44, minHeight: 32)
+                .frame(minWidth: 44, minHeight: 44)
                 .contentShape(.rect)
         }
         .animation(.easeOut(duration: 0.14), value: copied)
@@ -202,11 +203,12 @@ struct AnnotationSheet: View {
                     }
                 } label: {
                     Label(copied ? "已复制" : "导出", systemImage: copied ? "checkmark" : "square.and.arrow.up")
-                        .font(.subheadline)
+                        .mobileIcon(.panelAction)
                         .foregroundStyle(document.isEmpty ? .tertiary : (copied ? .primary : .secondary))
                         .frame(minHeight: PadReaderChrome.target)
                         .padding(.horizontal, 10)
                         .contentShape(.rect)
+                        .hoverEffect(.highlight)
                 }
                 .buttonStyle(.plain)
                 .disabled(document.isEmpty)

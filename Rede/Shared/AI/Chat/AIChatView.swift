@@ -59,20 +59,12 @@ struct AIChatView: View {
     private var messageList: some View {
         Group {
             if ai.messages.isEmpty && !ai.draft.isStreaming {
-                #if os(macOS)
                 Image(systemName: AIIcon.systemImage)
                     .font(.system(size: 24, weight: .light))
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(.rect)
-                #else
-                Image(systemName: AIIcon.systemImage)
-                    .font(.system(size: 24, weight: .light))
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(.rect)
-                #endif
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -164,6 +156,7 @@ struct AIComposerFrame<InputContent: View, ModelControl: View, EffortControl: Vi
                 HStack(spacing: 6) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: typography.secondary))
+                        .symbolRenderingMode(.monochrome)
                         .foregroundStyle(.orange)
                     Text(error)
                         .font(.system(size: typography.secondary))
@@ -173,11 +166,20 @@ struct AIComposerFrame<InputContent: View, ModelControl: View, EffortControl: Vi
                     Button {
                         draft.errorMessage = nil
                     } label: {
+                        #if os(iOS)
+                        Image(systemName: "xmark")
+                            .mobileIcon(.compactAction)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 36, height: 36)
+                            .contentShape(.rect)
+                            .hoverEffect(.highlight)
+                        #else
                         Image(systemName: "xmark")
                             .font(.system(size: typography.captionIcon, weight: .semibold))
                             .foregroundStyle(.secondary)
                             .frame(width: 20, height: 20)
                             .contentShape(.rect)
+                        #endif
                     }
                     .buttonStyle(.plain)
                 }
@@ -241,17 +243,24 @@ struct AIComposerFrame<InputContent: View, ModelControl: View, EffortControl: Vi
                 } label: {
                     Image(systemName: "stop.fill")
                         .font(.system(size: sendButtonSize * 0.36, weight: .semibold))
+                        .symbolRenderingMode(.monochrome)
                         .foregroundStyle(.primary)
                         .frame(width: sendButtonSize, height: sendButtonSize)
                         .background(Color.primary.opacity(0.12), in: Circle())
                         .contentShape(Circle())
+                        #if os(iOS)
+                        .hoverEffect(.highlight)
+                        #endif
                 }
                 .buttonStyle(.plain)
+                #if os(macOS)
                 .help("停止生成")
+                #endif
             } else {
                 Button(action: onSubmit) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: sendButtonSize * 0.46, weight: .semibold))
+                        .symbolRenderingMode(.monochrome)
                         .foregroundStyle(canSubmit ? Color.white : Color.primary.opacity(0.3))
                         .frame(width: sendButtonSize, height: sendButtonSize)
                         .background(
@@ -259,10 +268,15 @@ struct AIComposerFrame<InputContent: View, ModelControl: View, EffortControl: Vi
                             in: Circle()
                         )
                         .contentShape(Circle())
+                        #if os(iOS)
+                        .hoverEffect(.highlight)
+                        #endif
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSubmit)
+                #if os(macOS)
                 .help("发送（↩）")
+                #endif
                 .animation(.easeOut(duration: 0.12), value: canSubmit)
             }
         }

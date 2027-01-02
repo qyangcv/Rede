@@ -43,7 +43,9 @@ struct PublicationNote: Decodable, Identifiable {
 
 struct PublicationNoteText: View {
     @Environment(ReaderSession.self) private var session
+    #if os(macOS)
     @State private var jumpHovered = false
+    #endif
     let note: PublicationNote
 
     var body: some View {
@@ -82,21 +84,28 @@ struct PublicationNoteText: View {
                         } label: {
                             jumpArrow
                                 .font(arrowFont)
+                                #if os(macOS)
                                 .foregroundStyle(jumpHovered ? Color.accentColor : Color.secondary)
+                                #else
+                                .foregroundStyle(.secondary)
+                                #endif
                                 #if os(iOS)
                                 .frame(width: 44, height: 44)
                                 #else
                                 .frame(width: rect.width + 6, height: line.typographicBounds.rect.height)
                                 #endif
                                 .contentShape(.rect)
+                                #if os(iOS)
+                                .hoverEffect(.highlight)
+                                #endif
                         }
                         .buttonStyle(.plain)
                         #if os(macOS)
                         .pointerStyle(.link)
                         .onHover { jumpHovered = $0 }
+                        .help("前往原文")
                         #endif
                         .accessibilityLabel("前往原文")
-                        .help("前往原文")
                         .position(x: origin.x + rect.midX, y: origin.y + line.typographicBounds.rect.midY)
                     }
                 }

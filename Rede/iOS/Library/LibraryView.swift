@@ -65,10 +65,9 @@ private struct PhoneLibraryView: View {
                             .padding(.horizontal, 16)
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 if !isSelecting {
-                                    Button("删除", systemImage: "trash") {
+                                    Button("删除", systemImage: "trash", role: .destructive) {
                                         confirmDeletion(of: [book])
                                     }
-                                    .tint(.red)
                                 }
                             }
                             .listRowInsets(EdgeInsets())
@@ -232,7 +231,7 @@ private struct PhoneLibraryView: View {
             HStack(spacing: 5) {
                 title
                 Image(systemName: "chevron.down")
-                    .font(.caption2.bold())
+                    .mobileIcon(.dropdownChevron)
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(open ? 180 : 0))
             }
@@ -348,6 +347,7 @@ private struct PhoneLibraryView: View {
         }
         DropdownRow(title: "移至分类", systemImage: "folder") { categoryPanel = .move(targets.map(\.id)) }
         if multiple || book.file != nil {
+            DropdownDivider()
             DropdownRow(title: shareTitle(targets.count), systemImage: "square.and.arrow.up") { actions.share(targets) }
         }
         DropdownDivider()

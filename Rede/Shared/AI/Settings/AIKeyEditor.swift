@@ -160,7 +160,9 @@ struct AIKeyActions: View {
 
 struct AIRevealKeyButton: View {
     @Binding var revealKey: Bool
+    #if os(macOS)
     @State private var hovering = false
+    #endif
 
     var body: some View {
         Button {
@@ -178,20 +180,19 @@ struct AIRevealKeyButton: View {
                 .contentShape(.rect)
             #else
             Image(systemName: revealKey ? "eye.slash" : "eye")
-                .font(AISettingsTypography.item)
-                .foregroundStyle(hovering ? .primary : .secondary)
+                .mobileIcon(.compactAction)
+                .foregroundStyle(.secondary)
                 .frame(width: AISettingsTypography.iconButtonSize, height: AISettingsTypography.iconButtonSize)
-                .background(
-                    hovering ? Color.primary.opacity(0.07) : .clear,
-                    in: RoundedRectangle(cornerRadius: 6)
-                )
                 .contentShape(.rect)
+                .hoverEffect(.highlight)
             #endif
         }
         .buttonStyle(.plain)
+        #if os(macOS)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
         .help(revealKey ? "隐藏密钥" : "显示密钥")
+        #endif
     }
 }
 
@@ -206,7 +207,7 @@ struct AIErrorInlineBanner: View {
                 .foregroundStyle(.red)
             #else
             Image(systemName: "exclamationmark.circle.fill")
-                .font(AISettingsTypography.meta)
+                .mobileIcon(.inlineMeta)
                 .foregroundStyle(.red)
             #endif
             Text(message)
@@ -236,18 +237,30 @@ private struct AIKeyStatusView: View {
             }
         case .success:
             HStack(spacing: 5) {
+                #if os(iOS)
+                Image(systemName: "checkmark.circle.fill")
+                    .mobileIcon(.inlineMeta)
+                    .foregroundStyle(.green)
+                #else
                 Image(systemName: "checkmark.circle.fill")
                     .font(AISettingsTypography.meta)
                     .foregroundStyle(.green)
+                #endif
                 Text("连接正常")
                     .font(AISettingsTypography.meta)
                     .foregroundStyle(.secondary)
             }
         case .failure:
             HStack(spacing: 5) {
+                #if os(iOS)
+                Image(systemName: "exclamationmark.circle.fill")
+                    .mobileIcon(.inlineMeta)
+                    .foregroundStyle(.red)
+                #else
                 Image(systemName: "exclamationmark.circle.fill")
                     .font(AISettingsTypography.meta)
                     .foregroundStyle(.red)
+                #endif
                 Text("连接失败")
                     .font(AISettingsTypography.meta)
                     .foregroundStyle(.red)
@@ -255,9 +268,15 @@ private struct AIKeyStatusView: View {
         case .idle:
             if justSaved {
                 HStack(spacing: 5) {
+                    #if os(iOS)
+                    Image(systemName: "checkmark.circle.fill")
+                        .mobileIcon(.inlineMeta)
+                        .foregroundStyle(.secondary)
+                    #else
                     Image(systemName: "checkmark.circle.fill")
                         .font(AISettingsTypography.meta)
                         .foregroundStyle(.secondary)
+                    #endif
                     Text("已保存")
                         .font(AISettingsTypography.meta)
                         .foregroundStyle(.secondary)
@@ -268,9 +287,15 @@ private struct AIKeyStatusView: View {
                     .foregroundStyle(.secondary)
             } else {
                 HStack(spacing: 5) {
+                    #if os(iOS)
+                    Image(systemName: "checkmark.shield")
+                        .mobileIcon(.inlineMeta)
+                        .foregroundStyle(.secondary)
+                    #else
                     Image(systemName: "checkmark.shield")
                         .font(AISettingsTypography.meta)
                         .foregroundStyle(.secondary)
+                    #endif
                     Text("已存入钥匙串")
                         .font(AISettingsTypography.meta)
                         .foregroundStyle(.secondary)

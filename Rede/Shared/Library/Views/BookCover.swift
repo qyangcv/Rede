@@ -32,11 +32,17 @@ struct BookCover: View {
 
     private var downloadBadge: some View {
         Image(systemName: "icloud.and.arrow.down")
+            #if os(iOS)
+            .mobileIcon(.inlineBadge)
+            #else
             .font(.caption)
+            #endif
             .padding(5)
             .background(.regularMaterial, in: Circle())
             .padding(4)
+            #if os(macOS)
             .help("正在从 iCloud 下载")
+            #endif
     }
 
     private var placeholder: some View {

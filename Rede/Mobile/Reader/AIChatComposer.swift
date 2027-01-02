@@ -73,7 +73,7 @@ struct AIChatComposer: View {
                     composerLabel {
                         if !dynamicTypeSize.isAccessibilitySize {
                             Image(systemName: "brain")
-                                .font(.footnote.weight(.medium))
+                                .mobileIcon(.inlineBadge)
                         }
                         Text(effort.label)
                             .font(.footnote.weight(.medium))
@@ -103,7 +103,7 @@ struct AIChatComposer: View {
         HStack(spacing: 4) {
             content()
             Image(systemName: "chevron.up.chevron.down")
-                .font(.caption2.weight(.semibold))
+                .mobileIcon(.dropdownChevron)
                 .foregroundStyle(.secondary)
         }
         .foregroundStyle(.primary)
@@ -154,7 +154,7 @@ struct AIChatComposer: View {
                                         } label: {
                                             HStack(spacing: 8) {
                                                 Image(systemName: "checkmark")
-                                                    .font(.subheadline.weight(.semibold))
+                                                    .mobileIcon(.panelAction, weight: .semibold)
                                                     .foregroundStyle(Color.accentColor)
                                                     .frame(width: 16)
                                                     .opacity(isSelected ? 1 : 0)
@@ -169,7 +169,7 @@ struct AIChatComposer: View {
 
                                                 if model.supportsReasoningSelection {
                                                     Image(systemName: "brain")
-                                                        .font(.caption)
+                                                        .mobileIcon(.inlineBadge)
                                                         .foregroundStyle(.secondary)
                                                 }
 

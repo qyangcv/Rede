@@ -38,7 +38,7 @@ struct PadEssayScreen: View {
             scope.moreButton
         }
         .labelStyle(PadEssayToolbarLabel())
-        .font(.title3)
+        .mobileIcon(.toolbarAction)
 
         return Group {
             if width >= 2 * sideWidth + 2 * target {
@@ -63,6 +63,7 @@ struct PadEssayScreen: View {
                 .labelStyle(.iconOnly)
                 .frame(width: PadReaderChrome.target, height: PadReaderChrome.target)
                 .contentShape(.rect)
+                .hoverEffect(.highlight)
         }
     }
 }

@@ -56,6 +56,8 @@ struct LibraryCategories: View {
                                     Spacer()
                                     if selection.commonID == category.id {
                                         Image(systemName: "checkmark")
+                                            .mobileIcon(.panelAction, weight: .semibold)
+                                            .foregroundStyle(Color.accentColor)
                                             .accessibilityLabel("当前分类")
                                     }
                                 }
@@ -76,7 +78,6 @@ struct LibraryCategories: View {
                 if panel == .manage {
                     ToolbarItem(placement: .topBarTrailing) {
                         newCategoryButton
-                            .buttonStyle(.plain)
                     }
                     .sharedBackgroundVisibility(.hidden)
                 } else {
@@ -112,13 +113,7 @@ struct LibraryCategories: View {
 
     private var newCategoryButton: some View {
         Button { beginNaming(nil) } label: {
-            Label {
-                Text("新建分类")
-            } icon: {
-                Image(systemName: "plus.circle")
-                    .font(.body.weight(.medium))
-                    .imageScale(.medium)
-            }
+            Label("新建分类", systemImage: "folder.badge.plus")
         }
     }
 
@@ -131,6 +126,7 @@ struct LibraryCategories: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     Image(systemName: "pencil")
+                        .mobileIcon(.compactAction)
                         .foregroundStyle(.secondary)
                         .frame(width: 44, height: 44)
                 }
@@ -138,9 +134,10 @@ struct LibraryCategories: View {
             }
             .accessibilityLabel("重命名分类，\(category.name)")
 
-            Button { deleting = category } label: {
+            Button(role: .destructive) { deleting = category } label: {
                 Image(systemName: "trash")
-                    .foregroundStyle(.secondary)
+                    .mobileIcon(.compactAction)
+                    .foregroundStyle(.red)
                     .frame(width: 44, height: 44)
                     .contentShape(.rect)
             }

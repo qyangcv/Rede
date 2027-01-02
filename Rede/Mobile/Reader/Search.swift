@@ -13,6 +13,7 @@ struct ReaderSearchSheet: View {
             HStack(spacing: 12) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
+                        .mobileIcon(.inlineMeta)
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                     BookSearchField(query: search.query) { search.update($0, reader: reader) }
@@ -115,7 +116,7 @@ struct SearchNavigationBar: View {
             Button(action: onOpen) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 16, weight: .medium))
+                        .mobileIcon(.panelAction)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(query)
                             .font(.callout.weight(.medium))
@@ -142,20 +143,23 @@ struct SearchNavigationBar: View {
                 Button { onMove(step) } label: {
                     Label(step < 0 ? "上一处" : "下一处", systemImage: step < 0 ? "chevron.left" : "chevron.right")
                         .labelStyle(.iconOnly)
+                        .mobileIcon(.panelAction)
                         .frame(width: 44, height: 44)
                         .contentShape(.rect)
+                        .hoverEffect(.highlight)
                 }
                 .disabled(count < 2)
             }
             Button(action: onClose) {
                 Label("退出搜索", systemImage: "xmark")
                     .labelStyle(.iconOnly)
+                    .mobileIcon(.panelAction)
                     .frame(width: 44, height: 44)
                     .contentShape(.rect)
+                    .hoverEffect(.highlight)
             }
         }
         .buttonStyle(.plain)
-        .font(.system(size: 14, weight: .medium))
         .padding(.leading, 20)
         .padding(.trailing, 8)
     }

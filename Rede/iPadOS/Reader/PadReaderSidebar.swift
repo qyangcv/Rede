@@ -56,13 +56,14 @@ struct PadReaderSidebar: View {
                         } label: {
                             Label(allCollapsed ? "全部展开" : "全部折叠",
                                   systemImage: allCollapsed ? "rectangle.expand.vertical" : "rectangle.compress.vertical")
-                                .font(.subheadline)
+                                .mobileIcon(.panelAction)
                                 .foregroundStyle(.secondary)
                                 .frame(minHeight: PadReaderChrome.target)
                                 .padding(.horizontal, 10)
                                 .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
+                        .hoverEffect(.highlight)
                     }
                     .padding(.top, PadReaderChrome.spacing)
                 }

@@ -55,7 +55,11 @@ private struct FontRow: View {
             #else
             Button("取消", systemImage: "xmark.circle.fill") { store.cancel(font) }
                 .labelStyle(.iconOnly)
+                .mobileIcon(.compactAction)
                 .buttonStyle(.borderless)
+                .frame(minWidth: 36, minHeight: 36)
+                .contentShape(.rect)
+                .hoverEffect(.highlight)
             #endif
         } else {
             if store.failed.contains(font) {

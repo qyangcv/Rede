@@ -71,7 +71,9 @@ private struct AIAssistantMessageBubble: View {
     let typography: AIChatTypography
 
     @State private var showReasoning = false
+    #if os(macOS)
     @State private var hoveringReasoning = false
+    #endif
 
     private var isStreaming: Bool {
         if case .streaming = entry { return true }
@@ -125,15 +127,25 @@ private struct AIAssistantMessageBubble: View {
                         HStack(spacing: 4) {
                             Image(systemName: "chevron.right")
                                 .font(.system(size: typography.reasoning * 0.78, weight: .semibold))
+                                .symbolRenderingMode(.monochrome)
                                 .rotationEffect(.degrees(showReasoning ? 90 : 0))
                             Text("思考过程")
                                 .font(.system(size: typography.reasoning, weight: .medium))
                         }
+                        #if os(macOS)
                         .foregroundStyle(hoveringReasoning ? .primary : .secondary)
+                        #else
+                        .foregroundStyle(.secondary)
+                        #endif
                         .contentShape(.rect)
+                        #if os(iOS)
+                        .hoverEffect(.highlight)
+                        #endif
                     }
                     .buttonStyle(.plain)
+                    #if os(macOS)
                     .onHover { hoveringReasoning = $0 }
+                    #endif
 
                     if showReasoning {
                         AIReasoningWindow(
@@ -297,10 +309,11 @@ struct AIQuoteCard: View {
                         .contentShape(.rect)
                     #else
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
+                        .mobileIcon(.compactAction)
                         .foregroundStyle(.secondary)
-                        .frame(width: 22, height: 22)
+                        .frame(width: 36, height: 36)
                         .contentShape(.rect)
+                        .hoverEffect(.highlight)
                     #endif
                 }
                 .buttonStyle(.plain)

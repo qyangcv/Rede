@@ -55,6 +55,7 @@ struct PadMarginNotes: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .hoverEffect(.highlight)
                     .contextMenu {
                         Button("编辑笔记", systemImage: "pencil") { onEdit(item.id) }
                         HighlightColorMenu(selection: item.color) { color in
@@ -62,6 +63,7 @@ struct PadMarginNotes: View {
                                 session.setColor(color, of: annotation)
                             }
                         }
+                        Divider()
                         Button("移除高亮与笔记", systemImage: "trash", role: .destructive) {
                             session.deleteAnnotation(id: item.id)
                         }

@@ -34,12 +34,13 @@ struct EssayEditorScope {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Image(systemName: "chevron.down")
-                    .font(.caption2.bold())
+                    .mobileIcon(.dropdownChevron)
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(open ? 180 : 0))
             }
             .frame(minHeight: 44)
             .contentShape(.rect)
+            .hoverEffect(.highlight)
         }
         .accessibilityLabel("切换随笔，\(title)")
     }
@@ -102,16 +103,17 @@ struct EssayCanvas: View {
                         Button(action: onDismissKeyboard) {
                             Label("收起键盘", systemImage: "keyboard.chevron.compact.down")
                                 .labelStyle(.iconOnly)
-                                .font(.subheadline)
+                                .mobileIcon(.panelAction)
                                 .foregroundStyle(.secondary)
-                                .frame(width: 36, height: 32)
+                                .frame(width: 44, height: 40)
                                 .contentShape(.rect)
+                                .hoverEffect(.highlight)
                         }
                         .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, horizontalInset)
-                .frame(height: 36)
+                .frame(height: 40)
             }
             .background(ChromeStyle(background: settings.readerStyle.background, level: .panel))
         }

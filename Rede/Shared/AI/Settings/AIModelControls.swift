@@ -140,6 +140,7 @@ struct AIModelToggleRow: View {
                 HStack(spacing: 8) {
                     Image(systemName: isVisible ? "checkmark.circle.fill" : "circle")
                         .font(AISettingsTypography.itemIcon)
+                        .symbolRenderingMode(.monochrome)
                         .foregroundStyle(isVisible ? Color.accentColor : Color.secondary.opacity(0.5))
 
                     Text(model.name)
@@ -157,8 +158,13 @@ struct AIModelToggleRow: View {
             HStack(spacing: 5) {
                 if model.supportsReasoningSelection {
                     HStack(spacing: 3) {
+                        #if os(iOS)
+                        Image(systemName: "brain")
+                            .mobileIcon(.inlineBadge)
+                        #else
                         Image(systemName: "brain")
                             .font(AISettingsTypography.badgeIcon)
+                        #endif
                         Text("思考")
                             .font(AISettingsTypography.badge)
                     }
@@ -214,7 +220,9 @@ private struct AISelectAllModelsButton: View {
     let filteredCount: Int?
     let action: () -> Void
 
+    #if os(macOS)
     @State private var hovering = false
+    #endif
 
     private var iconName: String {
         if allSelected { return "checkmark.circle.fill" }
@@ -232,31 +240,50 @@ private struct AISelectAllModelsButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
+                #if os(iOS)
+                Image(systemName: iconName)
+                    .mobileIcon(.inlineMeta)
+                    .foregroundStyle(allSelected || partiallySelected ? Color.accentColor : .secondary)
+                #else
                 Image(systemName: iconName)
                     .font(AISettingsTypography.meta)
                     .foregroundStyle(allSelected || partiallySelected ? Color.accentColor : .secondary)
+                #endif
                 Text(title)
                     .font(AISettingsTypography.metaMedium)
+                    #if os(macOS)
                     .foregroundStyle(hovering ? .primary : .secondary)
+                    #else
+                    .foregroundStyle(.secondary)
+                    #endif
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
+            #if os(macOS)
             .background(
                 hovering ? Color.primary.opacity(0.07) : .clear,
                 in: RoundedRectangle(cornerRadius: 5)
             )
+            #endif
             .contentShape(.rect)
+            #if os(iOS)
+            .hoverEffect(.highlight)
+            #endif
         }
         .buttonStyle(.plain)
+        #if os(macOS)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
+        #endif
     }
 }
 
 private struct AIRefreshModelsButton: View {
     let isRefreshing: Bool
     let disabled: Bool
+    #if os(macOS)
     @State private var hovering = false
+    #endif
     let action: () -> Void
 
     var body: some View {
@@ -272,26 +299,39 @@ private struct AIRefreshModelsButton: View {
                         .macIcon(.compactAction)
                     #else
                     Image(systemName: "arrow.clockwise")
-                        .font(AISettingsTypography.metaMedium)
+                        .mobileIcon(.compactAction)
                     #endif
                 }
                 Text("刷新")
                     .font(AISettingsTypography.metaMedium)
             }
+            #if os(macOS)
             .foregroundStyle(disabled ? Color.primary.opacity(0.3) : (hovering ? .primary : .secondary))
+            #else
+            .foregroundStyle(disabled ? Color.primary.opacity(0.3) : .secondary)
+            #endif
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
+            #if os(macOS)
             .background(
                 !disabled && hovering ? Color.primary.opacity(0.07) : .clear,
                 in: RoundedRectangle(cornerRadius: 5)
             )
+            #endif
             .contentShape(.rect)
+            #if os(iOS)
+            .hoverEffect(.highlight)
+            #endif
         }
         .buttonStyle(.plain)
         .disabled(disabled)
+        #if os(macOS)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
+        #endif
         .padding(.trailing, -6)
+        #if os(macOS)
         .help("刷新可用模型")
+        #endif
     }
 }

@@ -19,6 +19,7 @@ struct EssaySheet: View {
                         ToolbarItemGroup(placement: .topBarTrailing) {
                             scope.newButton
                             scope.moreButton
+                                .labelStyle(.iconOnly)
                         }
                         .sharedBackgroundVisibility(.hidden)
                     }

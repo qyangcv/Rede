@@ -187,12 +187,13 @@ private struct TOCRow: View {
                     onToggle(false)
                 } label: {
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                        .mobileIcon(.disclosure)
                         .rotationEffect(.degrees(isCollapsed ? 0 : 90))
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isCollapsed)
                         .foregroundStyle(.secondary)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(.rect)
+                        .hoverEffect(.highlight)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isCollapsed ? "展开 \(displayTitle)" : "折叠 \(displayTitle)")

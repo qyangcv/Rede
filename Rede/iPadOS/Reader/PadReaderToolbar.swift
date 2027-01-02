@@ -82,8 +82,11 @@ struct PadReaderToolbar: View {
             DropdownButton(item: PadToolbarMenu(includesHistory: movesHistory, includesSecondary: movesSecondary),
                            alignment: .trailing, size: .standard()) { _ in
                 Image(systemName: "ellipsis")
+                    .mobileIcon(.toolbarAction)
                     .frame(width: target, height: target)
                     .contentShape(.rect)
+                    .contentShape(.hoverEffect, PadReaderChrome.selection)
+                    .hoverEffect(.highlight)
             }
             .accessibilityLabel("更多")
         }
@@ -123,7 +126,7 @@ struct PadReaderToolbar: View {
         Button(action: action) {
             Label(title, systemImage: symbol)
                 .labelStyle(.iconOnly)
-                .font(.subheadline.weight(.medium))
+                .mobileIcon(.panelAction)
                 .foregroundStyle(.secondary)
                 .frame(width: width, height: target)
                 .contentShape(.rect)
@@ -159,7 +162,7 @@ struct PadReaderToolbar: View {
             VStack(spacing: 4) {
                 Image(systemName: symbol)
                     .environment(\.locale, Locale(identifier: "en"))
-                    .font(.title3.weight(.medium))
+                    .mobileIcon(.toolbarAction)
                     .frame(width: labels ? 28 : target, height: labels ? 24 : target)
                 if labels {
                     Text(title)
@@ -182,6 +185,8 @@ private struct PadToolButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(Color.primary.opacity(configuration.isPressed ? 0.09 : 0), in: PadReaderChrome.selection)
+            .contentShape(.hoverEffect, PadReaderChrome.selection)
+            .hoverEffect(.highlight)
             .opacity(enabled ? 1 : 0.35)
     }
 }

@@ -274,19 +274,32 @@ private struct HighlightFloatingBar<Actions: View>: View {
                 .padding(.vertical, 2)
                 .barBackground(in: .rect(cornerRadius: 24), background: background)
             } else {
-                HStack(spacing: 12) {
-                    HighlightColorDots(selection: selection, size: 18, spacing: 10, onSelect: onSelectColor)
-                    Divider().frame(height: 18)
-                    actions
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        HighlightColorDots(selection: selection, size: 18, spacing: 0,
+                                           targetWidth: 32, targetHeight: 40, onSelect: onSelectColor)
+                        Divider().frame(height: 18)
+                        HStack(spacing: 0) { actions }
+                    }
+                    VStack(spacing: 0) {
+                        HighlightColorDots(selection: selection, size: 18, spacing: 0,
+                                           targetSize: 44, onSelect: onSelectColor)
+                        HStack(spacing: 4) { actions }
+                            .environment(\.overlayActionExpanded, true)
+                    }
                 }
                 .buttonStyle(.plain)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
-                .barBackground(in: .capsule, background: background)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 2)
+                .barBackground(in: .rect(cornerRadius: 24), background: background)
             }
         }
         .ignoresSafeArea()
     }
+}
+
+private extension EnvironmentValues {
+    @Entry var overlayActionExpanded = false
 }
 
 private struct OverlayActionButton: View {
@@ -295,10 +308,16 @@ private struct OverlayActionButton: View {
     var role: ButtonRole? = nil
     let action: () -> Void
 
+    @Environment(\.overlayActionExpanded) private var expanded
+
+    private var isPad: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad
+    }
+
     var body: some View {
         Button(role: role, action: action) {
             let icon = Image(systemName: systemImage)
-                .font(.system(size: 16, weight: .medium))
+                .mobileIcon(.panelAction)
             Group {
                 if role == .destructive {
                     icon.foregroundStyle(.red)
@@ -306,9 +325,10 @@ private struct OverlayActionButton: View {
                     icon.foregroundStyle(.primary)
                 }
             }
-            .frame(width: UIDevice.current.userInterfaceIdiom == .pad ? 44 : 28,
-                   height: UIDevice.current.userInterfaceIdiom == .pad ? 44 : 32)
+            .frame(minWidth: isPad || expanded ? 44 : 36,
+                   minHeight: isPad || expanded ? 44 : 40)
             .contentShape(.rect)
+            .hoverEffect(.highlight)
         }
         .accessibilityLabel(title)
     }
@@ -328,7 +348,7 @@ private struct HighlightActionOverlay: View {
     var body: some View {
         HighlightFloatingBar(rect: rect, selection: color, background: background, onSelectColor: onSelectColor) {
             OverlayActionButton(title: hasNote ? "编辑笔记" : "添加笔记",
-                                systemImage: hasNote ? "text.bubble" : "highlighter",
+                                systemImage: hasNote ? "note.text" : "note.text.badge.plus",
                                 action: onNote)
             OverlayActionButton(title: "拷贝", systemImage: "doc.on.doc", action: onCopy)
             if let onAskAI {
@@ -352,7 +372,7 @@ private struct SelectionActionOverlay: View {
 
     var body: some View {
         HighlightFloatingBar(rect: rect, selection: nil, background: background, onSelectColor: onHighlight) {
-            OverlayActionButton(title: "笔记", systemImage: "highlighter", action: onNote)
+            OverlayActionButton(title: "笔记", systemImage: "note.text.badge.plus", action: onNote)
             OverlayActionButton(title: "拷贝", systemImage: "doc.on.doc", action: onCopy)
             if let onAskAI {
                 OverlayActionButton(title: "问 AI", systemImage: AIIcon.systemImage, action: onAskAI)

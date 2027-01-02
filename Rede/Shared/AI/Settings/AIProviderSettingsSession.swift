@@ -435,9 +435,15 @@ struct AIHostChangeWarningBanner: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 6) {
+                #if os(iOS)
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .mobileIcon(.inlineMeta)
+                    .foregroundStyle(.orange)
+                #else
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(AISettingsTypography.meta)
                     .foregroundStyle(.orange)
+                #endif
                 Text("服务地址主机已变更，原密钥已停用。请重新输入新密钥，或确认继续使用原密钥。")
                     .font(AISettingsTypography.meta)
                     .foregroundStyle(.secondary)

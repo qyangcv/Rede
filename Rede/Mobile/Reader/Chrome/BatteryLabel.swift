@@ -14,9 +14,11 @@ struct BatteryLabel: View {
                 if state == .charging || state == .full {
                     Image(systemName: "bolt.fill")
                         .imageScale(.small)
+                        .symbolRenderingMode(.monochrome)
                 }
                 Image(systemName: symbol)
                     .imageScale(.large)
+                    .symbolRenderingMode(.monochrome)
             }
         }
         .onAppear {

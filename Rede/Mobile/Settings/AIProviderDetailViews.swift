@@ -425,7 +425,7 @@ private struct AIModelFilterField: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
-                .font(AISettingsTypography.meta)
+                .mobileIcon(.inlineMeta)
                 .foregroundStyle(.secondary)
 
             TextField("", text: $text, prompt: Text("搜索模型…"))
@@ -440,8 +440,11 @@ private struct AIModelFilterField: View {
                     text = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(AISettingsTypography.meta)
+                        .mobileIcon(.compactAction)
                         .foregroundStyle(.tertiary)
+                        .frame(width: 36, height: AISettingsTypography.inlineControlHeight)
+                        .contentShape(.rect)
+                        .hoverEffect(.highlight)
                 }
                 .buttonStyle(.plain)
             }

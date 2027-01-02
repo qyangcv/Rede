@@ -11,7 +11,7 @@ enum AISettingsTypography {
     static let badgeIcon: Font = .caption2
     static let modelRowMinHeight: CGFloat = 28
     static let modelRowVerticalPadding: CGFloat = 0
-    static let iconButtonSize: CGFloat = 30
+    static let iconButtonSize: CGFloat = 36
     static let inlineControlHeight: CGFloat = 34
 }
 

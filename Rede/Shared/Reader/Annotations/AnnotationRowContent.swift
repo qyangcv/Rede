@@ -19,6 +19,7 @@ struct AnnotationRowContent: View {
                 .frame(width: iconWidth)
             #else
             Image(systemName: isBookmark ? "bookmark.fill" : "highlighter")
+                .mobileIcon(.inlineMeta)
                 .foregroundStyle(isBookmark ? Color.red : accent)
                 .frame(width: iconWidth)
             #endif

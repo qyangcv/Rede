@@ -13,7 +13,7 @@ struct BookCard: View {
     #else
     private var titleFont: Font { .footnote }
     private var detailFont: Font { .caption2 }
-    private var favoriteFont: Font { .system(size: 14) }
+    private var favoriteFont: Font { .system(size: UIDevice.current.userInterfaceIdiom == .pad ? 16 : 14) }
     #endif
 
     var body: some View {
@@ -23,6 +23,7 @@ struct BookCard: View {
                     if showsFavorite && book.isFavorite {
                         Image(systemName: "star.fill")
                             .font(favoriteFont)
+                            .symbolRenderingMode(.monochrome)
                             .foregroundStyle(.yellow)
                             .padding(6)
                             .accessibilityLabel("已收藏")

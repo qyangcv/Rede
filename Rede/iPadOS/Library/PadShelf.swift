@@ -221,7 +221,7 @@ private struct PadShelfContent: View {
                     }
                 }
             }
-            bookActions(targets)
+            bookMenuActions(targets)
         }
     }
 
@@ -283,44 +283,52 @@ private struct PadShelfContent: View {
             .tint(.primary)
             .keyboardShortcut("a")
         }
+        .sharedBackgroundVisibility(.hidden)
         ToolbarItemGroup {
-            bookActions(selected)
+            bookToolbarActions(selected)
                 .disabled(selected.isEmpty)
         }
+        .sharedBackgroundVisibility(.hidden)
         ToolbarItem(placement: .confirmationAction) {
             Button("完成", action: endSelecting)
         }
+        .sharedBackgroundVisibility(.hidden)
     }
 
     @ViewBuilder
-    private func bookActions(_ targets: [Book]) -> some View {
+    private func categoryMenu(_ targets: [Book]) -> some View {
         Menu("移至分类", systemImage: "folder") {
             if !categories.isEmpty {
                 let current = BookCategories.Selection(targets)
                 ForEach(categories) { category in
-                    let isCurrent = current.commonID == category.id
-                    Button {
-                        assign(targets, to: isCurrent ? nil : category)
-                    } label: {
-                        Label {
-                            Text(category.name)
-                        } icon: {
-                            if isCurrent {
-                                Image(systemName: "checkmark")
-                            } else {
-                                Image(uiImage: UIImage())
-                            }
-                        }
-                    }
-                    .accessibilityAddTraits(isCurrent ? .isSelected : [])
+                    Toggle(category.name, isOn: Binding(
+                        get: { current.commonID == category.id },
+                        set: { assign(targets, to: $0 ? category : nil) }
+                    ))
                 }
                 Divider()
             }
-            Button("新建分类", systemImage: "plus.circle") {
+            Button("新建分类", systemImage: "folder.badge.plus") {
                 categoryName = ""
                 moving = targets
             }
         }
+    }
+
+    @ViewBuilder
+    private func bookMenuActions(_ targets: [Book]) -> some View {
+        categoryMenu(targets)
+        Divider()
+        Button("分享", systemImage: "square.and.arrow.up") { actions.share(targets) }
+            .disabled(!targets.contains { $0.file != nil })
+        Button("导出高亮与笔记", systemImage: "highlighter") { actions.shareAnnotations(targets, in: modelContext) }
+        Divider()
+        Button("删除", systemImage: "trash", role: .destructive) { deleting = targets }
+    }
+
+    @ViewBuilder
+    private func bookToolbarActions(_ targets: [Book]) -> some View {
+        categoryMenu(targets)
         Button("分享", systemImage: "square.and.arrow.up") { actions.share(targets) }
             .disabled(!targets.contains { $0.file != nil })
         Button("导出高亮与笔记", systemImage: "highlighter") { actions.shareAnnotations(targets, in: modelContext) }

@@ -64,12 +64,17 @@ private struct BackgroundSwatch: View {
                 .padding(3)
                 .overlay(Circle().strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 2))
                 #if os(iOS)
-                .padding(UIDevice.current.userInterfaceIdiom == .pad ? 5 : 0)
+                .padding(5)
                 #endif
                 .contentShape(Circle())
+                #if os(iOS)
+                .hoverEffect(.highlight)
+                #endif
         }
         .buttonStyle(.plain)
+        #if os(macOS)
         .help(name)
+        #endif
         .accessibilityLabel(name)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -79,7 +84,9 @@ struct HighlightColorDots: View {
     let selection: HighlightColor?
     var size: CGFloat = 14
     var spacing: CGFloat = 8
-    var targetSize: CGFloat?
+    var targetSize: CGFloat? = nil
+    var targetWidth: CGFloat? = nil
+    var targetHeight: CGFloat? = nil
     let onSelect: (HighlightColor) -> Void
 
     var body: some View {
@@ -99,11 +106,16 @@ struct HighlightColorDots: View {
                             }
                         }
                         .frame(width: size, height: size)
-                        .frame(width: targetSize, height: targetSize)
+                        .frame(width: targetWidth ?? targetSize, height: targetHeight ?? targetSize)
                         .contentShape(.rect)
+                        #if os(iOS)
+                        .hoverEffect(.highlight)
+                        #endif
                 }
                 .buttonStyle(.plain)
+                #if os(macOS)
                 .help(color.name)
+                #endif
                 .accessibilityLabel(color.name)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
@@ -118,8 +130,8 @@ struct HighlightColorFilterBar: View {
         #if os(iOS)
         let barSpacing: CGFloat = 12
         let dotSize: CGFloat = 18
-        let targetSize: CGFloat? = UIDevice.current.userInterfaceIdiom == .pad ? 38 : nil
-        let dotSpacing: CGFloat = targetSize == nil ? 10 : 0
+        let targetSize: CGFloat? = 38
+        let dotSpacing: CGFloat = 0
         let labelFont: Font = .subheadline
         let labelHorizontal: CGFloat = 10
         let labelVertical: CGFloat = 4
@@ -143,6 +155,11 @@ struct HighlightColorFilterBar: View {
                     .padding(.horizontal, labelHorizontal)
                     .padding(.vertical, labelVertical)
                     .background(selection == nil ? Color.primary.opacity(0.1) : .clear, in: Capsule())
+                    #if os(iOS)
+                    .frame(minHeight: 38)
+                    .contentShape(.rect)
+                    .hoverEffect(.highlight)
+                    #endif
             }
             .buttonStyle(.plain)
 

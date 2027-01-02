@@ -23,9 +23,8 @@ struct NoteEditor: View {
                     .overlay(alignment: .leading) {
                         Capsule().fill(annotation.highlightColor.accent).frame(width: 3)
                     }
-                let pad = UIDevice.current.userInterfaceIdiom == .pad
                 HighlightColorDots(selection: annotation.highlightColor, size: 18,
-                                   spacing: pad ? 0 : 10, targetSize: pad ? 44 : nil) {
+                                   spacing: 0, targetSize: 44) {
                     session.setColor($0, of: annotation)
                 }
                 .padding(.vertical, 2)

@@ -87,6 +87,7 @@ struct AISheet: View {
                         ToolbarItemGroup(placement: .topBarTrailing) {
                             newConversationButton
                             optionsButton
+                                .labelStyle(.iconOnly)
                         }
                         .sharedBackgroundVisibility(.hidden)
                     }
@@ -138,7 +139,7 @@ struct AISheet: View {
         }
         .labelStyle(PadToolbarLabel())
         .buttonStyle(.plain)
-        .font(.title3)
+        .mobileIcon(.toolbarAction)
         .padding(.vertical, 4)
     }
 
@@ -148,6 +149,7 @@ struct AISheet: View {
                 .labelStyle(.iconOnly)
                 .frame(width: PadReaderChrome.target, height: PadReaderChrome.target)
                 .contentShape(.rect)
+                .hoverEffect(.highlight)
         }
     }
 
@@ -185,7 +187,7 @@ struct AISheet: View {
                                 ai.resumeDraft(draft)
                                 showConversations = false
                             } label: {
-                                Label("草稿 · \(draft.preview)", systemImage: "square.and.pencil")
+                                Label("草稿 · \(draft.preview)", systemImage: "pencil.line")
                                     .lineLimit(1)
                             }
                             .buttonStyle(.plain)
@@ -198,7 +200,7 @@ struct AISheet: View {
                             } label: {
                                 HStack(spacing: 8) {
                                     Image(systemName: "checkmark")
-                                        .font(.subheadline.weight(.semibold))
+                                        .mobileIcon(.panelAction, weight: .semibold)
                                         .foregroundStyle(Color.accentColor)
                                         .frame(width: 16)
                                         .opacity(isSelected ? 1 : 0)
@@ -220,7 +222,7 @@ struct AISheet: View {
                             }
                             .buttonStyle(.plain)
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button("删除", role: .destructive) {
+                                Button("删除", systemImage: "trash", role: .destructive) {
                                     ai.deleteConversation(conversation)
                                 }
                             }

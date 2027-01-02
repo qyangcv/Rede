@@ -19,7 +19,7 @@ struct PadSidebar: View {
                 Label(BookCategories.libraryName, systemImage: "books.vertical")
             }
             NavigationLink(value: LibrarySection.favorites) {
-                Label(BookCategories.favoritesName, systemImage: "star.fill")
+                Label(BookCategories.favoritesName, systemImage: "star")
             }
             if !categories.isEmpty {
                 Section("分类") {
@@ -47,18 +47,23 @@ struct PadSidebar: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack {
                 Button { beginNaming(nil) } label: {
-                    Label("新建分类", systemImage: "plus.circle")
+                    Label("新建分类", systemImage: "folder.badge.plus")
                         .labelStyle(.iconOnly)
-                        .font(.title3)
+                        .mobileIcon(.toolbarAction)
                         .frame(width: 44, height: 44)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .hoverEffect(.highlight)
                 Spacer()
                 if SyncMonitor.shared.hasProblem {
-                    Button { showSyncProblem = true } label: { LibrarySyncStatus() }
+                    Button { showSyncProblem = true } label: {
+                        LibrarySyncStatus(role: .toolbarAction, width: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .hoverEffect(.highlight)
                 } else {
-                    LibrarySyncStatus()
+                    LibrarySyncStatus(role: .toolbarAction, width: 44)
                 }
             }
             .padding(.horizontal, 16)

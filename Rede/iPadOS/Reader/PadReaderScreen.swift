@@ -219,12 +219,13 @@ struct PadReaderScreen: View {
         Button(action: closeReader) {
             Label("关闭", systemImage: "chevron.down")
                 .labelStyle(.iconOnly)
-                .fontWeight(.semibold)
+                .mobileIcon(.panelAction, weight: .semibold)
                 .foregroundStyle(.secondary)
                 .frame(width: 64, height: CGFloat(ReaderLayout.marginTop))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .hoverEffect(.highlight)
     }
 
     @ViewBuilder private func modalContent(_ item: Modal) -> some View {

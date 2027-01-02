@@ -19,6 +19,8 @@ struct TouchStyleFields: DynamicProperty {
             }
             .labelsHidden()
             Image(systemName: "sun.max")
+                .mobileIcon(.inlineMeta)
+                .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
         }
     }
@@ -65,11 +67,13 @@ struct TouchStyleFields: DynamicProperty {
             HStack(spacing: 4) {
                 Text(settings.readerStyle.font.name)
                 Image(systemName: "chevron.down")
-                    .imageScale(.small)
+                    .mobileIcon(.dropdownChevron)
+                    .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(open ? 180 : 0))
             }
             .frame(minHeight: ReaderLayout.supportsPageLayout ? 44 : 36)
             .contentShape(.rect)
+            .hoverEffect(.highlight)
         }
         .accessibilityLabel("字体，\(settings.readerStyle.font.name)")
     }
