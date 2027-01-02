@@ -82,6 +82,10 @@ struct FileNavigator: View {
     @State private var didRestoreTOCScroll = false
     @State private var lastReportedFilesScrollY: Double = 0
     @State private var lastReportedTOCScrollY: Double = 0
+    @State private var filesCollapseResetID = 0
+    @State private var tocCollapseResetID = 0
+    @State private var suppressFilesScrollRestore = false
+    @State private var suppressTOCScrollRestore = false
 
     private var toggleAnimation: Animation? {
         reduceMotion ? nil : .easeOut(duration: 0.16)
@@ -214,6 +218,43 @@ struct FileNavigator: View {
                 Divider()
             }
         }
+        .onChange(of: searchText) { oldValue, newValue in
+            let oldTrimmed = oldValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            let newTrimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard oldTrimmed != newTrimmed else { return }
+            switch tab {
+            case .files:
+                if isFiltering {
+                    filesScrollPosition.scrollTo(edge: .top)
+                } else if let savedY = filesScrollOffsetY, savedY > 0 {
+                    didRestoreFilesScroll = false
+                    lastReportedFilesScrollY = savedY
+                    DispatchQueue.main.async {
+                        if !isFiltering {
+                            filesScrollPosition.scrollTo(y: savedY)
+                        }
+                        didRestoreFilesScroll = true
+                    }
+                } else {
+                    filesScrollPosition.scrollTo(edge: .top)
+                }
+            case .toc:
+                if isFiltering {
+                    tocScrollPosition.scrollTo(edge: .top)
+                } else if let savedY = tocScrollOffsetY, savedY > 0 {
+                    didRestoreTOCScroll = false
+                    lastReportedTOCScrollY = savedY
+                    DispatchQueue.main.async {
+                        if !isFiltering {
+                            tocScrollPosition.scrollTo(y: savedY)
+                        }
+                        didRestoreTOCScroll = true
+                    }
+                } else {
+                    tocScrollPosition.scrollTo(edge: .top)
+                }
+            }
+        }
     }
 
     private var topBar: some View {
@@ -245,7 +286,9 @@ struct FileNavigator: View {
     }
 
     private var filesTree: some View {
-        Group {
+        let resetID = filesCollapseResetID
+
+        return Group {
             if filteredGroups.isEmpty {
                 ContentUnavailableView(
                     groups.isEmpty ? "无文件" : "无匹配文件",
@@ -282,30 +325,43 @@ struct FileNavigator: View {
                     .onScrollGeometryChange(for: Double.self) { geometry in
                         Double(max(0, geometry.contentOffset.y + geometry.contentInsets.top))
                     } action: { _, newY in
-                        guard didRestoreFilesScroll, abs(newY - lastReportedFilesScrollY) >= 1 else { return }
+                        guard filesCollapseResetID == resetID, didRestoreFilesScroll, !isFiltering, abs(newY - lastReportedFilesScrollY) >= 1 else { return }
                         lastReportedFilesScrollY = newY
                         onFilesScrollChange(newY)
                     }
                     .onAppear {
-                        if !didRestoreFilesScroll {
-                            if let savedY = filesScrollOffsetY, savedY > 0 {
-                                lastReportedFilesScrollY = savedY
-                                DispatchQueue.main.async {
-                                    filesScrollPosition.scrollTo(y: savedY)
+                        if suppressFilesScrollRestore {
+                            suppressFilesScrollRestore = false
+                            didRestoreFilesScroll = true
+                        } else if !didRestoreFilesScroll {
+                            if !isFiltering {
+                                if let savedY = filesScrollOffsetY, savedY > 0 {
+                                    lastReportedFilesScrollY = savedY
+                                    DispatchQueue.main.async {
+                                        if !isFiltering {
+                                            filesScrollPosition.scrollTo(y: savedY)
+                                        }
+                                        didRestoreFilesScroll = true
+                                    }
+                                } else {
+                                    if let selectedEntryID {
+                                        proxy.scrollTo(selectedEntryID, anchor: .center)
+                                    }
                                     didRestoreFilesScroll = true
                                 }
                             } else {
-                                if let selectedEntryID {
-                                    proxy.scrollTo(selectedEntryID, anchor: .center)
-                                }
+                                filesScrollPosition.scrollTo(edge: .top)
                                 didRestoreFilesScroll = true
                             }
                         }
                     }
                     .onDisappear {
-                        didRestoreFilesScroll = false
+                        if filesCollapseResetID == resetID {
+                            didRestoreFilesScroll = false
+                        }
                     }
                 }
+                .id(resetID)
             }
         }
     }
@@ -315,6 +371,7 @@ struct FileNavigator: View {
         let hasHierarchy = !parents.isEmpty
         let nodes = visibleTOCNodes
         let allCollapsed = hasHierarchy && parents.isSubset(of: collapsedTOC)
+        let resetID = tocCollapseResetID
 
         return Group {
             if nodes.isEmpty {
@@ -364,9 +421,7 @@ struct FileNavigator: View {
                                     }
                                     if !allCollapsed {
                                         Button("全部折叠") {
-                                            withAnimation(toggleAnimation) {
-                                                collapsedTOC.formUnion(parents)
-                                            }
+                                            collapseAllTOC(parents)
                                         }
                                     }
                                 }
@@ -381,26 +436,37 @@ struct FileNavigator: View {
                 .onScrollGeometryChange(for: Double.self) { geometry in
                     Double(max(0, geometry.contentOffset.y + geometry.contentInsets.top))
                 } action: { _, newY in
-                    guard didRestoreTOCScroll, abs(newY - lastReportedTOCScrollY) >= 1 else { return }
+                    guard tocCollapseResetID == resetID, didRestoreTOCScroll, !isFiltering, abs(newY - lastReportedTOCScrollY) >= 1 else { return }
                     lastReportedTOCScrollY = newY
                     onTOCScrollChange(newY)
                 }
                 .onAppear {
-                    if !didRestoreTOCScroll {
-                        if let savedY = tocScrollOffsetY, savedY > 0 {
+                    if suppressTOCScrollRestore {
+                        suppressTOCScrollRestore = false
+                        didRestoreTOCScroll = true
+                    } else if !didRestoreTOCScroll {
+                        if !isFiltering, let savedY = tocScrollOffsetY, savedY > 0 {
                             lastReportedTOCScrollY = savedY
                             DispatchQueue.main.async {
-                                tocScrollPosition.scrollTo(y: savedY)
+                                if !isFiltering {
+                                    tocScrollPosition.scrollTo(y: savedY)
+                                }
                                 didRestoreTOCScroll = true
                             }
                         } else {
+                            if isFiltering {
+                                tocScrollPosition.scrollTo(edge: .top)
+                            }
                             didRestoreTOCScroll = true
                         }
                     }
                 }
                 .onDisappear {
-                    didRestoreTOCScroll = false
+                    if tocCollapseResetID == resetID {
+                        didRestoreTOCScroll = false
+                    }
                 }
+                .id(resetID)
             }
         }
     }
@@ -444,20 +510,40 @@ struct FileNavigator: View {
         }
     }
 
+    private func collapseAllFiles() {
+        expandedGroups.subtract(filteredGroups.map(\.id))
+        filesScrollPosition = ScrollPosition(edge: .top)
+        lastReportedFilesScrollY = 0
+        suppressFilesScrollRestore = true
+        filesCollapseResetID += 1
+        onFilesScrollChange(0)
+    }
+
+    private func collapseAllTOC(_ parents: Set<String>) {
+        collapsedTOC.formUnion(parents)
+        tocScrollPosition = ScrollPosition(edge: .top)
+        lastReportedTOCScrollY = 0
+        suppressTOCScrollRestore = true
+        tocCollapseResetID += 1
+        onTOCScrollChange(0)
+    }
+
     private func toggleCollapseExpandAll() {
-        withAnimation(toggleAnimation) {
-            switch tab {
-            case .files:
-                if canCollapseAny {
-                    expandedGroups.subtract(filteredGroups.map(\.id))
-                } else {
+        switch tab {
+        case .files:
+            if canCollapseAny {
+                collapseAllFiles()
+            } else {
+                withAnimation(toggleAnimation) {
                     expandedGroups.formUnion(filteredGroups.map(\.id))
                 }
-            case .toc:
-                let parents = tocParentIDs
-                if canCollapseAny {
-                    collapsedTOC.formUnion(parents)
-                } else {
+            }
+        case .toc:
+            let parents = tocParentIDs
+            if canCollapseAny {
+                collapseAllTOC(parents)
+            } else {
+                withAnimation(toggleAnimation) {
                     collapsedTOC.subtract(parents)
                 }
             }

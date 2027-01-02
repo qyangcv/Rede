@@ -18,6 +18,12 @@ struct PadMarginNotes: View {
         }
     }
 
+    private var pageKey: MarginNotesPageKey {
+        MarginNotesPageKey(chapter: session.position?.chapter,
+                           offset: session.position?.offset,
+                           page: session.page?.page)
+    }
+
     private var notes: [MarginNoteItem] {
         session.pageHighlights.compactMap { anchor -> MarginNoteItem? in
             guard let annotation = session.annotation(id: anchor.id), !annotation.note.isEmpty else { return nil }
@@ -65,6 +71,7 @@ struct PadMarginNotes: View {
             ViewThatFits(in: .vertical) {
                 stack
                 ScrollView { stack }
+                    .id(pageKey)
             }
             .frame(width: leading ? layout.leadingWidth : layout.trailingWidth, height: layout.height)
             .offset(x: leading ? layout.leadingX : layout.trailingX, y: layout.top)

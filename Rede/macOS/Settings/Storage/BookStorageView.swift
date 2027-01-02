@@ -62,29 +62,36 @@ struct BookStorageView: View {
     }
 
     private func table(_ rows: [BookStorageRow]) -> some View {
-        Table(rows, selection: $selection, sortOrder: $sort) {
-            TableColumn("书名", value: \.name) { row in Text(row.name).help(row.name) }
-                .width(min: 160, ideal: 240)
-            TableColumn("作者", value: \.author) { row in Text(row.author).help(row.author) }
-                .width(min: 72, ideal: 120)
-            TableColumn("大小", value: \.bytes) { row in
-                Text(row.size.map { storageSize($0.bytes) } ?? "—")
-                    .help(row.size.map { "正文 \($0.text.map(storageSize) ?? "尚未同步") · 封面 \(storageSize($0.cover))" } ?? "")
-                    .monospacedDigit()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+        ScrollViewReader { proxy in
+            Table(rows, selection: $selection, sortOrder: $sort) {
+                TableColumn("书名", value: \.name) { row in Text(row.name).help(row.name) }
+                    .width(min: 160, ideal: 240)
+                TableColumn("作者", value: \.author) { row in Text(row.author).help(row.author) }
+                    .width(min: 72, ideal: 120)
+                TableColumn("大小", value: \.bytes) { row in
+                    Text(row.size.map { storageSize($0.bytes) } ?? "—")
+                        .help(row.size.map { "正文 \($0.text.map(storageSize) ?? "尚未同步") · 封面 \(storageSize($0.cover))" } ?? "")
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .width(min: 80, ideal: 90)
             }
-            .width(min: 80, ideal: 90)
-        }
-        .tableStyle(.inset)
-        .overlay {
-            if rows.isEmpty {
-                ContentUnavailableView(books.isEmpty ? "书库为空" : "没有匹配的书籍",
-                                       systemImage: books.isEmpty ? "books.vertical" : "magnifyingglass")
+            .tableStyle(.inset)
+            .overlay {
+                if rows.isEmpty {
+                    ContentUnavailableView(books.isEmpty ? "书库为空" : "没有匹配的书籍",
+                                           systemImage: books.isEmpty ? "books.vertical" : "magnifyingglass")
+                }
             }
-        }
-        .contextMenu(forSelectionType: String.self) { ids in
-            if !ids.isEmpty {
-                Button("删除书籍…", role: .destructive) { requestDeletion(ids) }
+            .contextMenu(forSelectionType: String.self) { ids in
+                if !ids.isEmpty {
+                    Button("删除书籍…", role: .destructive) { requestDeletion(ids) }
+                }
+            }
+            .onChange(of: search) {
+                if let first = rows.first?.id {
+                    proxy.scrollTo(first, anchor: .top)
+                }
             }
         }
     }

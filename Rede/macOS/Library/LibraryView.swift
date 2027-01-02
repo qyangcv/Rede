@@ -130,13 +130,13 @@ struct LibraryView: View {
             ))
             switch settings.libraryLayout {
             case .grid:
-                BookGrid(books: sortedBooks, cardSize: settings.libraryCardSize, selection: $selection, anchor: $anchor, open: open) { book in
+                BookGrid(section: categorySelection, books: sortedBooks, cardSize: settings.libraryCardSize, selection: $selection, anchor: $anchor, open: open) { book in
                     let targets = selection.contains(book.id) ? selectedBooks : [book]
                     LibraryBookContextMenu(selectionCount: targets.count, context: menuContext(for: targets))
                 }
                 .onDeleteCommand { booksToDelete = selectedBooks }
             case .list:
-                BookTable(books: sortedBooks, readingTimes: readingTimes,
+                BookTable(section: categorySelection, books: sortedBooks, readingTimes: readingTimes,
                           sorting: $settings.librarySorting,
                           selection: $selection, open: open, toggleFavorite: toggleFavorite) { ids in
                     let targets = visibleBooks.filter { ids.contains($0.id) }

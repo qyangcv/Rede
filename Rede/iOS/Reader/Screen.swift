@@ -27,6 +27,7 @@ struct ReaderScreen: View {
     @State private var aiDetent = Self.lastAIDetent
     @State private var essay = EssaySession()
     @State private var essayDetent: PresentationDetent = .large
+    @State private var tocCollapseAllCount = 0
 
     private var toolbarExposed: Bool {
         toolbarVisible && !toolbarSearch && tool == nil
@@ -294,12 +295,13 @@ struct ReaderScreen: View {
                     if TOCTree.hasHierarchy(in: session.toc) {
                         let allCollapsed = TOCTree.areAllCollapsed(session.collapsedTOC, in: session.toc)
                         Button {
-                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
-                                if allCollapsed {
+                            if allCollapsed {
+                                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
                                     TOCTree.expandAll(collapsed: &session.collapsedTOC)
-                                } else {
-                                    TOCTree.collapseAll(in: session.toc, collapsed: &session.collapsedTOC)
                                 }
+                            } else {
+                                TOCTree.collapseAll(in: session.toc, collapsed: &session.collapsedTOC)
+                                tocCollapseAllCount += 1
                             }
                         } label: {
                             Label(allCollapsed ? "全部展开" : "全部折叠",
@@ -314,7 +316,8 @@ struct ReaderScreen: View {
                     }
                 }
                 TOCList(items: session.toc, current: session.chapter?.id,
-                        collapsed: Binding(get: { session.collapsedTOC }, set: { session.collapsedTOC = $0 })) { entry in
+                        collapsed: Binding(get: { session.collapsedTOC }, set: { session.collapsedTOC = $0 }),
+                        collapseAllCount: tocCollapseAllCount) { entry in
                     dismissPanels()
                     session.jump(to: entry)
                 }

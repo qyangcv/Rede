@@ -115,3 +115,9 @@ struct MarginNoteItem: Identifiable, Equatable {
     let midX: Double
     let widthRatio: Double
 }
+
+struct MarginNotesPageKey: Hashable {
+    let chapter: Int?
+    let offset: Int?
+    let page: Int?
+}

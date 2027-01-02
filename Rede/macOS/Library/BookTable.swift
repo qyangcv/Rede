@@ -2,6 +2,7 @@ import Observation
 import SwiftUI
 
 struct BookTable<Menu: View>: View {
+    let section: LibrarySection?
     let books: [Book]
     let readingTimes: [Book.ID: Duration]
     @Binding var sorting: LibrarySorting
@@ -124,6 +125,7 @@ struct BookTable<Menu: View>: View {
             guard ids.count == 1, let book = books.first(where: { ids.contains($0.id) }) else { return }
             open(book)
         }
+        .id(section)
     }
 }
 

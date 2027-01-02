@@ -115,6 +115,7 @@ struct DiagnosticsPanel: View {
                     .buttonStyle(.plain)
                 }
                 .listStyle(.plain)
+                .id(errorsOnly)
             }
         }
     }

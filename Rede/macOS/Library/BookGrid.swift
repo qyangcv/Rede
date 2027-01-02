@@ -63,6 +63,7 @@ enum LibraryCardSize: String, CaseIterable, Identifiable, Codable {
 }
 
 struct BookGrid<Menu: View>: View {
+    let section: LibrarySection?
     let books: [Book]
     let cardSize: LibraryCardSize
     @Binding var selection: Set<Book.ID>
@@ -94,6 +95,7 @@ struct BookGrid<Menu: View>: View {
                         .onTapGesture { selection = [] }
                 }
             }
+            .id(section)
             .focusable()
             .focusEffectDisabled()
             .focused($focused)

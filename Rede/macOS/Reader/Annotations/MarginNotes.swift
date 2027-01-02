@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MarginNotesOverlay: View {
     let layout: MarginNotesLayout
+    let pageKey: MarginNotesPageKey
     let items: [MarginNoteItem]
     let editingID: String?
     @Binding var editingDraft: String
@@ -69,6 +70,7 @@ struct MarginNotesOverlay: View {
                     cardsStack(column)
                 }
                 .scrollIndicators(.automatic)
+                .id(pageKey)
             } else {
                 cardsStack(column)
             }

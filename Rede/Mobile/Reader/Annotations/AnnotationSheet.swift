@@ -19,7 +19,7 @@ struct PanelHeader<Trailing: View>: View {
                 trailing
             }
             .padding(.horizontal, 16)
-            .frame(minHeight: UIDevice.current.userInterfaceIdiom == .pad ? 48 : nil)
+            .frame(minHeight: UIDevice.current.userInterfaceIdiom == .pad ? 48 : 32)
             .padding(.vertical, UIDevice.current.userInterfaceIdiom == .pad ? 0 : 10)
             Divider()
         }
@@ -38,6 +38,11 @@ struct AnnotationSheet: View {
     @State private var copyTrigger = 0
     @State private var copyResetTask: Task<Void, Never>?
 
+    private struct ListIdentity: Hashable {
+        let kind: Annotation.Kind
+        let colorFilter: HighlightColor?
+    }
+
     private var isPad: Bool {
         UIDevice.current.userInterfaceIdiom == .pad
     }
@@ -47,7 +52,7 @@ struct AnnotationSheet: View {
             Label(session.isBookmarked ? "移除书签" : "添加书签",
                   systemImage: session.isBookmarked ? "bookmark.fill" : "bookmark")
                 .font(.subheadline)
-                .frame(minWidth: 44)
+                .frame(minWidth: 44, minHeight: 32)
                 .contentShape(.rect)
         }
         .disabled(!session.canBookmark)
@@ -99,6 +104,7 @@ struct AnnotationSheet: View {
                            onSelect: onSelect,
                            onCopy: copyText,
                            onDelete: { session.deleteAnnotation(id: $0.id) })
+                .id(ListIdentity(kind: kind, colorFilter: colorFilter))
             if isPad, content.showsColorFilter, let document {
                 padExportFooter(document: document, isFiltered: content.isFiltered)
             }

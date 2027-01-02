@@ -16,6 +16,11 @@ struct AnnotationPanel: View {
     @State private var hoveringExport = false
     @State private var copyResetTask: Task<Void, Never>?
 
+    private struct ListIdentity: Hashable {
+        let kind: Annotation.Kind
+        let colorFilter: HighlightColor?
+    }
+
     var body: some View {
         let content = AnnotationSections(toc: toc, bookmarks: bookmarks, highlights: highlights,
                                          kind: kind, colorFilter: colorFilter)
@@ -41,7 +46,7 @@ struct AnnotationPanel: View {
                            isFiltered: content.isFiltered,
                            progress: progress, displayText: displayText, onSelect: onSelect,
                            onDelete: onDelete)
-                .id(kind)
+                .id(ListIdentity(kind: kind, colorFilter: colorFilter))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if content.showsColorFilter, let book {

@@ -60,6 +60,7 @@ private struct PadShelfContent: View {
     var body: some View {
         let selected = selection.isEmpty ? [] : visible.filter { selection.contains($0.id) }
         shelf(selected: selected)
+            .id(section)
             .overlay {
                 if visible.isEmpty { emptyState }
             }
@@ -111,18 +112,14 @@ private struct PadShelfContent: View {
     private func shelf(selected: [Book]) -> some View {
         switch settings.libraryLayout {
         case .grid:
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: 24, alignment: .top)], spacing: 24) {
-                    ForEach(visible) { book in
-                        bookButton(book, selected: selected) {
-                            BookCard(book: book, isSelected: selection.contains(book.id), showsFavorite: !isSelecting)
-                                .overlay(alignment: .topTrailing) {
-                                    if isSelecting { BookSelectionMark(selected: selection.contains(book.id)).padding(6) }
-                                }
+            ShelfGrid(items: visible, minCardWidth: 136, columnSpacing: 24,
+                      rowSpacing: 24, horizontalPadding: 24, verticalPadding: 24) { book in
+                bookButton(book, selected: selected) {
+                    BookCard(book: book, isSelected: selection.contains(book.id), showsFavorite: !isSelecting)
+                        .overlay(alignment: .topTrailing) {
+                            if isSelecting { BookSelectionMark(selected: selection.contains(book.id)).padding(6) }
                         }
-                    }
                 }
-                .padding(24)
             }
         case .list:
             GeometryReader { proxy in

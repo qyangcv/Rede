@@ -6,6 +6,7 @@ struct AIPresetProviderDetailView: View {
 
     @State private var session: AIPresetProviderSession
     @State private var clipboardKey: String?
+    @State private var scrollPosition = ScrollPosition(edge: .top)
     @FocusState private var keyFieldFocused: Bool
 
     init(provider: any AIProvider) {
@@ -112,6 +113,7 @@ struct AIPresetProviderDetailView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollPosition($scrollPosition)
         .onAppear {
             session.appear()
             checkClipboard()
@@ -126,6 +128,10 @@ struct AIPresetProviderDetailView: View {
             if session.syncEndpointStateIfNeeded() {
                 checkClipboard()
             }
+            scrollPosition.scrollTo(edge: .top)
+        }
+        .onChange(of: session.modelFilter) {
+            scrollPosition.scrollTo(edge: .top)
         }
         .onChange(of: session.editor.apiKeyInput) {
             session.handleInputChanged()
@@ -158,6 +164,7 @@ struct AICustomProviderDetailView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var session: AICustomProviderSession
+    @State private var scrollPosition = ScrollPosition(edge: .top)
     @FocusState private var keyFieldFocused: Bool
 
     init(
@@ -256,11 +263,15 @@ struct AICustomProviderDetailView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollPosition($scrollPosition)
         .onAppear {
             session.appear()
         }
         .onDisappear {
             session.disappear()
+        }
+        .onChange(of: session.modelFilter) {
+            scrollPosition.scrollTo(edge: .top)
         }
         .onChange(of: session.config.serviceHostKey) { _, newHost in
             session.handleHostChange(newHost)

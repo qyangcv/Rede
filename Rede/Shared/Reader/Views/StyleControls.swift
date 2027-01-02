@@ -138,7 +138,7 @@ struct HighlightColorFilterBar: View {
                 selection = nil
             } label: {
                 Text("全部")
-                    .font(labelFont.weight(selection == nil ? .semibold : .regular))
+                    .font(labelFont.weight(.medium))
                     .foregroundStyle(selection == nil ? .primary : .secondary)
                     .padding(.horizontal, labelHorizontal)
                     .padding(.vertical, labelVertical)

@@ -42,20 +42,15 @@ private struct PhoneLibraryView: View {
             ZStack {
                 switch settings.libraryLayout {
                 case .grid:
-                    ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 0, alignment: .top)], spacing: 8) {
-                            ForEach(sortedBooks) { book in
-                                bookButton(for: book, size: .atTouch(matchAnchorWidth: true)) { open in
-                                    BookCard(book: book, isSelected: open, showsFavorite: !isSelecting)
-                                        .overlay(alignment: .topTrailing) {
-                                            if isSelecting { BookSelectionMark(selected: selection.contains(book.id)).padding(4) }
-                                        }
-                                        .padding(8)
+                    ShelfGrid(items: sortedBooks, minCardWidth: 116, columnSpacing: 0,
+                              rowSpacing: 8, horizontalPadding: 8, verticalPadding: 8) { book in
+                        bookButton(for: book, size: .atTouch(matchAnchorWidth: true)) { open in
+                            BookCard(book: book, isSelected: open, showsFavorite: !isSelecting)
+                                .overlay(alignment: .topTrailing) {
+                                    if isSelecting { BookSelectionMark(selected: selection.contains(book.id)).padding(4) }
                                 }
-                            }
+                                .padding(8)
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 8)
                     }
                     .dropdownViewport()
                 case .list:
@@ -87,6 +82,7 @@ private struct PhoneLibraryView: View {
                     .contentMargins(.vertical, 8, for: .scrollContent)
                 }
             }
+            .id(section)
             .animation(.default, value: settings.librarySorting.key)
             .onChange(of: books.map(\.id), initial: true) { _, ids in
                 BookMerger.scheduleIfNeeded(ids, in: modelContext)

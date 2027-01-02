@@ -107,6 +107,11 @@ struct ReaderNotesLayer: View {
                 if let layout = marginLayout {
                     MarginNotesOverlay(
                         layout: layout,
+                        pageKey: MarginNotesPageKey(
+                            chapter: session.position?.chapter,
+                            offset: session.position?.offset,
+                            page: session.page?.page
+                        ),
                         items: notes.marginNotes(in: session),
                         editingID: notes.editingNote?.id,
                         editingDraft: editingDraftBinding,

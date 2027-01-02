@@ -7,9 +7,11 @@ struct TOCList: View {
     let items: [TOCItem]
     let current: TOCItem.ID?
     @Binding var collapsed: Set<TOCItem.ID>
+    var collapseAllCount: Int = 0
     let onSelect: (EpubTocEntry) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var localCollapseAllCount = 0
 
     private var toggleAnimation: Animation? {
         reduceMotion ? nil : .easeOut(duration: 0.18)
@@ -28,9 +30,8 @@ struct TOCList: View {
     }
 
     private func collapseAll() {
-        withAnimation(toggleAnimation) {
-            TOCTree.collapseAll(in: items, collapsed: &collapsed)
-        }
+        TOCTree.collapseAll(in: items, collapsed: &collapsed)
+        localCollapseAllCount += 1
     }
 
     var body: some View {
@@ -43,25 +44,30 @@ struct TOCList: View {
             let allCollapsed = TOCTree.areAllCollapsed(collapsed, in: items)
 
             ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(visible) { item in
-                            row(for: item,
-                                hasHierarchy: hasHierarchy,
-                                highlight: highlight,
-                                allCollapsed: allCollapsed)
-                                .id(item.id)
-                                .transition(.opacity)
-                        }
+                List {
+                    ForEach(visible) { item in
+                        row(for: item,
+                            hasHierarchy: hasHierarchy,
+                            highlight: highlight,
+                            allCollapsed: allCollapsed)
+                            .id(item.id)
+                            .listRowInsets(EdgeInsets())
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
                     }
-                    .padding(.vertical, 6)
                 }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .contentMargins(.vertical, 6, for: .scrollContent)
+                .environment(\.defaultMinListRowHeight, 1)
                 .onAppear {
-                    if let target = TOCTree.highlightedID(for: current, in: items, collapsed: collapsed)?.id {
+                    if let target = highlight?.id {
                         proxy.scrollTo(target, anchor: .center)
                     }
                 }
             }
+            .id(collapseAllCount + localCollapseAllCount)
+            .transition(.identity)
         }
     }
 

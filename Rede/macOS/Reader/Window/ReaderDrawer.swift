@@ -22,6 +22,7 @@ struct ReaderDrawerOverlay: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable private var settings = Settings.shared
+    @State private var tocCollapseAllCount = 0
 
     private var navigationBackground: Color {
         settings.readerStyle.background.swatch(for: colorScheme)
@@ -62,7 +63,8 @@ struct ReaderDrawerOverlay: View {
         case .toc:
             VStack(spacing: 0) {
                 TOCList(items: session.toc, current: session.chapter?.id,
-                        collapsed: Binding(get: { session.collapsedTOC }, set: { session.collapsedTOC = $0 })) { entry in
+                        collapsed: Binding(get: { session.collapsedTOC }, set: { session.collapsedTOC = $0 }),
+                        collapseAllCount: tocCollapseAllCount) { entry in
                     onClose()
                     session.jump(to: entry)
                 }
@@ -76,12 +78,13 @@ struct ReaderDrawerOverlay: View {
                             role: .panelAction,
                             help: allCollapsed ? "全部展开" : "全部折叠"
                         ) {
-                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
-                                if allCollapsed {
+                            if allCollapsed {
+                                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
                                     TOCTree.expandAll(collapsed: &session.collapsedTOC)
-                                } else {
-                                    TOCTree.collapseAll(in: session.toc, collapsed: &session.collapsedTOC)
                                 }
+                            } else {
+                                TOCTree.collapseAll(in: session.toc, collapsed: &session.collapsedTOC)
+                                tocCollapseAllCount += 1
                             }
                         }
                     }
