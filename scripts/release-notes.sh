@@ -59,9 +59,8 @@ trap 'rm -f "$TMPFILE"' EXIT
   fi
 } > "$TMPFILE"
 
-EDITOR_CMD=${VISUAL:-${EDITOR:-micro -softwrap true}}
-# shellcheck disable=SC2086
-$EDITOR_CMD "$TMPFILE" </dev/tty >/dev/tty
+EDITOR_CMD=$(git var GIT_EDITOR)
+sh -c "$EDITOR_CMD \"\$1\"" _ "$TMPFILE" </dev/tty >/dev/tty
 
 NOTES=$(grep -v '^#>' "$TMPFILE" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' | sed '/./,$!d' || true)
 [[ $NOTES =~ [^[:space:]] ]] || { echo "Empty release notes. Cancelled." >&2; exit 1; }

@@ -15,13 +15,8 @@ git clone https://github.com/qyangcv/Rede.git
 ### 2. CLI 依赖
 
 ```bash
-brew install just fzf xcbeautify micro
-
-# 为当前仓库配置 Git 编辑器（可选）
-git config core.editor "micro -softwrap true"
+brew install just fzf xcbeautify
 ```
-
-- 仅在执行发布脚本时额外需要 `gum`（`brew install gum`）。
 
 ### 3. 签名、CloudKit
 
@@ -80,6 +75,8 @@ npm run typecheck              # TypeScript 类型检查
 
 ## 测试与发布
 
+`just release` 额外依赖 `gum`，使用 `brew install gum` 安装。
+
 ```bash
 just test                                  # 运行全部测试
 just test --platform mac --type ui         # 透传参数给 scripts/test.sh
@@ -88,7 +85,7 @@ just release                               # 交互式选择发布目标
 just release --target mac --beta           # 透传参数给 scripts/release.sh
 ```
 
-发布流程细节见 [RELEASING.md](RELEASING.md)。
+脚本参数参考 [RELEASING.md](RELEASING.md)。
 
 ## 清理与帮助
 

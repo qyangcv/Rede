@@ -6,7 +6,7 @@ bash scripts/release.sh --target mac
 bash scripts/release.sh --target ios
 bash scripts/release.sh --target both
 
-# Beta 发布（允许在功能/beta 分支执行）
+# Beta 发布（仅允许在 beta 分支执行）
 bash scripts/release.sh --target mac --beta
 bash scripts/release.sh --target ios --beta
 bash scripts/release.sh --target both --beta
