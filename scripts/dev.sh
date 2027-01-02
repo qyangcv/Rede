@@ -7,12 +7,87 @@ PROJECT="Rede.xcodeproj"
 STATE_FILE="build/.dev-targets"
 DERIVED_ROOT="build/DerivedData"
 
+if [[ -t 1 ]]; then
+  OUT_GREEN=$'\033[32m'
+  OUT_RESET=$'\033[0m'
+else
+  OUT_GREEN="" OUT_RESET=""
+fi
+
+if [[ -t 2 ]]; then
+  ERR_RED=$'\033[1;31m'
+  ERR_YELLOW=$'\033[33m'
+  ERR_RESET=$'\033[0m'
+else
+  ERR_RED="" ERR_YELLOW="" ERR_RESET=""
+fi
+
+ok() {
+  printf '%s✓%s %s\n' "$OUT_GREEN" "$OUT_RESET" "$*"
+}
+
+warn() {
+  printf '%s!%s %s\n' "$ERR_YELLOW" "$ERR_RESET" "$*" >&2
+}
+
+err() {
+  printf '%s✗%s %s\n' "$ERR_RED" "$ERR_RESET" "$*" >&2
+}
+
+die() {
+  local code=$1
+  shift
+  err "$*"
+  exit "$code"
+}
+
+CLEANUP_PIDS=()
+CLEANUP_PATHS=()
+
+run_cleanup() {
+  local pid path
+  if (( ${#CLEANUP_PIDS[@]} > 0 )); then
+    for pid in "${CLEANUP_PIDS[@]}"; do
+      [[ -n $pid ]] || continue
+      disown "$pid" 2>/dev/null || true
+      kill "$pid" 2>/dev/null || true
+    done
+    CLEANUP_PIDS=()
+  fi
+  if (( ${#CLEANUP_PATHS[@]} > 0 )); then
+    for path in "${CLEANUP_PATHS[@]}"; do
+      [[ -n $path ]] && rm -rf "$path"
+    done
+    CLEANUP_PATHS=()
+  fi
+}
+
+on_interrupt() {
+  trap - INT TERM EXIT
+  run_cleanup
+  printf '\n' >&2
+  warn "Interrupted."
+  exit 130
+}
+
+on_terminate() {
+  trap - INT TERM EXIT
+  run_cleanup
+  printf '\n' >&2
+  warn "Terminated."
+  exit 143
+}
+
+trap run_cleanup EXIT
+trap on_interrupt INT
+trap on_terminate TERM
+
 usage() {
   cat <<'EOF'
 Usage:
   bash scripts/dev.sh run [--logs [--all] [--filter <category>]] [--pick] [--config <Debug|Release>]
   bash scripts/dev.sh build [--pick] [--config <Debug|Release>]
-  bash scripts/dev.sh target [select]
+  bash scripts/dev.sh target [show]
   bash scripts/dev.sh clean
 EOF
 }
@@ -23,14 +98,16 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 
-print("macos\tRede\tmacos\tMy Mac")
-
-with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as f:
-    devicectl_path = f.name
-
+devicectl_path = None
 try:
+    print("macos\tRede\tmacos\tMy Mac\tMy Mac")
+
+    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as f:
+        devicectl_path = f.name
+
     proc = subprocess.run(
         ["xcrun", "devicectl", "list", "devices", "--json-output", devicectl_path],
         stdout=subprocess.DEVNULL,
@@ -53,60 +130,121 @@ try:
             name = dp.get("name") or hp.get("marketingName") or udid
             product = hp.get("marketingName") or ""
             os_ver = dp.get("osVersionNumber") or ""
-            state = cp.get("tunnelState") or "unknown"
-            rank = 0 if state in ("connected", "available") else 1
+            tunnel_state = cp.get("tunnelState") or "unknown"
+            transport = cp.get("transportType") or ""
+            pairing = cp.get("pairingState") or ""
+            if tunnel_state == "unavailable":
+                status = "[unavailable]"
+                rank = 1
+            elif pairing and pairing != "paired":
+                status = f"[{pairing}]"
+                rank = 1
+            elif tunnel_state in ("connected", "disconnected"):
+                rank = 0
+                if transport == "wired":
+                    status = "[wired]"
+                elif transport == "localNetwork":
+                    status = "[wifi]"
+                elif tunnel_state == "connected":
+                    status = "[connected]"
+                else:
+                    status = "[available]"
+            else:
+                status = f"[{tunnel_state}]"
+                rank = 1
             parts = [name]
             if product and product != name:
                 parts.append(product)
             label = " · ".join(parts)
             if os_ver:
                 label += f" (iOS {os_ver})"
-            label += f" [{state}]"
-            devices.append((rank, name.lower(), udid, label))
-        for _, _, udid, label in sorted(devices):
-            print(f"device\tRede iOS\t{udid}\t{label}")
-finally:
-    if os.path.exists(devicectl_path):
-        os.unlink(devicectl_path)
+            display = f"{label} {status}"
+            devices.append((rank, name.lower(), udid, label, display))
+        for _, _, udid, label, display in sorted(devices):
+            print(f"device\tRede iOS\t{udid}\t{label}\t{display}")
 
-sim_out = subprocess.check_output(
-    ["xcrun", "simctl", "list", "devices", "available", "-j"],
-    encoding="utf-8",
-)
-sim_data = json.loads(sim_out)
-sims = []
-for runtime, items in sim_data.get("devices", {}).items():
-    m = re.search(r"SimRuntime\.([A-Za-z]+)-([\d-]+)$", runtime)
-    if not m or m.group(1) != "iOS":
-        continue
-    rt_label = f"{m.group(1)} {m.group(2).replace('-', '.')}"
-    for item in items:
-        if not item.get("isAvailable", True):
+    sim_out = subprocess.check_output(
+        ["xcrun", "simctl", "list", "devices", "available", "-j"],
+        encoding="utf-8",
+    )
+    sim_data = json.loads(sim_out)
+    sims = []
+    for runtime, items in sim_data.get("devices", {}).items():
+        m = re.search(r"SimRuntime\.([A-Za-z]+)-([\d-]+)$", runtime)
+        if not m or m.group(1) != "iOS":
             continue
-        udid = item["udid"]
-        name = item["name"]
-        state = item.get("state", "")
-        rank = 0 if state == "Booted" else 1
-        label = f"{name} ({rt_label})"
-        if state == "Booted":
-            label += " [Booted]"
-        sims.append((rank, name.lower(), udid, label))
+        rt_label = f"{m.group(1)} {m.group(2).replace('-', '.')}"
+        for item in items:
+            if not item.get("isAvailable", True):
+                continue
+            udid = item["udid"]
+            name = item["name"]
+            state = item.get("state", "")
+            rank = 0 if state == "Booted" else 1
+            label = f"{name} ({rt_label})"
+            display = f"{label} [Booted]" if state == "Booted" else label
+            sims.append((rank, name.lower(), udid, label, display))
 
-for _, _, udid, label in sorted(sims):
-    print(f"simulator\tRede iOS\t{udid}\t{label}")
+    for _, _, udid, label, display in sorted(sims):
+        print(f"simulator\tRede iOS\t{udid}\t{label}\t{display}")
+except KeyboardInterrupt:
+    sys.exit(130)
+finally:
+    if devicectl_path and os.path.exists(devicectl_path):
+        os.unlink(devicectl_path)
 PY
 }
 
 pick_targets() {
-  list_targets | fzf \
-    --multi \
-    --height=~50% \
-    --layout=reverse \
-    --border \
-    --delimiter=$'\t' \
-    --with-nth=1,4 \
-    --prompt="Target > " \
-    --header="Tab: multi-select · Enter: confirm"
+  local live
+  live=$(list_targets)
+
+  local saved=""
+  if [[ -s $STATE_FILE ]]; then
+    saved=$(cat "$STATE_FILE")
+  fi
+
+  local fzf_input=""
+  local load_actions=""
+  local idx=0
+  local l_kind l_scheme l_dest_id l_label l_display
+  while IFS=$'\t' read -r l_kind l_scheme l_dest_id l_label l_display; do
+    [[ -n $l_kind ]] || continue
+    idx=$((idx + 1))
+    local row
+    printf -v row '%s\t%s\t%s\t%s\t%-9s  %s' "$l_kind" "$l_scheme" "$l_dest_id" "$l_label" "$l_kind" "$l_display"
+    fzf_input+="${row}"$'\n'
+    if [[ -n $saved ]]; then
+      local s_kind s_scheme s_dest_id s_rest
+      while IFS=$'\t' read -r s_kind s_scheme s_dest_id s_rest; do
+        if [[ $s_kind == "$l_kind" && $s_dest_id == "$l_dest_id" ]]; then
+          load_actions+="pos($idx)+select+"
+          break
+        fi
+      done <<< "$saved"
+    fi
+  done <<< "$live"
+
+  local -a fzf_args=(
+    --multi
+    --height=~50%
+    --layout=reverse
+    --border
+    --delimiter=$'\t'
+    --with-nth=5
+    --marker='✓ '
+    --no-separator
+    --info-command='echo " Selected targets: $FZF_SELECT_COUNT"'
+    --bind="tab:toggle"
+    --prompt="Target > "
+    --ghost="Search..."
+    --header="Tab to toggle, Enter to confirm"
+  )
+  if [[ -n $load_actions ]]; then
+    fzf_args+=(--bind "load:${load_actions}pos(1)")
+  fi
+
+  printf '%s' "$fzf_input" | fzf "${fzf_args[@]}" | cut -f1-4
 }
 
 save_targets() {
@@ -117,20 +255,42 @@ save_targets() {
 
 print_targets() {
   local content=$1
+  local live
+  live=$(list_targets)
   printf '  %-9s  %-10s  %s\n' "KIND" "SCHEME" "DESTINATION"
   printf '  %-9s  %-10s  %s\n' "---------" "----------" "-----------"
-  while IFS=$'\t' read -r kind scheme dest_id label; do
+  while IFS=$'\t' read -r kind scheme dest_id label _; do
     [[ -n $kind ]] || continue
-    printf '  %-9s  %-10s  %s\n' "$kind" "$scheme" "$label"
+    local display="$label"
+    local l_kind l_scheme l_dest_id l_label l_display
+    while IFS=$'\t' read -r l_kind l_scheme l_dest_id l_label l_display; do
+      if [[ $l_kind == "$kind" && $l_dest_id == "$dest_id" ]]; then
+        display="$l_display"
+        break
+      fi
+    done <<< "$live"
+    printf '  %-9s  %-10s  %s\n' "$kind" "$scheme" "$display"
   done <<< "$content"
+}
+
+pick_or_abort() {
+  local selected="" rc=0
+  selected=$(pick_targets) || rc=$?
+  if (( rc == 130 )); then
+    warn "Selection cancelled."
+    exit 130
+  elif (( rc != 0 )); then
+    die "$rc" "Target selection failed."
+  fi
+  [[ -n $selected ]] || die 1 "No target selected."
+  printf '%s\n' "$selected"
 }
 
 resolve_targets() {
   local pick=$1
   local selected=""
   if $pick || [[ ! -s $STATE_FILE ]]; then
-    selected=$(pick_targets) || { echo "Selection cancelled." >&2; exit 1; }
-    [[ -n $selected ]] || { echo "No target selected." >&2; exit 1; }
+    selected=$(pick_or_abort)
     if ! $pick; then
       save_targets "$selected"
     fi
@@ -147,7 +307,7 @@ destination_for() {
     macos) echo "platform=macOS" ;;
     simulator) echo "platform=iOS Simulator,id=$dest_id" ;;
     device) echo "platform=iOS,id=$dest_id" ;;
-    *) echo "Unknown target kind: $kind" >&2; exit 1 ;;
+    *) die 1 "Unknown target kind: $kind" ;;
   esac
 }
 
@@ -182,7 +342,7 @@ run_xcodebuild() {
 
 format_ndjson_logs() {
   local filter=${1:-}
-  python3 -u -c '
+  exec python3 -u -c '
 import json
 import sys
 
@@ -206,37 +366,40 @@ LEVEL_STYLE = {
 
 INDENT = " " * 36
 
-for raw in sys.stdin:
-    line = raw.strip()
-    if not line.startswith("{"):
-        continue
-    try:
-        ev = json.loads(line)
-    except json.JSONDecodeError:
-        continue
-    if ev.get("eventType") != "logEvent":
-        continue
+try:
+    for raw in sys.stdin:
+        line = raw.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if ev.get("eventType") != "logEvent":
+            continue
 
-    cat = ev.get("category") or ev.get("subsystem") or "App"
-    msg = ev.get("eventMessage") or ""
-    if needle and needle not in cat.lower() and needle not in msg.lower():
-        continue
+        cat = ev.get("category") or ev.get("subsystem") or "App"
+        msg = ev.get("eventMessage") or ""
+        if needle and needle not in cat.lower() and needle not in msg.lower():
+            continue
 
-    ts = ev.get("timestamp") or ""
-    time_part = ts[11:23] if len(ts) >= 23 else ts
-    lvl_name, lvl_color = LEVEL_STYLE.get(ev.get("messageType", "Default"), ("INFO ", YELLOW))
+        ts = ev.get("timestamp") or ""
+        time_part = ts[11:23] if len(ts) >= 23 else ts
+        lvl_name, lvl_color = LEVEL_STYLE.get(ev.get("messageType", "Default"), ("INFO ", YELLOW))
 
-    lines = msg.splitlines() or [""]
-    head = f"{DIM}{time_part:<12}{RESET} {lvl_color}{lvl_name}{RESET} {CYAN}[{cat:<14}]{RESET} {lines[0]}"
-    print(head, flush=True)
-    for cont in lines[1:]:
-        print(f"{INDENT}{cont}", flush=True)
+        lines = msg.splitlines() or [""]
+        head = f"{DIM}{time_part:<12}{RESET} {lvl_color}{lvl_name}{RESET} {CYAN}[{cat:<14}]{RESET} {lines[0]}"
+        print(head, flush=True)
+        for cont in lines[1:]:
+            print(f"{INDENT}{cont}", flush=True)
+except (KeyboardInterrupt, BrokenPipeError):
+    pass
 ' "$filter"
 }
 
 format_console_logs() {
   local filter=${1:-}
-  python3 -u -c '
+  exec python3 -u -c '
 import re
 import sys
 
@@ -252,19 +415,22 @@ PATTERN = re.compile(
     r"^\d{4}-\d{2}-\d{2}\s+(\d{2}:\d{2}:\d{2}\.\d{3})\d*[+-]\d{4}\s+\S+\[\d+:\d+\]\s+(?:\[([^\]]+)\]\s+)?(.*)$"
 )
 
-for raw in sys.stdin:
-    line = raw.rstrip("\r\n")
-    if needle and needle not in line.lower():
-        continue
-    m = PATTERN.match(line)
-    if m:
-        time_part, cat, msg = m.groups()
-        cat_text = f"{CYAN}[{cat:<14}]{RESET} " if cat else ""
-        is_err = any(k in msg.lower() for k in ("error", "fault", "failed", "bug"))
-        msg_text = f"{RED}{msg}{RESET}" if is_err else msg
-        print(f"{DIM}{time_part}{RESET} {cat_text}{msg_text}", flush=True)
-    else:
-        print(line, flush=True)
+try:
+    for raw in sys.stdin:
+        line = raw.rstrip("\r\n")
+        if needle and needle not in line.lower():
+            continue
+        m = PATTERN.match(line)
+        if m:
+            time_part, cat, msg = m.groups()
+            cat_text = f"{CYAN}[{cat:<14}]{RESET} " if cat else ""
+            is_err = any(k in msg.lower() for k in ("error", "fault", "failed", "bug"))
+            msg_text = f"{RED}{msg}{RESET}" if is_err else msg
+            print(f"{DIM}{time_part}{RESET} {cat_text}{msg_text}", flush=True)
+        else:
+            print(line, flush=True)
+except (KeyboardInterrupt, BrokenPipeError):
+    pass
 ' "$filter"
 }
 
@@ -311,7 +477,7 @@ launch_target() {
   executable_name=$(awk -F' = ' '$1 ~ /^[[:space:]]*EXECUTABLE_NAME$/ { print $2; exit }' <<< "$settings")
 
   local app_path="$target_build_dir/$full_product_name"
-  [[ -d $app_path ]] || { echo "Built app not found: $app_path" >&2; exit 1; }
+  [[ -d $app_path ]] || die 1 "Built app not found: $app_path"
 
   case $kind in
     macos)
@@ -322,21 +488,21 @@ launch_target() {
         if ! $logs_all; then
           predicate="$predicate AND subsystem == \"Rede\""
         fi
-        local log_pid="" app_pid=""
-        cleanup_macos_logs() {
-          [[ -n $app_pid ]] && kill "$app_pid" 2>/dev/null || true
-          [[ -n $log_pid ]] && kill "$log_pid" 2>/dev/null || true
-        }
-        trap cleanup_macos_logs INT TERM EXIT
-        /usr/bin/log stream --style ndjson --level debug --predicate "$predicate" 2>/dev/null \
-          | format_ndjson_logs "$log_filter" &
-        log_pid=$!
+        local log_dir
+        log_dir=$(mktemp -d "${TMPDIR:-/tmp}/rede-log.XXXXXX")
+        local log_fifo="$log_dir/stream.fifo"
+        mkfifo "$log_fifo"
+        CLEANUP_PATHS+=("$log_dir")
+        /usr/bin/log stream --style ndjson --level debug --predicate "$predicate" >"$log_fifo" 2>/dev/null &
+        CLEANUP_PIDS+=("$!")
+        format_ndjson_logs "$log_filter" <"$log_fifo" &
+        CLEANUP_PIDS+=("$!")
         sleep 0.2
         "$exec_path" &
-        app_pid=$!
+        local app_pid=$!
+        CLEANUP_PIDS+=("$app_pid")
         wait "$app_pid" || true
-        cleanup_macos_logs
-        trap - INT TERM EXIT
+        run_cleanup
       else
         open -n "$app_path"
       fi
@@ -351,19 +517,20 @@ launch_target() {
         if ! $logs_all; then
           predicate="$predicate AND subsystem == \"Rede\""
         fi
-        local log_pid=""
-        cleanup_sim_logs() {
-          [[ -n $log_pid ]] && kill "$log_pid" 2>/dev/null || true
-        }
-        trap cleanup_sim_logs INT TERM EXIT
-        xcrun simctl spawn "$dest_id" log stream --style ndjson --level debug --predicate "$predicate" 2>/dev/null \
-          | format_ndjson_logs "$log_filter" &
-        log_pid=$!
+        local log_dir
+        log_dir=$(mktemp -d "${TMPDIR:-/tmp}/rede-log.XXXXXX")
+        local log_fifo="$log_dir/stream.fifo"
+        mkfifo "$log_fifo"
+        CLEANUP_PATHS+=("$log_dir")
+        xcrun simctl spawn "$dest_id" log stream --style ndjson --level debug --predicate "$predicate" >"$log_fifo" 2>/dev/null &
+        CLEANUP_PIDS+=("$!")
+        format_ndjson_logs "$log_filter" <"$log_fifo" &
+        local fmt_pid=$!
+        CLEANUP_PIDS+=("$fmt_pid")
         sleep 0.2
         xcrun simctl launch "$dest_id" "$bundle_id" >/dev/null
-        wait "$log_pid" || true
-        cleanup_sim_logs
-        trap - INT TERM EXIT
+        wait "$fmt_pid" || true
+        run_cleanup
       else
         xcrun simctl launch "$dest_id" "$bundle_id" >/dev/null
       fi
@@ -403,28 +570,34 @@ execute_targets() {
 
   local count=${#kinds[@]}
   if (( count == 0 )); then
-    echo "No target selected." >&2
-    exit 1
+    die 1 "No target selected."
   fi
 
   if $logs && (( count > 1 )); then
-    echo "--logs requires a single target (currently $count targets selected)." >&2
-    exit 64
+    die 64 "--logs requires a single target (currently $count targets selected)."
   fi
 
   if (( count == 1 )); then
     echo "==> Building ${labels[0]} ($config)"
-    run_xcodebuild "${kinds[0]}" "${schemes[0]}" "${dest_ids[0]}" "$config"
+    local rc=0
+    run_xcodebuild "${kinds[0]}" "${schemes[0]}" "${dest_ids[0]}" "$config" || rc=$?
+    if (( rc != 0 )); then
+      die "$rc" "Build failed: ${labels[0]}"
+    fi
     if [[ $mode == run ]]; then
       echo "==> Launching ${labels[0]}"
-      launch_target "${kinds[0]}" "${schemes[0]}" "${dest_ids[0]}" "$config" "$logs" "$logs_all" "$log_filter"
+      rc=0
+      launch_target "${kinds[0]}" "${schemes[0]}" "${dest_ids[0]}" "$config" "$logs" "$logs_all" "$log_filter" || rc=$?
+      if (( rc != 0 )); then
+        die "$rc" "Launch failed: ${labels[0]}"
+      fi
     fi
     return
   fi
 
   local tmpdir
   tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/rede-dev.XXXXXX")
-  trap 'rm -rf "$tmpdir"' EXIT
+  CLEANUP_PATHS+=("$tmpdir")
 
   local -a pids=()
   for i in "${!kinds[@]}"; do
@@ -437,23 +610,26 @@ execute_targets() {
       fi
     ) &
     pids+=("$!")
+    CLEANUP_PIDS+=("$!")
   done
 
   local failed=0
   for i in "${!pids[@]}"; do
     if wait "${pids[$i]}"; then
       if [[ $mode == run ]]; then
-        echo "✓ Running ${labels[$i]}"
+        ok "Running ${labels[$i]}"
       else
-        echo "✓ Built ${labels[$i]}"
+        ok "Built ${labels[$i]}"
       fi
     else
       failed=1
-      echo "✗ Failed ${labels[$i]}" >&2
+      err "Failed ${labels[$i]}"
       cat "$tmpdir/$i.log" >&2
     fi
   done
 
+  CLEANUP_PIDS=()
+  run_cleanup
   return "$failed"
 }
 
@@ -470,23 +646,23 @@ case $cmd in
     while (( $# )); do
       case $1 in
         --logs)
-          [[ $cmd == run ]] || { echo "--logs is only valid for run" >&2; exit 64; }
+          [[ $cmd == run ]] || die 64 "--logs is only valid for run."
           logs=true
           shift
           ;;
         --all)
-          [[ $cmd == run ]] || { echo "--all is only valid for run" >&2; exit 64; }
+          [[ $cmd == run ]] || die 64 "--all is only valid for run."
           logs_all=true
           shift
           ;;
         --filter)
-          [[ $cmd == run ]] || { echo "--filter is only valid for run" >&2; exit 64; }
-          (( $# >= 2 )) || { usage >&2; exit 64; }
+          [[ $cmd == run ]] || die 64 "--filter is only valid for run."
+          (( $# >= 2 )) || { err "Missing value for --filter."; usage >&2; exit 64; }
           log_filter=$2
           shift 2
           ;;
         --filter=*)
-          [[ $cmd == run ]] || { echo "--filter is only valid for run" >&2; exit 64; }
+          [[ $cmd == run ]] || die 64 "--filter is only valid for run."
           log_filter=${1#*=}
           shift
           ;;
@@ -495,7 +671,7 @@ case $cmd in
           shift
           ;;
         --config)
-          (( $# >= 2 )) || { usage >&2; exit 64; }
+          (( $# >= 2 )) || { err "Missing value for --config."; usage >&2; exit 64; }
           config=$2
           shift 2
           ;;
@@ -508,6 +684,7 @@ case $cmd in
           exit 0
           ;;
         *)
+          err "Unknown option: $1"
           usage >&2
           exit 64
           ;;
@@ -516,26 +693,26 @@ case $cmd in
     execute_targets "$cmd" "$config" "$logs" "$logs_all" "$log_filter" "$pick"
     ;;
   target)
-    sub=${1:-show}
+    sub=${1:-}
     case $sub in
-      show|"")
-        if [[ ! -s $STATE_FILE ]]; then
-          echo "No target selected. Run: just target select"
-          exit 0
-        fi
-        print_targets "$(cat "$STATE_FILE")"
-        ;;
-      select)
-        selected=$(pick_targets) || { echo "Selection cancelled." >&2; exit 1; }
-        [[ -n $selected ]] || { echo "No target selected." >&2; exit 1; }
+      "")
+        selected=$(pick_or_abort)
         save_targets "$selected"
         echo "Selected target(s):"
         print_targets "$selected"
+        ;;
+      show)
+        if [[ ! -s $STATE_FILE ]]; then
+          echo "No target selected. Run: just target"
+          exit 0
+        fi
+        print_targets "$(cat "$STATE_FILE")"
         ;;
       -h|--help)
         usage
         ;;
       *)
+        err "Unknown target action: $sub"
         usage >&2
         exit 64
         ;;
@@ -553,6 +730,7 @@ case $cmd in
     usage
     ;;
   *)
+    err "Unknown command: $cmd"
     usage >&2
     exit 64
     ;;

@@ -40,15 +40,15 @@ cp Config/Local.xcconfig.example Config/Local.xcconfig
 ## 快速开始
 
 ```bash
-just target select             # 选择构建目标（Tab 多选，Enter 确认）
+just target                    # 选择构建目标（Tab 切换，Enter 确认）
 just                           # 编译并运行当前目标（等价于 just run）
 ```
 
 ## 基础命令
 
 ```bash
-just target select             # 选择目标（Tab 多选，Enter 确认）
-just target                    # 查看当前选中的目标
+just target                    # 选择目标（Tab 切换，Enter 确认）
+just target show               # 查看当前选中的目标
 
 just                           # 编译并运行当前目标（等价于 just run）
 just run --logs                # 单目标前台运行并实时输出 Rede 日志

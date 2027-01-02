@@ -1,5 +1,6 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 set quiet
+set no-exit-message
 
 # Build and run selected target(s)
 default: run
@@ -12,7 +13,7 @@ run *args:
 build *args:
     bash scripts/dev.sh build {{args}}
 
-# Show or switch target(s) (usage: just target [select])
+# Select or show target(s) (usage: just target [show])
 target action="":
     bash scripts/dev.sh target {{action}}
 
